@@ -1,0 +1,163 @@
+{
+  "schema_version": "2.0",
+  "id": "maurya_ashoka_policy",
+  "revision": 2,
+  "title": "征服戦争と統治理念",
+  "body": "紀元前3世紀のインドでは、{{dynasty}}の王{{king}}が広い領域を支配した。王は東部の{{region}}を征服したが、戦争が人々にもたらした被害について後に悔恨を表明した。\n\n王は石柱や岩に勅令を刻ませ、道徳的な行いを広めようとした。仏教を支持した王としても知られる。ただし、こうした理念は帝国の行政や王の権力をただちに廃止したわけではない。\n\n戦争の経験と後の勅令の内容を合わせると、{{summary}}といえる。",
+  "unit_id": "south_asia",
+  "area_codes": "geo.india",
+  "period_codes": "ancient",
+  "century_codes": "bce_03",
+  "time_ranges": "-270..-230",
+  "themes": [
+    "politics",
+    "religion"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "カリンガ征服後の勅令の理念と王権の継続を区別する。",
+  "knowledge_ids": [
+    "maurya_ashoka_policy_dynasty",
+    "maurya_ashoka_policy_king",
+    "maurya_ashoka_policy_region",
+    "maurya_ashoka_policy_summary"
+  ],
+  "blanks": [
+    {
+      "id": "dynasty",
+      "answer": "マウリヤ朝",
+      "aliases": [
+        "マウリヤ王朝",
+        "マウリヤ",
+        "マウリヤ帝国",
+        "マウリャ朝"
+      ],
+      "distractors": [],
+      "explanation": "古代インドの広域帝国。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "maurya_ashoka_policy_dynasty"
+      ]
+    },
+    {
+      "id": "king",
+      "answer": "アショーカ王",
+      "aliases": [
+        "アショーカ",
+        "アショカ王",
+        "アショカ"
+      ],
+      "distractors": [],
+      "explanation": "征服後の悔恨や勅令で知られる。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "maurya_ashoka_policy_king"
+      ]
+    },
+    {
+      "id": "region",
+      "answer": "カリンガ",
+      "aliases": [
+        "カリンガ国"
+      ],
+      "distractors": [
+        {
+          "text": "ガンダーラ",
+          "explanation": "インド亜大陸北西部の地域。"
+        },
+        {
+          "text": "ベンガル",
+          "explanation": "東部の別の地域。"
+        }
+      ],
+      "explanation": "インド東部の征服対象となった地域。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "geography/region",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "maurya_ashoka_policy_region"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "武力による征服の被害を踏まえ道徳的な統治を重視する姿勢が表れた",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "戦争の被害に対する悔恨が示され、勅令では特定の宗派だけに信仰を統一する方針が示された",
+          "explanation": "勅令の道徳的な理念は宗派への強制的な統一と別である。"
+        },
+        {
+          "text": "道徳的な行いが勧められたが、勅令で語られる征服は被害への言及を伴わなかった",
+          "explanation": "カリンガ征服についての勅令は被害と悔恨を述べている。"
+        }
+      ],
+      "explanation": "悔恨と勅令の理念の関係。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "maurya_ashoka_policy_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "bank"
+        },
+        {
+          "blank_id": "king",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "マウリヤ朝",
+        "アショーカ王",
+        "グプタ朝",
+        "チャンドラグプタ2世"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "text"
+        },
+        {
+          "blank_id": "region",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

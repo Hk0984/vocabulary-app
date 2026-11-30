@@ -1,0 +1,163 @@
+{
+  "schema_version": "2.0",
+  "id": "srivijaya_trade_learning",
+  "revision": 2,
+  "title": "海上交易と宗教交流の拠点",
+  "body": "7世紀後半の記録には、スマトラ島南部に勢力を持った{{state}}が現れる。中心となった港市は{{port}}であり、海上交易と島内の産物の流通に関わった。港市には海外との経済的なつながりがあった。\n\nこの地域は経済面だけでなく、{{religion}}の学習や信仰の拠点でもあった。中国からインドへ向かった僧の義浄もこの国で学んだ。インドに由来する宗教美術の影響は、当地の遺物にも見られる。\n\nこれらの特徴を合わせると、{{summary}}ことが分かる。",
+  "unit_id": "southeast_asia",
+  "area_codes": "geo.indonesia;geo.south_asia;geo.china",
+  "period_codes": "medieval",
+  "century_codes": "ce_07;ce_08;ce_09;ce_10",
+  "time_ranges": "671..1000",
+  "themes": [
+    "economics",
+    "religion",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "海上交易と宗教文化の伝播の関係を理解する。",
+  "knowledge_ids": [
+    "srivijaya_trade_learning_state",
+    "srivijaya_trade_learning_port",
+    "srivijaya_trade_learning_religion",
+    "srivijaya_trade_learning_summary"
+  ],
+  "blanks": [
+    {
+      "id": "state",
+      "answer": "シュリーヴィジャヤ",
+      "aliases": [
+        "シュリーヴィジャヤ王国",
+        "シュリービジャヤ",
+        "スリウィジャヤ",
+        "スリヴィジャヤ"
+      ],
+      "distractors": [],
+      "explanation": "スマトラ島を基盤とした海上交易国家。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/state",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "srivijaya_trade_learning_state"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0249"
+      ]
+    },
+    {
+      "id": "port",
+      "answer": "パレンバン",
+      "aliases": [
+        "パレンバン市"
+      ],
+      "distractors": [],
+      "explanation": "スマトラ島南部の初期中心地。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/port",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "srivijaya_trade_learning_port"
+      ]
+    },
+    {
+      "id": "religion",
+      "answer": "仏教",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "キリスト教",
+          "explanation": "この時期の当地の宗教的学習の主要な説明ではない。"
+        },
+        {
+          "text": "イスラーム教",
+          "explanation": "後の東南アジアの海上交流で重要になる。"
+        }
+      ],
+      "explanation": "仏教の信仰と学習の拠点であった。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "religion/tradition",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "srivijaya_trade_learning_religion"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "海上交易の拠点が経済と宗教文化の交流をともに担った",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "港は交易拠点だったが、僧の学習先はインドに限られ、この国では行われなかった",
+          "explanation": "義浄はインドへの旅の途中、この国で学んだ。"
+        },
+        {
+          "text": "宗教美術の様式はインドから伝わったが、この地域は域外との交易に関わらなかった",
+          "explanation": "本文の前半で港の経済的なつながりを説明している。"
+        }
+      ],
+      "explanation": "港市の商業とインド由来の宗教文化の両面を考える。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "srivijaya_trade_learning_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "bank"
+        },
+        {
+          "blank_id": "port",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "シュリーヴィジャヤ",
+        "パレンバン",
+        "マジャパヒト",
+        "マラッカ"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "text"
+        },
+        {
+          "blank_id": "religion",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

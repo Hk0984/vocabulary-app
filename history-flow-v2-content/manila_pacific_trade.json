@@ -1,0 +1,185 @@
+{
+  "schema_version": "2.0",
+  "id": "manila_pacific_trade",
+  "revision": 2,
+  "title": "太平洋を往復する交易",
+  "body": "16世紀後半、スペイン領フィリピンでは、中国の商人が絹織物や陶磁器を持ち込む港市{{asian_port}}が太平洋交易の拠点となった。大型帆船がこの港から荷を積んで太平洋を横断し、ヌエバ・エスパーニャの太平洋岸にある{{american_port}}へと運んだ。アジア製の品物の一部は、アメリカ大陸内を横断してさらに大西洋方面へ送られた。\n\n逆に、西へ戻る帆船はスペイン領アメリカで産出した金属を運んだ。その金属の元素名は{{silver}}である。フィリピンではアジアの商品を買う代金に使われ、その一部が中国の商人を通じて中国へ渡った。フィリピンの港市とアメリカ側の港を結ぶ航路は19世紀初頭まで続いた。\n\nこのように、出発地と到着地を往路・復路で追うと、太平洋の両側では{{exchange_summary}}ことが分かる。海を越える商品の動きは、産地と消費地をつないだだけでなく、その取引の代金を別の地域にも移動させた。",
+  "unit_id": "cross_regional",
+  "area_codes": "geo.china;geo.southeast_asia;geo.mexico",
+  "period_codes": "early_modern;modern",
+  "century_codes": "ce_16;ce_17;ce_18;ce_19",
+  "time_ranges": "1565..1815",
+  "themes": [
+    "economics",
+    "culture"
+  ],
+  "axis": "comparative",
+  "difficulty": "standard",
+  "length": "standard",
+  "explanation": "太平洋を往復する航路に、中国からフィリピンへ向かう航路がつながっていた。絹・陶磁器への需要と銀を用いる取引が結び付き、品物と決済手段は主に反対方向へ動いた。大西洋にもつながる交易網の一部として、この航路を位置付けよう。",
+  "history_question_ids": [
+    "hv1_rebuild1_cn_history_0437",
+    "hv1_rebuild1_cn_history_0438"
+  ],
+  "timeline": [
+    {
+      "year": 1565,
+      "label": "フィリピンからヌエバ・エスパーニャへの帰路が開かれる"
+    },
+    {
+      "year": 1815,
+      "label": "太平洋のガレオン船貿易の終末期"
+    }
+  ],
+  "knowledge_ids": [
+    "manila_port",
+    "acapulco_port",
+    "manila_galleon",
+    "spanish_american_silver"
+  ],
+  "relationships": [
+    {
+      "from": "manila_port",
+      "to": "acapulco_port",
+      "type": "geography",
+      "label": "フィリピンの港とヌエバ・エスパーニャの太平洋岸を結んだ"
+    },
+    {
+      "from": "manila_galleon",
+      "to": "spanish_american_silver",
+      "type": "result",
+      "label": "アメリカ産の銀の一部を太平洋の西へ運ぶ経路となった"
+    }
+  ],
+  "blanks": [
+    {
+      "id": "asian_port",
+      "answer": "マニラ",
+      "aliases": [],
+      "distractors": [],
+      "explanation": "フィリピン側の港で、アジアの商品を集める拠点となった。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/port",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "manila_port"
+      ]
+    },
+    {
+      "id": "american_port",
+      "answer": "アカプルコ",
+      "aliases": [],
+      "distractors": [],
+      "explanation": "ヌエバ・エスパーニャの太平洋岸の港で、アジアの商品を受け取った。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/port",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "acapulco_port"
+      ]
+    },
+    {
+      "id": "silver",
+      "answer": "銀",
+      "aliases": [
+        "ぎん"
+      ],
+      "distractors": [
+        {
+          "text": "金",
+          "explanation": "この航路でアメリカ側から運ばれ、取引の代金として重要だった金属は銀である。"
+        },
+        {
+          "text": "銅",
+          "explanation": "この往復航路の主要な決済手段を問うている。ここでは銅ではなく銀が当てはまる。"
+        }
+      ],
+      "explanation": "スペイン領アメリカで産出した銀が太平洋を西へ渡り、アジア商品を買う代金になった。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "economics/commodity",
+      "difficulty": "basic",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0437"
+      ],
+      "knowledge_ids": [
+        "spanish_american_silver"
+      ]
+    },
+    {
+      "id": "exchange_summary",
+      "answer": "アジア製品が東へ渡り、決済に使われた金属が西へ渡った",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "アジア製品が西へ渡り、決済に使われた金属が東へ渡った",
+          "explanation": "本文の往路・復路を逆に読んでいる。アカプルコへはアジア製品が運ばれた。"
+        },
+        {
+          "text": "アジア製品が東へ渡り、決済に使われた金属も東へ渡った",
+          "explanation": "製品の方向は合うが、代金はアメリカからフィリピンへ戻る船が運んだ。"
+        }
+      ],
+      "explanation": "第1段落の往路はアジアからアメリカへ、第2段落の復路はアメリカからアジアへ向かう。商品とその代金を区別すれば輸送方向も区別できる。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/comparison",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "manila_galleon"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "ports",
+      "slots": [
+        {
+          "blank_id": "asian_port",
+          "format": "bank"
+        },
+        {
+          "blank_id": "american_port",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "マニラ",
+        "アカプルコ",
+        "マカオ",
+        "ベラクルス"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "exchange",
+      "slots": [
+        {
+          "blank_id": "asian_port",
+          "format": "text"
+        },
+        {
+          "blank_id": "silver",
+          "format": "text"
+        },
+        {
+          "blank_id": "exchange_summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

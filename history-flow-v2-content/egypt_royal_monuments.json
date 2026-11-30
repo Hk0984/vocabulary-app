@@ -1,0 +1,158 @@
+{
+  "schema_version": "2.0",
+  "id": "egypt_royal_monuments",
+  "revision": 2,
+  "title": "王墓と王権の再編",
+  "body": "紀元前3千年紀のエジプトでは、ギザに第4王朝の王たちが巨大なピラミッドを造った時期を{{first}}と呼ぶ。王の死後の世界に関わる建造物には、建設に必要な人員と資材を動員できる王権の存在もうかがえる。\n\nその後、政治的な分裂期を経て、南部の{{city}}を拠点としたメンチュヘテプ2世が上下エジプトを再統一した。この再統一によって始まった時期は{{second}}と呼ばれ、第12王朝にはピラミッドを中心とした王墓建設が再開された。\n\n二つの時代を比較すると、{{summary}}と考えられる。",
+  "unit_id": "ancient_egypt",
+  "area_codes": "geo.egypt",
+  "period_codes": "ancient",
+  "century_codes": "bce_20;bce_21;bce_22;bce_23;bce_24;bce_25;bce_26",
+  "time_ranges": "-2600..-1950",
+  "themes": [
+    "politics",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "王墓の建築史と政治的な統合・分裂の区別が重要。",
+  "knowledge_ids": [
+    "egypt_royal_monuments_first",
+    "egypt_royal_monuments_second",
+    "egypt_royal_monuments_city",
+    "egypt_royal_monuments_summary"
+  ],
+  "blanks": [
+    {
+      "id": "first",
+      "answer": "古王国",
+      "aliases": [
+        "古王国時代"
+      ],
+      "distractors": [],
+      "explanation": "ギザの大ピラミッドは古王国の王墓。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "institution/period",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_royal_monuments_first"
+      ]
+    },
+    {
+      "id": "second",
+      "answer": "中王国",
+      "aliases": [
+        "中王国時代"
+      ],
+      "distractors": [],
+      "explanation": "メンチュヘテプ2世の再統一に始まる。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "institution/period",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_royal_monuments_second"
+      ]
+    },
+    {
+      "id": "city",
+      "answer": "テーベ",
+      "aliases": [
+        "テーベ（エジプト）"
+      ],
+      "distractors": [
+        {
+          "text": "メンフィス",
+          "explanation": "北部の古い政治拠点。"
+        },
+        {
+          "text": "アレクサンドリア",
+          "explanation": "はるか後のヘレニズム期の都市。"
+        }
+      ],
+      "explanation": "南部のテーベを基盤に再統一した。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "geography/city",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_royal_monuments_city"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "政治的な再統一とともに王権を示す建築の伝統が復興した",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "軍事的な分裂のさなかに大型のピラミッド建設が再開した",
+          "explanation": "本文は王墓建築の再開を、再統一後の第12王朝に位置付ける。"
+        },
+        {
+          "text": "統一は回復したが王墓の建築は再開されず都の移転に資源が集中した",
+          "explanation": "中王国には王墓建築が再開された。"
+        }
+      ],
+      "explanation": "分裂後の再統一と王墓の再興を結び付ける。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "egypt_royal_monuments_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "first",
+          "format": "bank"
+        },
+        {
+          "blank_id": "second",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "古王国",
+        "中王国",
+        "新王国",
+        "プトレマイオス朝"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "first",
+          "format": "text"
+        },
+        {
+          "blank_id": "city",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

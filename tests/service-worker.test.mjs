@@ -14,8 +14,10 @@ function worker() {
         './history-classification.js','./history-regions.json',
         './attribute-tags.js','./choice-dictionary.json','./history-flow.js','./history-flow-ui.js','./history-flow-data.json',
         './history-flow-config.js','./history-flow-source.js',
+        './history-flow-v2.js','./history-flow-v2-catalog.js','./history-flow-v2-ui.js','./history-flow-v2-history.js','./history-flow-v2.css',
         './pwa.js','./manifest.json','./icons/icon-192.png','./icons/icon-512.png'];
-    const hashes=Object.fromEntries(assets.map(asset=>[asset,createHash('sha256').update('asset:'+new URL(asset,scope).href).digest('hex')]));
+    const optional=['./history-flow-v2-catalog.json','./history-flow-v2-content/example.json'];
+    const hashes=Object.fromEntries([...assets,...optional].map(asset=>[asset,createHash('sha256').update('asset:'+new URL(asset,scope).href).digest('hex')]));
     let skipped = 0, claimed = 0;
     const context = {URL,Request,Response,crypto:webcrypto,fetch:async request=> new Response('asset:'+request.url),
         self:{registration:{scope},addEventListener(name,fn){handlers[name]=fn;},skipWaiting(){skipped++;},clients:{claim(){claimed++;}}},
@@ -31,10 +33,23 @@ async function lifecycle(handler) {let task;handler({waitUntil(promise){task=pro
 test('install refreshes all shell assets but does not force an update onto open study tabs', async () => {
     const app = worker();
     await lifecycle(app.handlers.install);
-    assert.equal(app.installed.length,19);
+    assert.equal(app.installed.length,24);
+    assert.ok(app.installed.every(request=>!request.url.endsWith('history-flow-v2-catalog.json')&&!request.url.includes('/history-flow-v2-content/')));
     assert.ok(app.installed.every(request=>request.url.startsWith(scope)&&request.cache==='reload'));
     assert.equal(app.skipped,0);
     assert.equal(app.claimed,0);
+});
+
+test('public passages are checked only on demand, without persisting them in the worker cache', async () => {
+    const app = worker();
+    const url = scope + 'history-flow-v2-content/example.json';
+    let pending;
+    app.handlers.fetch({request:{url,method:'GET'},respondWith(p){pending=p;}});
+    assert.equal(await (await pending).text(), 'asset:' + url);
+    assert.equal(app.opened.length,0);
+    app.context.fetch=async()=>new Response('different version');
+    app.handlers.fetch({request:{url,method:'GET'},respondWith(p){pending=p;}});
+    assert.equal((await pending).status,503);
 });
 
 test('activation removes only this application scope and leaves unrelated and legacy caches alone', async () => {

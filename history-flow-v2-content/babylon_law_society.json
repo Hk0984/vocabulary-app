@@ -1,0 +1,165 @@
+{
+  "schema_version": "2.0",
+  "id": "babylon_law_society",
+  "revision": 2,
+  "title": "古代メソポタミアの法と社会",
+  "body": "紀元前18世紀のメソポタミアで、{{king}}は{{city}}を中心とする王国を治めた。その治世に作られた石碑には、家族や財産、商取引、労働などの事例に関わる裁きが刻まれている。\n\n石碑の文章には、メソポタミアで発達した{{script}}が用いられた。ここに刻まれた裁きの集成は、王が公正な裁判を行うという理念とともに、当時の社会生活を知る手がかりになる。現代の法律の条文集とまったく同じ性格を持つと考えるのは適切ではない。\n\n石碑の内容と媒体を合わせると、{{summary}}。",
+  "unit_id": "ancient_orient",
+  "area_codes": "geo.mesopotamia",
+  "period_codes": "ancient",
+  "century_codes": "bce_18",
+  "time_ranges": "-1792..-1750",
+  "themes": [
+    "politics",
+    "society",
+    "economics"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "法の記録を現代法と同一視せず、社会と統治の史料として読む。",
+  "knowledge_ids": [
+    "babylon_law_society_king",
+    "babylon_law_society_city",
+    "babylon_law_society_script",
+    "babylon_law_society_summary"
+  ],
+  "blanks": [
+    {
+      "id": "king",
+      "answer": "ハンムラビ王",
+      "aliases": [
+        "ハンムラビ",
+        "ハムラビ王",
+        "ハムラビ",
+        "ハンムラピ",
+        "ハンムラピ王"
+      ],
+      "distractors": [],
+      "explanation": "古バビロニアの王。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "babylon_law_society_king"
+      ]
+    },
+    {
+      "id": "city",
+      "answer": "バビロン",
+      "aliases": [],
+      "distractors": [],
+      "explanation": "古バビロニア王国の中心都市。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/city",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "babylon_law_society_city"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_300056"
+      ]
+    },
+    {
+      "id": "script",
+      "answer": "楔形文字",
+      "aliases": [
+        "くさび形文字",
+        "楔状文字"
+      ],
+      "distractors": [
+        {
+          "text": "神聖文字",
+          "explanation": "主に古代エジプトの文字。"
+        },
+        {
+          "text": "甲骨文字",
+          "explanation": "古代中国の文字。"
+        }
+      ],
+      "explanation": "古代メソポタミアの文字。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "concept/script",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "babylon_law_society_script"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "文字で記録された裁きから統治と社会生活の双方を考察できる",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "王が裁きを示す理念は分かるが、裁きは主に神々の祭祀を扱い商取引には触れない",
+          "explanation": "裁きの例には家族・財産・商取引・労働が含まれる。"
+        },
+        {
+          "text": "石碑に商取引や財産の事例があるため、現在と同じ仕方で全国に適用したと断定できる",
+          "explanation": "文字で判例を残したことは、現代の法典と同じ仕方で利用した証拠にはならない。"
+        }
+      ],
+      "explanation": "記録された内容と文字資料の意味を結び付ける。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "babylon_law_society_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "king",
+          "format": "bank"
+        },
+        {
+          "blank_id": "city",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "ハンムラビ王",
+        "バビロン",
+        "アッシュルバニパル王",
+        "ニネヴェ"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "king",
+          "format": "text"
+        },
+        {
+          "blank_id": "script",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

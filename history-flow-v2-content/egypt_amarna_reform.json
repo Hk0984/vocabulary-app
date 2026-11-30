@@ -1,0 +1,164 @@
+{
+  "schema_version": "2.0",
+  "id": "egypt_amarna_reform",
+  "revision": 2,
+  "title": "新王国の宗教改革と復古",
+  "body": "新王国第18王朝のアメンホテプ4世は、太陽円盤に結び付く神{{god}}を重視する政策を進めた。王自身も神への信仰を示す名前に改め、新たな都を建設した。その都の遺跡は現在の{{city}}にあたる。\n\nしかし後の王{{king}}の時代には、以前の神々への信仰が復活し、新都も政治の中心ではなくなった。この王は即位当初の名前に含まれた太陽円盤の神名に代えて「アメン」に結び付く名を用いた。\n\nこの前後の展開は、{{summary}}ことを示す。",
+  "unit_id": "ancient_egypt",
+  "area_codes": "geo.egypt",
+  "period_codes": "ancient",
+  "century_codes": "bce_14",
+  "time_ranges": "-1353..-1323",
+  "themes": [
+    "politics",
+    "religion",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "宗教改革の実施とその後の復古を区別する。",
+  "knowledge_ids": [
+    "egypt_amarna_reform_god",
+    "egypt_amarna_reform_king",
+    "egypt_amarna_reform_city",
+    "egypt_amarna_reform_summary"
+  ],
+  "blanks": [
+    {
+      "id": "god",
+      "answer": "アトン",
+      "aliases": [
+        "アテン",
+        "アートン",
+        "アーテン"
+      ],
+      "distractors": [],
+      "explanation": "アメンホテプ4世が太陽円盤の神を重視した。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "religion/deity",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_amarna_reform_god"
+      ]
+    },
+    {
+      "id": "king",
+      "answer": "ツタンカーメン",
+      "aliases": [
+        "トゥトアンクアメン",
+        "トゥタンカーメン",
+        "ツタンカーメン王"
+      ],
+      "distractors": [],
+      "explanation": "旧来の神々への信仰が復活した時期の王。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_amarna_reform_king"
+      ]
+    },
+    {
+      "id": "city",
+      "answer": "テル＝エル＝アマルナ",
+      "aliases": [
+        "テル・エル・アマルナ",
+        "アマルナ"
+      ],
+      "distractors": [
+        {
+          "text": "ギザ",
+          "explanation": "古王国の王墓で知られる。"
+        },
+        {
+          "text": "メンフィス",
+          "explanation": "古くからの政治拠点。"
+        }
+      ],
+      "explanation": "新都アケトアテンの遺跡。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "geography/city",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "egypt_amarna_reform_city"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "王の主導した宗教改革が後継の時代にそのまま継承されたわけではない",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "旧来の祭祀は復活したが改革期の都は後もそのまま政治の中心であり続けた",
+          "explanation": "旧来の信仰の復活とともに、改革期の都は政治の中心でなくなった。"
+        },
+        {
+          "text": "旧来の神の名は王名に復活したが祭祀の中心は改革期と同じだった",
+          "explanation": "王名の変化に加え、旧来の神々への祭祀の復活が起きた。"
+        }
+      ],
+      "explanation": "新宗教と旧来の信仰の復活を対照する。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "egypt_amarna_reform_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "god",
+          "format": "bank"
+        },
+        {
+          "blank_id": "king",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "アトン",
+        "ツタンカーメン",
+        "アモン",
+        "ラメス2世"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "god",
+          "format": "text"
+        },
+        {
+          "blank_id": "city",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

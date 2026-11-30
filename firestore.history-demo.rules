@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// Emulator only. No production deployment config refers to this file.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/progress/{sheetId} {
+      allow get, list, create, update, delete:
+        if request.auth != null && request.auth.uid == uid;
+    }
+
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function control(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)/historyFlowControl/state).data;
+    }
+    function validControl(d) {
+      return d.keys().hasOnly(['generation', 'resetting'])
+        && d.generation is int && d.generation >= 0 && d.generation <= 2147483647
+        && d.resetting is bool;
+    }
+    function id(s) {
+      return s is string && s.matches('[A-Za-z][A-Za-z0-9_-]{0,79}');
+    }
+    function difficulty(s) {
+      return s in ['basic', 'standard', 'advanced'];
+    }
+    function validSlots(s, count, correct, hint) {
+      // Validate the entire bounded slot vector with one pattern. Per-field checks for each of
+      // 12 slots can exceed Firestore's 1,000-expression limit even for well-formed data.
+      let record = '[A-Za-z][A-Za-z0-9_-]{0,79}:[a-z0-9_-]{1,39}/[a-z0-9_-]{1,39}:(choice|bank|text):(basic|standard|advanced):c[01]:h[01]:([A-Za-z][A-Za-z0-9_-]{0,79}([|][A-Za-z][A-Za-z0-9_-]{0,79}){0,15})?';
+      return s is string && s.size() <= 18000 && s.matches('(' + record + ';){1,11}' + record)
+        && s.split(';').size() == count && s.split(':c1:').size() - 1 == correct
+        && hint == s.matches('.*:h1:.*');
+    }
+    function validAttempt(d, attemptId) {
+      return d.keys().hasOnly([
+          'attemptId', 'schemaVersion', 'generation', 'passageId', 'revision', 'unitId', 'patternId',
+          'difficulty', 'mode', 'hintUsed', 'correctCount', 'totalSlots', 'perfect', 'slots', 'createdAt'
+        ]) && d.attemptId == attemptId && attemptId.matches('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}')
+        && d.schemaVersion == 1 && d.generation is int && d.generation >= 0
+        && id(d.passageId) && id(d.unitId) && id(d.patternId) && d.revision is int && d.revision >= 1
+        && d.revision <= 9007199254740991 && difficulty(d.difficulty)
+        && d.mode in ['normal', 'weak', 'untouched', 'retry', 'long_review']
+        && d.hintUsed is bool && d.perfect is bool && d.createdAt == request.time
+        && d.totalSlots is int && d.totalSlots >= 2 && d.totalSlots <= 12
+        && d.correctCount is int && d.correctCount >= 0 && d.correctCount <= d.totalSlots
+        && validSlots(d.slots, d.totalSlots, d.correctCount, d.hintUsed)
+        && d.perfect == (d.correctCount == d.totalSlots);
+    }
+    function sameGeneration(uid, d) {
+      let state = control(uid);
+      return state.resetting == false && state.generation == d.generation;
+    }
+    function olderDuringReset(uid, d) {
+      let state = control(uid);
+      return state.resetting == true && d.generation < state.generation;
+    }
+
+    match /users/{uid}/historyFlowControl/state {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validControl(request.resource.data)
+        && request.resource.data.generation == 0 && request.resource.data.resetting == false;
+      allow update: if owner(uid) && validControl(request.resource.data) && (
+        (resource.data.resetting == false && request.resource.data.resetting == true
+          && request.resource.data.generation == resource.data.generation + 1) ||
+        (resource.data.resetting == true && request.resource.data.resetting == false
+          && request.resource.data.generation == resource.data.generation)
+      );
+    }
+    match /users/{uid}/historyFlowAttempts/{attemptId} {
+      allow get: if owner(uid);
+      allow list: if owner(uid) && request.query.limit <= 200;
+      allow create: if owner(uid) && validAttempt(request.resource.data, attemptId)
+        && sameGeneration(uid, request.resource.data);
+      allow delete: if owner(uid) && olderDuringReset(uid, resource.data);
+    }
+  }
+}

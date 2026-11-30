@@ -11,6 +11,7 @@
     <title>単語学習</title>
 
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="history-flow-v2.css">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
@@ -41,6 +42,13 @@
         >
             ログインする
         </button>
+
+        <details id="headerMenu" class="header-menu">
+            <summary id="headerMenuToggle" aria-label="メニュー"><span aria-hidden="true"></span></summary>
+            <div class="header-menu-panel">
+                <button id="flowV2Open" type="button">通史学習・長文穴埋め（試験版）</button>
+            </div>
+        </details>
 
     </div>
 </header>
@@ -795,6 +803,129 @@
     </div>
     <div id="flowActions" hidden><button id="flowRetry">再挑戦</button><button id="flowChange">設定変更</button></div>
 </section>
+
+<section id="flowV2Page" class="history-page" style="display:none;" aria-labelledby="flowV2Title">
+    <div class="flow-v2-nav">
+        <button id="flowV2Back" type="button" class="back-button">世界史の流れへ戻る</button>
+        <button id="flowV2Change" type="button" class="secondary-button" hidden>学習設定へ</button>
+    </div>
+    <h2 id="flowV2Title" tabindex="-1">通史学習・長文穴埋め</h2>
+    <p id="flowV2Status" role="status"></p>
+    <button id="flowV2RetryLoad" type="button" class="secondary-button" hidden>読み込みを再試行</button>
+    <p id="flowV2DemoStatus" role="status" hidden></p>
+
+    <div id="flowV2Settings" class="flow-v2-card" hidden>
+        <p id="flowV2SessionNote" class="flow-v2-note">試験版です。学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
+        <details id="flowV2Demo" class="flow-v2-details" hidden>
+            <summary>長文履歴・弱点分析（デモ）</summary>
+            <p>デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
+            <form id="flowV2DemoLogin" class="flow-v2-fields" autocomplete="off">
+                <label>テスト用メール <input id="flowV2DemoEmail" type="email" placeholder="name@example.test" required></label>
+                <label>テスト用パスワード <input id="flowV2DemoPassword" type="password" minlength="8" maxlength="128" required></label>
+                <button type="submit">履歴にログイン</button>
+                <button id="flowV2DemoRegister" type="submit" class="secondary-button">デモアカウントを作る</button>
+            </form>
+            <div id="flowV2DemoAccount" hidden>
+                <p id="flowV2DemoIdentity"></p>
+                <div class="flow-v2-actions">
+                    <button id="flowV2DemoLoad" type="button">最近の学習履歴を表示</button>
+                    <button id="flowV2DemoRetry" type="button" class="secondary-button">保留データを同期</button>
+                    <button id="flowV2DemoReset" type="button" class="secondary-button">デモ履歴を消去</button>
+                    <button id="flowV2DemoLogout" type="button" class="secondary-button">デモからログアウト</button>
+                </div>
+                <div id="flowV2DemoReport"></div>
+                <button id="flowV2DemoReview" type="button" hidden>優先教材を復習する</button>
+            </div>
+        </details>
+        <div class="flow-v2-fields">
+            <label>単元 <select name="unit"></select></label>
+            <label>演習モード <select name="mode">
+                <option value="normal">通常演習</option><option value="weak">苦手な長文（今回）</option><option value="untouched">未演習の長文（今回）</option>
+            </select></label>
+            <label>演習の文章数 <select name="count">
+                <option value="1">1題</option><option value="3">3題</option><option value="5">5題</option><option value="10">10題</option><option value="20">20題</option>
+            </select></label>
+        </div>
+        <details class="flow-v2-details">
+            <summary>詳細設定</summary>
+            <div class="flow-v2-fields">
+                <label>地域 <select name="area"></select></label>
+                <label>時代 <select name="period"></select></label>
+                <label>世紀 <select name="century"></select></label>
+                <label>テーマ <select name="theme"></select></label>
+                <label>歴史の見方 <select name="axis">
+                    <option value="">すべて</option><option value="chronological">縦の歴史</option><option value="comparative">横の歴史</option><option value="thematic">テーマ史</option>
+                </select></label>
+                <label>難易度 <select name="difficulty">
+                    <option value="">すべて</option><option value="basic">基礎</option><option value="standard">標準</option><option value="advanced">発展</option>
+                </select></label>
+                <label>文章の長さ <select name="length">
+                    <option value="">すべて</option><option value="short">短文</option><option value="standard">標準</option><option value="long">長文</option>
+                </select></label>
+                <label>解答形式 <select name="format">
+                    <option value="">すべて</option><option value="choice">個別選択</option><option value="bank">共通語群</option><option value="text">記述式</option><option value="mixed">混合</option>
+                </select></label>
+                <label>演習の出題順 <select name="order">
+                    <option value="random">ランダム</option><option value="chronological">通史順</option>
+                </select></label>
+            </div>
+        </details>
+        <div class="flow-v2-actions">
+            <button id="flowV2Read" type="button" class="secondary-button">通史を読む</button>
+            <button id="flowV2Start" type="button">長文演習を始める</button>
+        </div>
+    </div>
+
+    <section id="flowV2Reading" class="flow-v2-card" aria-labelledby="flowV2ReadingTitle" hidden>
+        <h3 id="flowV2ReadingTitle" tabindex="-1"></h3>
+        <div id="flowV2ReadingText" class="flow-v2-prose"></div>
+        <button id="flowV2ReadPractice" type="button">この長文を解く</button>
+        <div class="flow-v2-actions">
+            <button id="flowV2ReadPrev" type="button" class="secondary-button">前の長文を読む</button>
+            <button id="flowV2ReadNext" type="button" class="secondary-button">次の長文を読む</button>
+        </div>
+    </section>
+
+    <section id="flowV2Work" class="flow-v2-card" aria-labelledby="flowV2WorkTitle" hidden>
+        <h3 id="flowV2WorkTitle" tabindex="-1"></h3>
+        <p id="flowV2Answered" class="flow-v2-note" role="status"></p>
+        <div id="flowV2Passage" class="flow-v2-prose"></div>
+        <section id="flowV2Editor" class="flow-v2-editor" aria-labelledby="flowV2EditorTitle" hidden>
+            <div class="flow-v2-editor-heading">
+                <h4 id="flowV2EditorTitle" tabindex="-1"></h4>
+                <button id="flowV2Locate" type="button" class="secondary-button">本文の空欄へ</button>
+            </div>
+            <p id="flowV2EditorHint" class="flow-v2-note" hidden></p>
+            <div id="flowV2Options" class="flow-v2-options"></div>
+            <label id="flowV2InputLabel" class="flow-v2-input-label" hidden>解答を入力
+                <input id="flowV2Input" type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </label>
+            <div class="flow-v2-editor-actions">
+                <button id="flowV2BlankPrev" type="button" class="secondary-button">前の空欄</button>
+                <button id="flowV2Clear" type="button" class="secondary-button">解答を消す</button>
+                <button id="flowV2BlankNext" type="button" class="secondary-button">次の空欄</button>
+            </div>
+        </section>
+        <div class="flow-v2-actions">
+            <button id="flowV2FindUnanswered" type="button" class="secondary-button">次の未解答へ</button>
+            <button id="flowV2Submit" type="button" disabled>この長文を採点する</button>
+        </div>
+        <section id="flowV2Review" aria-labelledby="flowV2ReviewTitle" hidden>
+            <h4 id="flowV2ReviewTitle" tabindex="-1"></h4>
+            <div id="flowV2ReviewBody"></div>
+            <button id="flowV2Next" type="button">次の長文へ</button>
+        </section>
+    </section>
+
+    <section id="flowV2Summary" class="flow-v2-card" aria-labelledby="flowV2SummaryTitle" hidden>
+        <h3 id="flowV2SummaryTitle" tabindex="-1">演習結果</h3>
+        <p id="flowV2SummaryText"></p>
+        <div class="flow-v2-actions">
+            <button id="flowV2Mistakes" type="button" class="secondary-button">間違えた長文を復習</button>
+            <button id="flowV2Retry" type="button">もう一度解く</button>
+        </div>
+    </section>
+</section>
 </main>
 
 
@@ -806,8 +937,12 @@
 <script src="history-flow.js"></script>
 <script src="history-flow-config.js"></script>
 <script src="history-flow-source.js"></script>
+<script src="history-flow-v2-history.js"></script>
 <script src="script.js"></script>
 <script src="history-flow-ui.js"></script>
+<script src="history-flow-v2.js"></script>
+<script src="history-flow-v2-catalog.js"></script>
+<script src="history-flow-v2-ui.js"></script>
 <script src="pwa.js"></script>
 
 </body>

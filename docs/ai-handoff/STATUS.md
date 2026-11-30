@@ -1,5 +1,108 @@
 # 現在の状態
 
+## C-4 ハンバーガーメニューの公開候補（2026-12-01 JST）
+
+着手時 `codex/history-flow-v2` はクリーンで `b711bc79301b88e4e196fb2e7d693123fd97311e`。main `63b078042cf4effaae5b347e6edd8e8f575fa74f` から先行7・遅れ0。既存の本番ビルド `505fbbc8545f7e7b4a08` の全20資産を公開マニフェストで照合し、静的バックアップを保存した。
+
+公開候補は `rebuild_v1` の42ファイル、ビルド `a028f33dff41810af66c`。既存の進捗・認証経路、世界史一問一答の教材と解説・地図、旧世界史の流れ設定と教材、分類・辞書について、関連設定・データ6ファイルのハッシュが前版と一致。公開候補は校閲済みの15題・30パターン。長期履歴のデモAPIとエミュレータ設定は公開ビルドから除外。Node 185件、Bot 155件、履歴Chromium 2件をローカルで確認した。 [PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)・[実機チェックリスト](IPHONE-CHECKLIST.md)
+
+隔離Chromiumの4スイートは22成功・失敗0・ライブSheets 1スキップ。375pxでメニューが開くまで入口が非表示で、Escapeで閉じて開閉ボタンへフォーカスが戻ることを確認。メニューからの採点、旧形式、402pxダークと1280pxの表示、通常学習も確認した。
+
+## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
+
+`codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分なし、作業ツリーはクリーン。着手時のmainは `63b078042cf4effaae5b347e6edd8e8f575fa74f`、先行6・遅れ0。試験対象は起点に下記の変更を加えた作業ツリー。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 内容と環境 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Node 24、旧形式・通常教材・既存15題30パターン・公開資産検査・履歴集計 | 185／0／0 |
+| Bot unittest | Python 3.14、Sheets／Botのモック・接続先の照合・合成500原文 | 155／0／0 |
+| 隔離Chromium | 375・402・1280px、長文・通常モード・世界史一問一答・旧形式 | 21／0／1（ライブSheets） |
+| Rules | 既存・改善・長文専用のAuth／Firestoreエミュレータ | 6／0／0、10／0／0、5／0／0 |
+| 履歴ブラウザー | 旧SDKと新しい同一オリジンAPI、実Auth／Firestore SDKとChromium | 2／0／0 |
+| 既存HTTPS境界 | TLS、セッション、別UID、接続先拒否、実デモRules | 1／0／0 |
+| Windowsスクリプト | Linux上のPowerShell 7.6.8で構文を検査 | 2／0／0 |
+| Webビルド | 通常41資産 `d41fbd72ed5074b63bd5`、旧ループバック `5102bd2a268b5e3a852d`、専用HTTPS `d3b729409c3ea4642a19` | 3／0／0 |
+
+- `scripts/serve-history-flow-preview.mjs` とプレビュー専用クライアントで履歴APIを統合。所有者Cookie、別オリジン拒否、管理ルート拒否、保存応答だけの消失、重複と未知フィールド、消去前世代の拒否を確認。Workerのキャッシュは静的資産だけ。通常ビルドに履歴API、プレビューにエミュレータの直接接続先や機密情報が入らないことを確認した。
+- Cloudの単発測定では合成500原文の公開一覧335,707 Bを3.40秒で投影した。Chromium用の合成一覧349,206 Bでは設定表示273 ms。既存15題は初回開始前の本文取得0件、初回演習15件、誤答復習1件。
+- 途中の回帰ではChromium指定不足と並行実行時の旧SDK待機超過が各1回。実行パスを指定し、履歴試験を単独でも再実行した。PowerShellの引用符エラーは文言修正後に両スクリプトで再検証した。
+- 実Sheets・Bot、Windows／Tailscale経由のHTTPS、外部HTTPSからの履歴、iPhone Safari・PWAは未検証。Cloudのポート3000で所有者限定URLを確認できず、外部配信なし。追加13単元は未受領。 [試験環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[Windows手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
+## C-4 最新HEADの回帰とHTTPS境界（2026-11-30 21:02 JST）
+
+`codex/history-flow-v2` の起点と既存回帰の対象は `3bb84766b967ab3675f9d3288f91c3bd39564d57`。着手時クリーン、main `63b078042cf4effaae5b347e6edd8e8f575fa74f` に先行5・遅れ0。 `43864ec4e9a2d404c77654db61adbbd0b3477524` からの差分は文書8件。追加試験は同じ実装に `tests/history-flow-v2-https-boundary.test.mjs` を加えた作業ツリーで実施。 [差分](https://github.com/Hk0984/vocabulary-app/compare/43864ec4e9a2d404c77654db61adbbd0b3477524...3bb84766b967ab3675f9d3288f91c3bd39564d57)・[Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 環境と検証内容 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Cloud Node 24、旧1.0／1.1、通常学習、既存15題・30パターン、配信資産と機密混入検査 | 184／0／0 |
+| Bot Python unittest | Cloud Python 3.14、Sheets／Discordモック、承認・競合・投影・撤回・復旧 | 154／0／0 |
+| 隔離Chromium | 375px・402px・1280px、通常学習・世界史一問一答・旧形式・長文、遅延取得と通信エラー | 21／0／1（ライブSheets） |
+| `test:rules`・`test:rules:improved` | 既存Rulesと既存改善案、Firestore/Authエミュレータ | 6／0／0、10／0／0 |
+| `test:rules:history` | 専用デモ、本人・別UID・未認証・不正型／フィールド・改変／消去の境界 | 5／0／0 |
+| `test:history:browser` | 実Chromiumと実SDK、採点、オフライン保留・再読み込み・再送・重複なし、弱点・消去 | 1／0／0 |
+| 追加HTTPS境界試験 | Node HTTPSと実Auth／Firestore SDK・エミュレータ、CSPヘッダー、所有者セッション、拒否ルート、本番向けの転送なし | 1／0／0（最終） |
+| Webビルド | 通常42資産 `8b2c6bf6b9fd9caacc21`、ローカル履歴デモ `99fac14660966c42ee67` | 2／0／0 |
+
+合成500原文・2,500パターンの投影は一覧335,707 B、2.08秒。隔離Chromium用の合成一覧は349,206 B、設定表示357 ms。Cloudの単発測定。Chromiumでは履歴デモから本番Firebase・Sheetsへ直接接続しないことを確認した。追加HTTPS試験の初回はOpenSSLが `/dev/stdout` へ証明書を出力できず失敗し、権限を制限した一時領域で生成してその場で消去する方法で再試験した。
+
+実Sheets／Bot、外部の所有者限定HTTPSと履歴接続、iPhone実機は環境不足のため未実施。Cloudのポート3000に対する所有者限定HTTPS URLと、テスト専用接続先・安全な資格設定は未確認。追加教材は未受領。 [利用者向け手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[HTTPSの比較と公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
+## C-4 デモ履歴とテスト環境（2026-11-30 JST）
+
+作業ブランチ `codex/history-flow-v2`。起点 `509ff964b7a9a116c4f4195910c59a3152f234d5`、検証対象 `43864ec4e9a2d404c77654db61adbbd0b3477524`。起点の作業ツリーはクリーン。main `63b0780` に対し先行3・遅れ0。GitHub RESTで `draft:true`、`mergeable:true`、`mergeable_state:clean` を確認。ローカル `git merge-tree` でも競合なし。提示された過去のfalseの時点は再現できない。起点SHAのPRトリガーのActions実行と個別ステータスは0件だった。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 環境 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Cloud Node 24、公開資産・旧形式と15題・30パターン | 184／0／0 |
+| Bot Python | Cloud Python 3.14、Sheets・Discordモックと分離チェック | 154／0／0 |
+| Chromium回帰 | 375px・402px・1280px、従来モードと15題全件 | 21／0／1（ライブSheets） |
+| 既存Rules・改善Rules | `demo-vocab-app-security` エミュレータ | 6／0／0、10／0／0 |
+| 長文Rules・認証 | 同プロジェクト、専用設定、実Auth・Firestore SDK | 5／0／0 |
+| 履歴デモUI | 実Chromium・実SDK・ループバックのAuth／Firestore | 1／0／0 |
+| Webビルド | 通常42資産とモック公開投影、履歴デモ | 3／0／0 |
+
+- 通常Web `8b2c6bf6b9fd9caacc21`、モック投影 `23e104fd43998b19747e`、履歴デモ `99fac14660966c42ee67`。試験は固定ループバック、合成アカウント、承認された公開候補15題のみ。公開候補のID・版・内容はモックスナップショットから照合し、差分0件。管理資料・資格情報と本番への接続を成果物検査とChromiumで確認した。Cloudで外部HTTPS URLは未確認。
+- 合成500題・6,000空欄候補・2,500パターンの投影は335,707 B、2.37秒。別のChromium合成一覧349,206 Bでは設定表示まで199 ms、本文GET 0。本番またはiPhoneの実測は未実施。
+- 開発途中にRulesのスロット検証が1,000式の上限に達した。12空欄を型・長さ限定の表現にし、境界値を再テストした。ブラウザー初回では模擬fetchがAuthのPOSTを止めたため、固定ループバック2先だけ許可した。SDKの外部疎通確認は遮断し、本番Firebase・Sheetsへの通信は確認されなかった。
+- エミュレータの課金は0。想定は1題あたり作成1回とRulesの制御文書読取最大1回。最近30件の表示は約31読取。実Sheets・テストBot、外部HTTPS、iPhone実機は未実施。テスト接続の承認は取得済みで、接続先と権限の確認を待つ。 [利用条件と残件](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+
+## C-4 配信候補・容量・弱点設計（2026-11-30 19:49 JST）
+
+`codex/history-flow-v2`、起点 `7e6145262eba2feb34441421b2a8b288f94d47b2`。main `63b0780` に先行2・遅れ0から開始。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+- `bot/flow_v2_store.py`、`scripts/prepare-history-flow-v2.py`、`scripts/build-web.mjs` で公開タブ・承認済み版・ハッシュを検証し、既存資産を上書きせずローカル候補を生成。公開15題をモックに登録して取得し、公開一問一答1,536問との照合で未知ID 0。変更・追加・削除、同一版の衝突、取得失敗、生成中の失敗、不正ハッシュ、未承認・撤回、管理情報と鍵マーカーの除外を試験した。 [配信仕様](../HISTORY_FLOW_V2_RELEASE.md)
+- `scripts/history-flow-v2-authoring.mjs` とレビュー雛形で一括計画、CSV下書き取り込み、正答露出の候補、知識ID表記の候補、属性等の網羅率を追加。15題の30パターンで検査した文字列露出の指摘は0、同じ表記に複数知識IDの指摘は0。意味上の妥当性は校閲記録に依存。 [作問手順](../HISTORY_FLOW_V2_AUTHORING.md)
+- Node 179、Bot 152、隔離Chromium 21件成功。Chromiumは375px・402px・1280px、ダーク、入力フォーカスと表示領域縮小の模擬、未解答移動、修正・解除、年表・関係一覧、既存1.0／1.1・通常モード、通信再試行を確認。局所モックで500題・2,500パターンの一覧349,206 B、設定表示まで115 ms、本文GET 0。6,000候補を含む合成500題の投影は一覧335,707 B、0.73秒。いずれもCloud上の単発結果。
+- 既存15題の全30パターンを出題・採点検証。Webビルド41ファイル `fcf3b78c369abbf4723e`、モック公開投影からのWebビルド `81c2b31c0dab3730dcc1`、iPhone確認用ビルド `3f95dfa0fa7b530560d9`。iPhone実機Safari、ホーム画面PWA、実Sheets、本番Botは未実施。実機のIME・キーボードと自動ブラウザの擬似検証を区別する。 [チェックリスト](IPHONE-CHECKLIST.md)
+- Phase 4は詳細設計を提示。Firestore・Rules・既存リセットは承認後に扱う。未整備13単元の作問と承認後の実環境確認が次の作業。 [長期履歴・復習設計](../HISTORY_FLOW_V2_HISTORY.md)
+
+## C-4 追加12題のレビューとSheets・Bot（2026-11-30 18:04 JST）
+
+`codex/history-flow-v2`、起点 `12b8d6294d330f5625bcea16050a41a9f4698ae4`。Phase 3の試験を校閲済み15題で実施し、Phase 2の長文管理をモックで検証した。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+- 添付の12原文・24パターンは `validate-draft` に合格。改訂版15原文・61候補・30パターン・延べ76空欄を掲載候補にした。10／23単元に教材あり。一問一答1,536問の公開列から21の問題IDを照合し、永楽帝0410ほか紛らわしい候補のリンクは保留。 [教材と出典のレビュー](../HISTORY_FLOW_V2_PHASE3_REVIEW.md)
+- `history-flow-v2-content/` と一覧、知識ID対応表、全候補の採点テストを更新。隔離Chromiumでは15題全件の実操作・解説・復習を通過。カタログ14,318 B、本文の合計78,167 B。本文GETは開始前0、初回演習15、誤答復習で追加1。サイズは非圧縮JSON、通信はローカル再現。
+- `bot/flow_v2_{commands,sheets,store,validate}.py` と `bot/history_bot.py` で、既定無効のDiscordコマンド、分離タブ、改訂・明示レビュー・承認・撤回・復旧、共有スキーマの構造検証を追加した。 [管理仕様](../HISTORY_FLOW_V2_MANAGEMENT.md)
+- Node 177件、Bot 145件、隔離Chromium 21件成功（ライブSheets試験1件は対象外）。元原稿のJSONとCSVの12件も一致。Webビルドは41ファイル、ID `d07c2782595c2f97fd81`。iPhone実機と実Sheets・Discordの導入試験は未実施。Firestore・本番公開の変更は承認後の範囲。
+
+## C-4 世界史の通史学習・長文穴埋め（2026-11-30 12:53 JST）
+
+`codex/history-flow-v2`、起点 `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の調査とPhase 1のローカル実装を完了。Phase 2はオフライン作問・検証・交換・集計・一覧生成まで。全範囲の単元基準を整備し、実教材は試作3題、空欄候補13件、パターン6件、延べ出題空欄16件。 [仕様](../HISTORY_FLOW_V2.md)・[ChatGPTに依頼する作業](HANDOFF.md)
+
+| 領域 | 変更ファイルと成果 |
+| --- | --- |
+| 学習 | `index.html`、`history-flow-v2.js`、`history-flow-v2-ui.js`、`history-flow-v2.css`。通史から演習に進み、確認済みパターンで個別選択・語群・記述式・混合形式を出題。本文に解答を反映し、文章単位に採点。解説・年表・知識の関係・関連一問一答を表示。端末設定とセッション内の誤答・未演習を扱う。 |
+| 教材・配信 | `history-flow-v2-catalog.js`、`history-flow-v2-catalog.json`、`history-flow-v2-content/`、`scripts/build-web.mjs`、`scripts/build-iphone-preview.mjs`、`sw.js`。23単元の一覧、本文の遅延取得、本文3件のメモリ再利用、静的資産のハッシュ照合。 |
+| 作問 | `scripts/history-flow-v2-authoring.mjs`、`templates/history-flow-v2-review.sample.json`。公開一問一答の機械可読出力、確認待ちの構造検証、JSON・CSV往復変換、網羅性、一覧候補生成。 |
+| 検証・文書 | `package.json`、`tests/history-flow-v2*.mjs`、関連する既存ブラウザー・ビルド・Workerテスト。 `README.md`、`docs/CHANGELOG.md`、`docs/STUDY_DATA_SPEC.md`、`docs/HISTORY_FLOW_V2*.md`、`docs/ai-handoff/` を更新。 |
+
+**検証**　公開教材由来の作問用CSV 1,536件を13列に射影し、オフラインでエクスポート。試作3題のJSON・CSV往復、一覧一致、全6パターンの完全正答を確認した。20単元は原文未整備。参照IDはオフライン入力の一問一答と照合できた。合成500原文・2,500パターンの小規模な性能試験では、一覧が345,096バイト、Cloud NodeでJSONの解析・検証の中央値7.63ms。隔離Chromiumでも500原文の設定表示まで本文の取得が0件だった。
+
+- `npm test` 175件、Python 3.14.10・固定依存でBotモック136件、隔離Chromium 20件が成功。Chromiumは375px、402px・ダークモード・高さ縮小、1280pxで長文を確認し、旧形式・一問一答・通常の英語と古文もモックで回帰検証した。本番接続1件はライブモードを指定せずスキップ。起点でも発生した既存レイアウト試験の初期化失敗は、CDPでHTMLを設定する方式に変えて解消した。
+- Webビルドは29ファイル、ID `9f0ce21974099583a1c6`。既存の世界史の流れ1.0／1.1サンプルの構造検証も成功。初期CloudのPython 3.12では固定依存を導入できなかったため、仕様に記載されたPython 3.14を一時領域に用意した。
+
+**残件**　23単元の基礎教材、試作15〜30題と教材の独立レビュー、Sheets・Discord Botの長文連携と単元単位の承認・復旧、属性・知識IDによる長期復習を後続工程で扱う。iPhone実機・Safari・ホーム画面PWAおよび本番Sheets接続は未検証。Cloudには実機がなく、本番確認は今回のローカル検証に含めていない。Firestoreと認証を変更していないためデモRules試験は今回の実施対象外。 [管理・保存の提案](../HISTORY_FLOW_V2.md)
+
 ## PCの解答ショートカット（2026-11-26 JST）
 
 - `main` の `249d121` を起点に、通常学習・世界史一問一答・世界史の流れの同時代判定の回答と次問を、既存のボタンからキーボードでも操作できるようにした。

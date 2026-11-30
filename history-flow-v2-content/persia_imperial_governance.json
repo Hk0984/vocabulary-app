@@ -1,0 +1,167 @@
+{
+  "schema_version": "2.0",
+  "id": "persia_imperial_governance",
+  "revision": 2,
+  "title": "広域帝国の統治と交通",
+  "body": "紀元前6世紀に成立した{{dynasty}}は、西アジアからエジプト、中央アジア方面に広がる領域を支配した。{{king}}の治世には広大な領土を管理する仕組みが整備された。\n\n各地に置かれた総督は{{governor}}と呼ばれ、地方統治を担った。また道路網の整備は、離れた地域との連絡を支えた。広い領域を持つ帝国では、地方の管理と中央との連絡の両方が必要になる。\n\nこれらの施策は、{{summary}}点で共通している。",
+  "unit_id": "ancient_orient",
+  "area_codes": "geo.iran_plateau;geo.west_asia",
+  "period_codes": "ancient",
+  "century_codes": "bce_05;bce_06",
+  "time_ranges": "-522..-486",
+  "themes": [
+    "politics",
+    "economics"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "地方行政と道路整備を帝国統治の手段として理解する。",
+  "knowledge_ids": [
+    "persia_imperial_governance_dynasty",
+    "persia_imperial_governance_king",
+    "persia_imperial_governance_governor",
+    "persia_imperial_governance_summary"
+  ],
+  "blanks": [
+    {
+      "id": "dynasty",
+      "answer": "アケメネス朝",
+      "aliases": [
+        "アケメネス朝ペルシア"
+      ],
+      "distractors": [],
+      "explanation": "古代イランの広域帝国。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "persia_imperial_governance_dynasty"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_300104",
+        "hv1_rebuild1_300121"
+      ]
+    },
+    {
+      "id": "king",
+      "answer": "ダレイオス1世",
+      "aliases": [
+        "ダリウス1世",
+        "ダレイオス一世",
+        "ダリウス一世"
+      ],
+      "distractors": [],
+      "explanation": "地方行政や交通の仕組みを整えた。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "persia_imperial_governance_king"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_300105"
+      ]
+    },
+    {
+      "id": "governor",
+      "answer": "サトラップ",
+      "aliases": [
+        "サトラプ"
+      ],
+      "distractors": [
+        {
+          "text": "執政官",
+          "explanation": "古代ローマの政務官。"
+        },
+        {
+          "text": "節度使",
+          "explanation": "唐などの地方軍事職。"
+        }
+      ],
+      "explanation": "地方を管轄する総督。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "institution/office",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "persia_imperial_governance_governor"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "広大な領土を管理し中央と地方を結び付ける",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "地方の行政を中央の官僚制から切り離し、各地方の独立を認める",
+          "explanation": "総督は帝国の地方を統治し、道路網は離れた地域との連絡に使われた。"
+        },
+        {
+          "text": "地方行政を総督が担い、道路は征服に使う目的だけに限定する",
+          "explanation": "道路網は征服以外にも、帝国内の通信に使われた。"
+        }
+      ],
+      "explanation": "地方総督と道路はそれぞれ行政・連絡に役立つ。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/purpose",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "persia_imperial_governance_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "bank"
+        },
+        {
+          "blank_id": "king",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "アケメネス朝",
+        "ダレイオス1世",
+        "ササン朝",
+        "シャープール1世"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "text"
+        },
+        {
+          "blank_id": "governor",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

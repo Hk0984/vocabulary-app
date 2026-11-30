@@ -1,0 +1,163 @@
+{
+  "schema_version": "2.0",
+  "id": "mali_gold_pilgrimage",
+  "revision": 2,
+  "title": "サハラを越えた富と信仰",
+  "body": "14世紀の西アフリカでは、サハラを越える交易に関わった{{state}}が繁栄した。王{{king}}は1324年からメッカへの巡礼に向かい、途中のカイロに大量の{{commodity}}を持ち込んだことで知られる。\n\n巡礼は宗教的な行為である一方、王国の富を遠くの地域に知らせる機会にもなった。帰途に関連して、トンブクトゥではジンガレイベル・モスクの創建が王と結び付けられている。\n\nこの王の巡礼と都市の変化を合わせると、{{summary}}。",
+  "unit_id": "africa",
+  "area_codes": "geo.sahel;geo.egypt;geo.arabia",
+  "period_codes": "medieval",
+  "century_codes": "ce_13;ce_14",
+  "time_ranges": "1300..1399",
+  "themes": [
+    "economics",
+    "religion",
+    "diplomacy"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "サハラ交易とイスラームの宗教的・文化的交流を一体的に捉える。",
+  "knowledge_ids": [
+    "mali_gold_pilgrimage_state",
+    "mali_gold_pilgrimage_king",
+    "mali_gold_pilgrimage_commodity",
+    "mali_gold_pilgrimage_summary"
+  ],
+  "blanks": [
+    {
+      "id": "state",
+      "answer": "マリ王国",
+      "aliases": [
+        "マリ帝国",
+        "マリ"
+      ],
+      "distractors": [],
+      "explanation": "西アフリカのサヘルの王国。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/state",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "mali_gold_pilgrimage_state"
+      ]
+    },
+    {
+      "id": "king",
+      "answer": "マンサ＝ムーサ",
+      "aliases": [
+        "マンサ・ムーサ",
+        "マンサムーサ",
+        "ムーサ1世"
+      ],
+      "distractors": [],
+      "explanation": "14世紀に巡礼したマリの王。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "mali_gold_pilgrimage_king"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_600229"
+      ]
+    },
+    {
+      "id": "commodity",
+      "answer": "金",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "銀",
+          "explanation": "ここで知られるのは金の流通。"
+        },
+        {
+          "text": "茶",
+          "explanation": "西アフリカのこの巡礼の主要な富を示さない。"
+        }
+      ],
+      "explanation": "巡礼で運んだことで知られる富の源泉。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "economics/commodity",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "mali_gold_pilgrimage_commodity"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "交易による富とイスラームの信仰が地域を越えたつながりを生んだ",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "砂漠を越える富と信仰の交流は見られるが、モスクとの関わりが確認できるのは通過点のカイロだけだった",
+          "explanation": "本文では帰途の王とトンブクトゥのモスクの関わりも示している。"
+        },
+        {
+          "text": "巡礼によって金の交易そのものが始まり、それをきっかけにようやく王国が繁栄した",
+          "explanation": "巡礼の前に交易に関わる王国の繁栄があった。"
+        }
+      ],
+      "explanation": "富の移動と巡礼・モスク建設をつなげる。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "mali_gold_pilgrimage_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "bank"
+        },
+        {
+          "blank_id": "king",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "マリ王国",
+        "マンサ＝ムーサ",
+        "ソンガイ王国",
+        "スンニ＝アリ"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "text"
+        },
+        {
+          "blank_id": "commodity",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

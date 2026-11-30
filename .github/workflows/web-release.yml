@@ -19,6 +19,7 @@
       "steps": [
         { "uses": "actions/checkout@v6", "with": { "persist-credentials": false } },
         { "uses": "actions/setup-node@v6", "with": { "node-version": "24" } },
+        { "name": "Install pinned test dependencies", "run": "npm ci --ignore-scripts" },
         { "name": "Verify Pages source before approved deployment", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION'", "env": { "GITHUB_TOKEN": "${{ github.token }}" }, "run": "node scripts/check-pages-release.mjs" },
         { "name": "Verify packaging and cache behavior", "run": "node --test tests/web-build.test.mjs tests/service-worker.test.mjs" },
         { "name": "Build allowlisted web assets", "env": { "HISTORY_ENVIRONMENT": "${{ inputs.history_environment }}" }, "run": "case \"$HISTORY_ENVIRONMENT\" in rebuild_v1) node scripts/build-web.mjs --history-public-config config/history-public-rebuild.json ;; legacy) node scripts/build-web.mjs ;; *) echo 'Unknown history environment'; exit 1 ;; esac" },

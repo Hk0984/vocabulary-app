@@ -1,0 +1,159 @@
+{
+  "schema_version": "2.0",
+  "id": "kilwa_indian_ocean",
+  "revision": 2,
+  "title": "東アフリカの港と海上交易",
+  "body": "東アフリカの沿岸では、13世紀以降に{{port}}などの港市が繁栄した。これらの港市が栄えた地域は{{coast}}と呼ばれ、アラビア半島やインド、中国方面と交易でつながっていた。\n\n内陸からは金や象牙などが港に運ばれ、海の向こうからは中国産の{{import}}やペルシア産の陶器などが届いた。港は近隣だけでなく遠方の産地や市場との中継地点になった。\n\nこの交易の構造からは、{{summary}}ことが読み取れる。",
+  "unit_id": "africa",
+  "area_codes": "geo.swahili_coast;geo.arabia;geo.south_asia;geo.china",
+  "period_codes": "medieval",
+  "century_codes": "ce_13;ce_14;ce_15",
+  "time_ranges": "1201..1500",
+  "themes": [
+    "economics",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "東アフリカの内陸とインド洋交易圏の接続を理解する。",
+  "knowledge_ids": [
+    "kilwa_indian_ocean_port",
+    "kilwa_indian_ocean_coast",
+    "kilwa_indian_ocean_import",
+    "kilwa_indian_ocean_summary"
+  ],
+  "blanks": [
+    {
+      "id": "port",
+      "answer": "キルワ",
+      "aliases": [
+        "キルワ・キシワニ",
+        "キルワ＝キシワニ"
+      ],
+      "distractors": [],
+      "explanation": "東アフリカの代表的な交易都市。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/port",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "kilwa_indian_ocean_port"
+      ]
+    },
+    {
+      "id": "coast",
+      "answer": "スワヒリ海岸",
+      "aliases": [
+        "スワヒリ地方"
+      ],
+      "distractors": [],
+      "explanation": "東アフリカのインド洋沿岸。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "geography/region",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "kilwa_indian_ocean_coast"
+      ]
+    },
+    {
+      "id": "import",
+      "answer": "陶磁器",
+      "aliases": [
+        "磁器"
+      ],
+      "distractors": [
+        {
+          "text": "象牙",
+          "explanation": "東アフリカ内陸側から供給された商品。"
+        },
+        {
+          "text": "金",
+          "explanation": "内陸から港に集められた商品。"
+        }
+      ],
+      "explanation": "中国からも運ばれた製品。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "economics/commodity",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "kilwa_indian_ocean_import"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "沿岸の都市がアフリカ内陸の産物とインド洋の市場を結んだ",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "アフリカ内陸の産物は港に集まったが、主にサハラを横断して地中海に運ばれた",
+          "explanation": "ここで説明する経路は東アフリカからインド洋を経由する。"
+        },
+        {
+          "text": "沿岸の都市はアジアとの取引を担ったが、アフリカ内陸の産物の流通には関わらなかった",
+          "explanation": "金や象牙が内陸から港へ運ばれた。"
+        }
+      ],
+      "explanation": "内陸の産物と海上から届く製品を区別する。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "kilwa_indian_ocean_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "port",
+          "format": "bank"
+        },
+        {
+          "blank_id": "coast",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "キルワ",
+        "スワヒリ海岸",
+        "トンブクトゥ",
+        "サヘル"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "port",
+          "format": "text"
+        },
+        {
+          "blank_id": "import",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

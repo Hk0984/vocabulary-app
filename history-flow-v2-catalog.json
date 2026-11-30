@@ -1,0 +1,592 @@
+{
+  "schema_version": "2.0",
+  "units": [
+    {
+      "id": "prehistory",
+      "title": "先史と人類の移動",
+      "order": 10
+    },
+    {
+      "id": "ancient_orient",
+      "title": "古代オリエント・メソポタミア",
+      "order": 20
+    },
+    {
+      "id": "ancient_egypt",
+      "title": "古代エジプト・ナイル流域",
+      "order": 30
+    },
+    {
+      "id": "greece",
+      "title": "古代ギリシア・ヘレニズム",
+      "order": 40
+    },
+    {
+      "id": "rome",
+      "title": "古代ローマと地中海世界",
+      "order": 50
+    },
+    {
+      "id": "east_asia",
+      "title": "中国・東アジアの古代から近世",
+      "order": 60
+    },
+    {
+      "id": "inner_asia",
+      "title": "内陸アジア・遊牧社会",
+      "order": 70
+    },
+    {
+      "id": "south_asia",
+      "title": "南アジアの国家と宗教",
+      "order": 80
+    },
+    {
+      "id": "southeast_asia",
+      "title": "東南アジアの国家と海域交流",
+      "order": 90
+    },
+    {
+      "id": "islamic_world",
+      "title": "西アジア・イスラーム世界",
+      "order": 100
+    },
+    {
+      "id": "medieval_europe",
+      "title": "中世ヨーロッパ・ビザンツ",
+      "order": 110
+    },
+    {
+      "id": "early_modern_europe",
+      "title": "近世ヨーロッパ",
+      "order": 120
+    },
+    {
+      "id": "atlantic_world",
+      "title": "大西洋世界と植民地化",
+      "order": 130
+    },
+    {
+      "id": "modern_europe",
+      "title": "近代ヨーロッパと産業・革命",
+      "order": 140
+    },
+    {
+      "id": "modern_americas",
+      "title": "近代南北アメリカ",
+      "order": 150
+    },
+    {
+      "id": "modern_asia",
+      "title": "近現代アジア",
+      "order": 160
+    },
+    {
+      "id": "africa",
+      "title": "アフリカの国家・交易・独立",
+      "order": 170
+    },
+    {
+      "id": "oceania",
+      "title": "オセアニアと太平洋",
+      "order": 180
+    },
+    {
+      "id": "world_wars",
+      "title": "帝国主義と二つの世界大戦",
+      "order": 190
+    },
+    {
+      "id": "cold_war",
+      "title": "冷戦・脱植民地化",
+      "order": 200
+    },
+    {
+      "id": "contemporary_world",
+      "title": "現代世界と国際秩序",
+      "order": 210
+    },
+    {
+      "id": "cross_regional",
+      "title": "地域横断・同時代の比較",
+      "order": 220
+    },
+    {
+      "id": "thematic",
+      "title": "テーマ史・制度・交易・思想・文化・技術",
+      "order": 230
+    }
+  ],
+  "entries": [
+    {
+      "id": "abbasid_capital_power",
+      "revision": 2,
+      "unit_id": "islamic_world",
+      "title": "イスラーム世界の政治中心の変化",
+      "area_codes": "geo.west_asia;geo.mesopotamia",
+      "period_codes": "medieval",
+      "century_codes": "ce_08;ce_09;ce_10;ce_11",
+      "time_ranges": "750..1055",
+      "themes": [
+        "politics",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "angkor_royal_religion",
+      "revision": 2,
+      "unit_id": "southeast_asia",
+      "title": "寺院建築に表れる王権と信仰",
+      "area_codes": "geo.cambodia",
+      "period_codes": "medieval",
+      "century_codes": "ce_12;ce_13",
+      "time_ranges": "1101..1300",
+      "themes": [
+        "politics",
+        "religion",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "babylon_law_society",
+      "revision": 2,
+      "unit_id": "ancient_orient",
+      "title": "古代メソポタミアの法と社会",
+      "area_codes": "geo.mesopotamia",
+      "period_codes": "ancient",
+      "century_codes": "bce_18",
+      "time_ranges": "-1792..-1750",
+      "themes": [
+        "politics",
+        "society",
+        "economics"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "egypt_amarna_reform",
+      "revision": 2,
+      "unit_id": "ancient_egypt",
+      "title": "新王国の宗教改革と復古",
+      "area_codes": "geo.egypt",
+      "period_codes": "ancient",
+      "century_codes": "bce_14",
+      "time_ranges": "-1353..-1323",
+      "themes": [
+        "politics",
+        "religion",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "egypt_royal_monuments",
+      "revision": 2,
+      "unit_id": "ancient_egypt",
+      "title": "王墓と王権の再編",
+      "area_codes": "geo.egypt",
+      "period_codes": "ancient",
+      "century_codes": "bce_20;bce_21;bce_22;bce_23;bce_24;bce_25;bce_26",
+      "time_ranges": "-2600..-1950",
+      "themes": [
+        "politics",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "france_revolution_1789",
+      "revision": 2,
+      "unit_id": "early_modern_europe",
+      "title": "財政危機から憲法制定へ",
+      "area_codes": "geo.france",
+      "period_codes": "early_modern",
+      "century_codes": "ce_18",
+      "time_ranges": "1789..1791",
+      "themes": [
+        "politics",
+        "society"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "institutions",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "principle_and_institutions",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "gupta_religious_art",
+      "revision": 2,
+      "unit_id": "south_asia",
+      "title": "古典文化と宗教美術の広がり",
+      "area_codes": "geo.india;geo.south_asia;geo.east_asia;geo.southeast_asia",
+      "period_codes": "ancient",
+      "century_codes": "ce_04;ce_05",
+      "time_ranges": "301..500",
+      "themes": [
+        "religion",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "kilwa_indian_ocean",
+      "revision": 2,
+      "unit_id": "africa",
+      "title": "東アフリカの港と海上交易",
+      "area_codes": "geo.swahili_coast;geo.arabia;geo.south_asia;geo.china",
+      "period_codes": "medieval",
+      "century_codes": "ce_13;ce_14;ce_15",
+      "time_ranges": "1201..1500",
+      "themes": [
+        "economics",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "mali_gold_pilgrimage",
+      "revision": 2,
+      "unit_id": "africa",
+      "title": "サハラを越えた富と信仰",
+      "area_codes": "geo.sahel;geo.egypt;geo.arabia",
+      "period_codes": "medieval",
+      "century_codes": "ce_13;ce_14",
+      "time_ranges": "1300..1399",
+      "themes": [
+        "economics",
+        "religion",
+        "diplomacy"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "manila_pacific_trade",
+      "revision": 2,
+      "unit_id": "cross_regional",
+      "title": "太平洋を往復する交易",
+      "area_codes": "geo.china;geo.southeast_asia;geo.mexico",
+      "period_codes": "early_modern;modern",
+      "century_codes": "ce_16;ce_17;ce_18;ce_19",
+      "time_ranges": "1565..1815",
+      "themes": [
+        "economics",
+        "culture"
+      ],
+      "axis": "comparative",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "ports",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "exchange",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "maurya_ashoka_policy",
+      "revision": 2,
+      "unit_id": "south_asia",
+      "title": "征服戦争と統治理念",
+      "area_codes": "geo.india",
+      "period_codes": "ancient",
+      "century_codes": "bce_03",
+      "time_ranges": "-270..-230",
+      "themes": [
+        "politics",
+        "religion"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "ming_ocean_voyages",
+      "revision": 2,
+      "unit_id": "east_asia",
+      "title": "明初の宮廷と対外航海",
+      "area_codes": "geo.china",
+      "period_codes": "medieval",
+      "century_codes": "ce_15",
+      "time_ranges": "1405..1433",
+      "themes": [
+        "politics",
+        "diplomacy"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "mixed_route",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 4
+        },
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "choice",
+          "blank_count": 2
+        }
+      ]
+    },
+    {
+      "id": "persia_imperial_governance",
+      "revision": 2,
+      "unit_id": "ancient_orient",
+      "title": "広域帝国の統治と交通",
+      "area_codes": "geo.iran_plateau;geo.west_asia",
+      "period_codes": "ancient",
+      "century_codes": "bce_05;bce_06",
+      "time_ranges": "-522..-486",
+      "themes": [
+        "politics",
+        "economics"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "printing_eurasia",
+      "revision": 2,
+      "unit_id": "thematic",
+      "title": "印刷技術と知識の流通",
+      "area_codes": "geo.korea;geo.german_lands;geo.east_asia;geo.europe",
+      "period_codes": "medieval",
+      "century_codes": "ce_14;ce_15",
+      "time_ranges": "1301..1500",
+      "themes": [
+        "culture",
+        "technology"
+      ],
+      "axis": "thematic",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "srivijaya_trade_learning",
+      "revision": 2,
+      "unit_id": "southeast_asia",
+      "title": "海上交易と宗教交流の拠点",
+      "area_codes": "geo.indonesia;geo.south_asia;geo.china",
+      "period_codes": "medieval",
+      "century_codes": "ce_07;ce_08;ce_09;ce_10",
+      "time_ranges": "671..1000",
+      "themes": [
+        "economics",
+        "religion",
+        "culture"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "short",
+      "patterns": [
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "mixed",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    }
+  ]
+}
