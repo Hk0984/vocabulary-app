@@ -1,5 +1,11 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 学習UI改善版の試験公開（2026-12-01 JST）
+
+利用者の承認でPR #11をmainへマージし、既存Pagesへ試験版を公開した。マージSHAは `605751138df006f0d404e678e6a4dd48d2f97321`。公開ビルド `597b62db07562b3eb4f5` の42ファイルとルートURLを照合した。ヘッダーの「☰」から「通史学習・長文穴埋め（試験版）」を開く。 [単語学習](https://hk0984.github.io/vocabulary-app/)・[PR #11](https://github.com/Hk0984/vocabulary-app/pull/11)・[公開実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46475679058)
+
+旧ビルド `da224260520a6adb5cee` の全ファイルを公開前に退避した。公開後に旧Workerの更新待機、Chromiumの完全終了・再起動、新Workerの制御と旧キャッシュ削除を確認。公開ChromiumでA・B・C・Eと混合内のDの操作・採点に成功。記述式だけのパターンは現行教材に0件で、対象なしの案内を確認した。Eは既存公開Sheetsの読み取りだけで確認した。iPhone Safari・ホーム画面PWAの確認は利用者が実施する。 [詳細](STATUS.md)・[実機チェックリスト](IPHONE-CHECKLIST.md)
+
 ## C-4 学習画面と操作性（2026-12-01 JST）
 
 `codex/history-flow-v2-ui-refinement`、起点は最新main `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285`。着手時に既存Pagesの配信ビルド `da224260520a6adb5cee` を確認した。利用者指示をDEC-026に記録した。 [仕様](../HISTORY_FLOW_V2_UI.md)

@@ -34,6 +34,8 @@ Phase 2（A-1〜A-3）→ Phase 3（D-1）→ Phase 4（C-2、C-3）→ Phase 5�
 
 ## C-4 長文拡張（2026-12-01 JST更新）
 
+PR #11のUI改善版を既存Pagesへ試験公開した。公開URLでA・B・C・Eと混合内のD、Workerの切替を確認した。D単独の教材追加とiPhone Safari・PWAの実機試験が残る。 [公開結果](STATUS.md)・[実機チェックリスト](IPHONE-CHECKLIST.md)
+
 利用者指定のA〜E、本文と固定解答欄、番号による移動、IME、採点内訳、デモの学習状況を作業ブランチで実装・検証した。長い説明文の並べ替え教材の追加、Safari・PWA実機、本番反映の判断を後続に残す。 [学習画面仕様](../HISTORY_FLOW_V2_UI.md)・[検証状況](STATUS.md)
 
 既存Pagesで、ハンバーガーメニュー内の長文試験版をiPhoneで試せる状態にした。実機表示・入力・PWAと、専用環境での長期履歴の実機試験を分けて記録する。 [実機チェックリスト](IPHONE-CHECKLIST.md)

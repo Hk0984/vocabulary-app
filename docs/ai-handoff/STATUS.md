@@ -1,5 +1,14 @@
 # 現在の状態
 
+## C-4 学習UI改善版のPages公開（2026-12-01 JST）
+
+検証したPR #11のHEADは `c73608df33b4f2239003fbeb91a414cbe107edb3`。マージ後の `605751138df006f0d404e678e6a4dd48d2f97321` とツリーが同一。現行の `rebuild_v1` を使った新ビルド `597b62db07562b3eb4f5` について、本番の42ファイルとルートURLが検証候補と一致した。 [公開実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46475679058)
+
+- 公開前に現行ビルド `da224260520a6adb5cee` の42ファイルをSHA-256で検証し、ローカルのZIPへ退避した。ZIPのSHA-256は `34e12ff9de26f87b1fd0ae141c4c48ce128f5566a762ebbe298d5c41f369921c`。旧main `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285` から同じビルドを再現できる。ロールバック時はPR #11のマージを取り消し、既存の `rebuild_v1` 公開経路で旧ビルドと照合する。
+- 最終回帰はNode 186件・Bot 155件・隔離Chromium 25件・履歴エミュレータ2件が成功。隔離Chromiumの実Sheets試験1件はスキップした。公開後は402pxの読み取り専用Chromiumで、メニュー、Aの個別選択、Bの番号移動・自動移動・使用先・解除、Cの一列表示と因果関係図、混合内のDの記述・確定、Eの移動・リセット・正誤の採点を確認した。Eの出題に既存公開SheetsへのGETを1件使った。現行教材でD単独を選ぶと対象なしが表示される。
+- 公開直後のWorker更新試験は最初の待機確認がタイムアウトした。再試行では旧Workerが制御する間に新版が待機し、両ビルドのキャッシュが存在することを確認。Chromiumを完全終了して同じプロファイルで再起動し、新Workerによる制御と旧キャッシュの削除を確認した。
+- 本番認証・Firestore・Rules・Sheets・Discord Bot・既存学習履歴への変更なし。iPhone Safari・ホーム画面PWAの実機確認は利用者側。 [実機チェックリスト](IPHONE-CHECKLIST.md)
+
 ## C-4 学習UI・操作性の改善（2026-12-01 JST）
 
 作業ブランチ `codex/history-flow-v2-ui-refinement`。起点 `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285`、GitHubの最新mainと一致。着手時に公開済みビルド `da224260520a6adb5cee` と静的資産41件を読み取りで確認した。 [学習画面仕様](../HISTORY_FLOW_V2_UI.md)
