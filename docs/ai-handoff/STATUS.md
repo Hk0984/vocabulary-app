@@ -10,6 +10,8 @@
 
 PR #9を `52779d95e95803d80d81db42e2ae33936dae656b` でマージし、ビルド `a028f33dff41810af66c` を公開した。全42ファイルとルートURLのハッシュを照合。公開直後の読み取り専用Chromiumで、初回認証状態の通知前に長文を開くとホームへ戻る現象を確認した。以降の認証状態変更では既存の画面遷移を維持し、初回に長文を開いている場合だけ画面を維持する修正を追加した。 [初回公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46464313600)
 
+修正PR #10を `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285` でマージし、`rebuild_v1` のビルド `da224260520a6adb5cee` を本番公開した。Node 185、隔離Chromium 22（ライブSheets 1スキップ）、既存Rules 6、改善Rules 10、履歴デモ2件が成功。公開後に全42ファイルとルートURLを候補と照合し、読み取り専用のChromiumを402pxで開いて、メニュー、カタログ、混合問題4／4点、Service Workerのビルドキャッシュを確認した。Safari・ホーム画面PWAのiPhone実機は未確認。 [修正PR](https://github.com/Hk0984/vocabulary-app/pull/10)・[修正版の公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46465203117)
+
 ## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
 
 `codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分なし、作業ツリーはクリーン。着手時のmainは `63b078042cf4effaae5b347e6edd8e8f575fa74f`、先行6・遅れ0。試験対象は起点に下記の変更を加えた作業ツリー。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

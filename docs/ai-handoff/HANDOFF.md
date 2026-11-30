@@ -6,6 +6,8 @@
 
 初回のPages公開で、認証から戻るより先に試験版を開くとホームに移動する競合を発見した。認証の初回通知時に長文画面を維持する修正と、通知を遅らせたChromium回帰を追加した。 [初回公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46464313600)
 
+修正版 `da224260520a6adb5cee` を既存Pagesへ反映した。公開URLと全42ファイルを照合し、公開URLのChromiumでメニュー、カタログ、明初の混合形式4／4点、Service Workerのキャッシュを確認した。iPhone実機は利用者による確認待ち。 [単語学習](https://hk0984.github.io/vocabulary-app/)・[修正PR #10](https://github.com/Hk0984/vocabulary-app/pull/10)・[修正版の公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46465203117)
+
 ## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
 
 作業ブランチ `codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分は着手時0件。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
