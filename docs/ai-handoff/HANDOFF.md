@@ -1,5 +1,16 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
+
+作業ブランチ `codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分は着手時0件。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+1. 専用プレビューの同一オリジン履歴APIを実装。固定テストUIDとデモRulesで、所有者認証、採点履歴、試行IDの再確認、弱点分析と優先復習、世代管理付きの消去を扱う。旧ループバックデモと保留・再送を共有する。 [HTTPS構成](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+2. ローカルHTTPSと実SDK・エミュレータ・Chromiumで、ログイン・ログアウト、別オリジンの拒否、オフライン後の再送、応答消失後の再確認、重複・生答案拒否、弱点と消去まで確認。Workerは履歴APIをキャッシュせず、ブラウザーの通信はプレビューと同じオリジンに限定された。 [検証記録](STATUS.md)
+3. Cloudに所有者限定HTTPS URLの割り当てがない。Windows用の起動・停止と照合を用意し、PowerShell構文を確認した。TailscaleのIDヘッダーはループバックで模擬した。Windows実機での起動・停止、実tailnet接続、Safari／PWAと外部HTTPS履歴は未検証。エミュレータのポートは外部公開しない。 [Windows手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)・[iPhone実機チェック](IPHONE-CHECKLIST.md)
+4. テスト用Sheets2冊、隔離Botアプリとサーバーの設定、必要な既存テスト一問一答先の照合を整理した。Botのローカル設定は非機密のルーティング値だけを照合する。実Sheets・Botの接続先と隔離権限は未確認。資格情報は専用実行機で設定し、共有しない。 [Sheets・Botの設定](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+5. 次回CodexはWindowsのプロファイルと実接続先が揃った段階で、起動、許可外からの拒否、iPhone上の認証・保存・PWA起動・停止、および実SheetsからWeb出題までを検証する。試験操作は承認済み。本番変更、mainマージ、本番公開、課金は対象外。
+6. 次回ChatGPTは未整備13単元の基礎原文と出典・校閲記録を作成する。未受領のため既存15題・30パターン、10／23単元。受領後に独立校閲と構造検証を行う。 [対象単元](../HISTORY_FLOW_V2_PHASE3_REVIEW.md)
+
 ## C-4 最新HEADの再検証と実接続の準備（2026-11-30 21:02 JST）
 
 作業ブランチ `codex/history-flow-v2`、起点 `3bb84766b967ab3675f9d3288f91c3bd39564d57`。前回の試験対象 `43864ec4e9a2d404c77654db61adbbd0b3477524` との差分は文書8件。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

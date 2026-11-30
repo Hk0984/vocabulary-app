@@ -1,5 +1,25 @@
 # 現在の状態
 
+## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
+
+`codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分なし、作業ツリーはクリーン。着手時のmainは `63b078042cf4effaae5b347e6edd8e8f575fa74f`、先行6・遅れ0。試験対象は起点に下記の変更を加えた作業ツリー。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 内容と環境 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Node 24、旧形式・通常教材・既存15題30パターン・公開資産検査・履歴集計 | 185／0／0 |
+| Bot unittest | Python 3.14、Sheets／Botのモック・接続先の照合・合成500原文 | 155／0／0 |
+| 隔離Chromium | 375・402・1280px、長文・通常モード・世界史一問一答・旧形式 | 21／0／1（ライブSheets） |
+| Rules | 既存・改善・長文専用のAuth／Firestoreエミュレータ | 6／0／0、10／0／0、5／0／0 |
+| 履歴ブラウザー | 旧SDKと新しい同一オリジンAPI、実Auth／Firestore SDKとChromium | 2／0／0 |
+| 既存HTTPS境界 | TLS、セッション、別UID、接続先拒否、実デモRules | 1／0／0 |
+| Windowsスクリプト | Linux上のPowerShell 7.6.8で構文を検査 | 2／0／0 |
+| Webビルド | 通常41資産 `d41fbd72ed5074b63bd5`、旧ループバック `5102bd2a268b5e3a852d`、専用HTTPS `d3b729409c3ea4642a19` | 3／0／0 |
+
+- `scripts/serve-history-flow-preview.mjs` とプレビュー専用クライアントで履歴APIを統合。所有者Cookie、別オリジン拒否、管理ルート拒否、保存応答だけの消失、重複と未知フィールド、消去前世代の拒否を確認。Workerのキャッシュは静的資産だけ。通常ビルドに履歴API、プレビューにエミュレータの直接接続先や機密情報が入らないことを確認した。
+- Cloudの単発測定では合成500原文の公開一覧335,707 Bを3.40秒で投影した。Chromium用の合成一覧349,206 Bでは設定表示273 ms。既存15題は初回開始前の本文取得0件、初回演習15件、誤答復習1件。
+- 途中の回帰ではChromium指定不足と並行実行時の旧SDK待機超過が各1回。実行パスを指定し、履歴試験を単独でも再実行した。PowerShellの引用符エラーは文言修正後に両スクリプトで再検証した。
+- 実Sheets・Bot、Windows／Tailscale経由のHTTPS、外部HTTPSからの履歴、iPhone Safari・PWAは未検証。Cloudのポート3000で所有者限定URLを確認できず、外部配信なし。追加13単元は未受領。 [試験環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[Windows手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
 ## C-4 最新HEADの回帰とHTTPS境界（2026-11-30 21:02 JST）
 
 `codex/history-flow-v2` の起点と既存回帰の対象は `3bb84766b967ab3675f9d3288f91c3bd39564d57`。着手時クリーン、main `63b078042cf4effaae5b347e6edd8e8f575fa74f` に先行5・遅れ0。 `43864ec4e9a2d404c77654db61adbbd0b3477524` からの差分は文書8件。追加試験は同じ実装に `tests/history-flow-v2-https-boundary.test.mjs` を加えた作業ツリーで実施。 [差分](https://github.com/Hk0984/vocabulary-app/compare/43864ec4e9a2d404c77654db61adbbd0b3477524...3bb84766b967ab3675f9d3288f91c3bd39564d57)・[Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

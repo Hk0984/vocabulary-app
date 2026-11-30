@@ -9,7 +9,7 @@ import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.m
 const project = fileURLToPath(new URL('../', import.meta.url));
 const filename = fileURLToPath(import.meta.url);
 
-function previewServices(pilotQuestions, emulatorPreview = false) {
+function previewServices(pilotQuestions, emulatorOrigins, gatewayPreview) {
     const vocabID = 'iphone-review-vocab';
     const historyID = 'iphone-review-history';
     const cards = {
@@ -33,8 +33,10 @@ function previewServices(pilotQuestions, emulatorPreview = false) {
     window.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
         const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-        if (emulatorPreview && window.HistoryFlowDemo &&
-            ['http://127.0.0.1:18080', 'http://127.0.0.1:19099'].includes(url.origin)) return nativeFetch(input, init);
+        if (window.HistoryFlowDemo && emulatorOrigins.includes(url.origin)) return nativeFetch(input, init);
+        if (gatewayPreview && url.origin === location.origin && url.pathname.startsWith('/__c4/')) {
+            return nativeFetch(input, init);
+        }
         if (method.toUpperCase() !== 'GET') return new Response(null, { status: 403 });
         if (url.origin === location.origin) return nativeFetch(input, init);
         if (url.origin === 'https://sheets.googleapis.com') {
@@ -70,7 +72,8 @@ function replaceRequired(text, pattern, replacement) {
     return text.replace(pattern, () => replacement);
 }
 
-export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emulatorPreview = false } = {}) {
+export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emulatorPreview = false, gatewayPreview = false } = {}) {
+    if (emulatorPreview && gatewayPreview) throw Error('Select one preview transport.');
     const staging = await mkdtemp(path.join(tmpdir(), 'vocab-iphone-preview-'));
     try {
         for (const name of await webSourceFiles(project)) {
@@ -94,6 +97,8 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emu
         let demoCode = '';
         if (emulatorPreview) {
             for (const sdk of HISTORY_DEMO_SDK) await copyFile(path.join(project, 'node_modules', 'firebase', sdk), path.join(staging, sdk));
+        }
+        if (emulatorPreview || gatewayPreview) {
             const { entries } = JSON.parse(await read('history-flow-v2-catalog.json'));
             const related = new Set();
             const index = await Promise.all(entries.map(async ({ id, revision }) => {
@@ -114,21 +119,30 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emu
                 pilotQuestions = [values[0], ...values.slice(1).filter(row => related.has(row[0]))];
             }
             demoCode = 'window.HISTORY_FLOW_DEMO_INDEX = ' + JSON.stringify(index) + ';\n' +
-                await readFile(path.join(project, 'scripts/history-flow-demo-bootstrap.js'), 'utf8') + '\n';
+                await readFile(path.join(project, 'scripts', gatewayPreview ? 'history-flow-preview-transport.js' :
+                    'history-flow-demo-bootstrap.js'), 'utf8') + '\n' +
+                await readFile(path.join(project, 'scripts/history-flow-demo-client.js'), 'utf8') + '\n';
         }
+        const emulatorOrigins = emulatorPreview ? ['http://127.0.0.1:18080', 'http://127.0.0.1:19099'] : [];
         await write('script.js', demoCode + '(' + previewServices.toString() + ')(' +
-            JSON.stringify(pilotQuestions) + ', ' + JSON.stringify(emulatorPreview) + ');\n' + script);
+            JSON.stringify(pilotQuestions) + ', ' + JSON.stringify(emulatorOrigins) + ', ' + gatewayPreview + ');\n' + script);
 
         let html = (await read('index.html')).replace(/^\s*<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^"]+"[^>]*><\/script>/gm,'');
         const connect = emulatorPreview ? " http://127.0.0.1:18080 http://127.0.0.1:19099 ws://127.0.0.1:18080" : '';
         html = replaceRequired(html, /<head>/, '<head>\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\'' + connect + '; object-src \'none\'; form-action \'none\'; base-uri \'none\'">');
         html = replaceRequired(html, /<title>[^<]*<\/title>/, '<title>単語学習・iPhone検証用</title>');
-        const note = emulatorPreview ? '長文履歴デモ・端末内のテスト用接続先のみ' :
+        const note = gatewayPreview ? '所有者限定テスト版・履歴は専用のデモ環境へ保存' : emulatorPreview ? '長文履歴デモ・端末内のテスト用接続先のみ' :
             pilotQuestions ? '世界史の作問プレビュー・履歴保存なし' : 'iPhone検証用・長文以外は架空の教材・履歴保存なし';
         html = replaceRequired(html, /<body>/, '<body>\n<p role="note">' + note + '</p>');
         if (emulatorPreview) {
             html = replaceRequired(html, /<script src="script.js"><\/script>/,
                 HISTORY_DEMO_SDK.map(name => `<script src="${name}"></script>`).join('\n') + '\n<script src="script.js"></script>');
+        }
+        if (gatewayPreview) {
+            html = replaceRequired(html, /<label>テスト用メール <input id="flowV2DemoEmail"[^>]+><\/label>/,
+                '<input id="flowV2DemoEmail" type="hidden" value="owner@example.test">');
+            html = replaceRequired(html, /<label>テスト用パスワード /, '<label>所有者のテスト用パスフレーズ ');
+            html = replaceRequired(html, /<button id="flowV2DemoRegister"[^>]+>/, '<button id="flowV2DemoRegister" type="button" hidden disabled>');
         }
         await write('index.html',html);
 

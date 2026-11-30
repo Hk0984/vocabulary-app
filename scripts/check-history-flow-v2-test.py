@@ -1,6 +1,7 @@
 """Check non-secret environment IDs before a test-only rollout. No network I/O."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -55,14 +56,41 @@ def check(profile):
         raise ValueError('テストプレビューと本番公開先が重複しています。')
 
 
+def check_bot_targets(profile, variables):
+    """Check only non-secret routing variables in a clean, test-only shell."""
+    test, production = profile['test'], profile['production']
+    if (variables.get('HISTORY_ENVIRONMENT_FILE') or variables.get('HISTORY_ENVIRONMENT')
+            or variables.get('FLOW_V2_ENABLED') != '1'):
+        raise ValueError('テスト専用シェルで直接設定し、環境プロファイルの自動選択を解除してください。')
+    long = [variables.get('FLOW_V2_ADMIN_SPREADSHEET_ID'), variables.get('FLOW_V2_PUBLIC_SPREADSHEET_ID')]
+    if long != test['sheets'] or variables.get('DISCORD_GUILD_ID') != test['discord']['guild_id']:
+        raise ValueError('Botの長文管理先・公開先またはDiscordサーバーがテスト先と一致しません。')
+    regular = [variables.get('GOOGLE_SHEETS_SPREADSHEET_ID'), variables.get('PUBLIC_QUESTIONS_SPREADSHEET_ID')]
+    old = [variables.get('FLOW_ADMIN_SPREADSHEET_ID'), variables.get('FLOW_PUBLIC_SPREADSHEET_ID')]
+    if any(old) or variables.get('FLOW_ADMIN_SHEET_NAME') or variables.get('FLOW_PUBLIC_SHEET_NAME'):
+        raise ValueError('今回のテスト用Botでは旧FLOWの接続指定を解除してください。')
+    targets = identifiers(regular + long, r'[A-Za-z0-9_-]{10,128}', 4)
+    if targets.intersection(production['sheets']):
+        raise ValueError('BotのSheets接続先と本番のインベントリが重複しています。')
+    if not re.fullmatch(r'[1-9][0-9]{15,19}(\s*,\s*[1-9][0-9]{15,19})*', variables.get('ADMIN_USER_IDS', '')):
+        raise ValueError('テストDiscordの管理者IDを指定してください。')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile', type=Path)
+    parser.add_argument('--bot-env', action='store_true', help='Check the active test shell routing variables')
     args = parser.parse_args()
     try:
         if args.profile.suffix != '.json' or args.profile.is_symlink() or args.profile.stat().st_size > 4096:
             raise ValueError('資格情報を含まない小さな通常JSONが必要です。')
-        check(json.loads(args.profile.read_text(encoding='utf-8')))
+        profile = json.loads(args.profile.read_text(encoding='utf-8'))
+        check(profile)
+        if args.bot_env:
+            local_override = Path(__file__).resolve().parents[1] / 'bot' / '.env'
+            if local_override.exists() or local_override.is_symlink():
+                raise ValueError('Botのローカル自動設定が存在します。専用のクリーンなチェックアウトを使用してください。')
+            check_bot_targets(profile, os.environ)
     except (OSError, ValueError, TypeError) as error:
         print(str(error) if type(error) is ValueError else '接続先を検証できません。', file=sys.stderr)
         sys.exit(1)

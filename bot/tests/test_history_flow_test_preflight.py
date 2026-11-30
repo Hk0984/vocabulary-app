@@ -38,3 +38,22 @@ class HistoryTestPreflightTests(unittest.TestCase):
             profile['test'][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 preflight.check(profile)
+
+    def test_bot_shell_rejects_mismatched_or_indeterminate_targets(self):
+        variables = {
+            'FLOW_V2_ENABLED': '1', 'FLOW_V2_ADMIN_SPREADSHEET_ID': 'test-admin-id',
+            'FLOW_V2_PUBLIC_SPREADSHEET_ID': 'test-public-id', 'GOOGLE_SHEETS_SPREADSHEET_ID': 'test-quiz-admin',
+            'PUBLIC_QUESTIONS_SPREADSHEET_ID': 'test-quiz-public', 'DISCORD_GUILD_ID': '222222222222222222',
+            'ADMIN_USER_IDS': '999999999999999999',
+        }
+        preflight.check_bot_targets(PROFILE, variables)
+        for change in (
+            {'FLOW_V2_ADMIN_SPREADSHEET_ID': 'test-public-id'},
+            {'GOOGLE_SHEETS_SPREADSHEET_ID': 'prod-admin-id'},
+            {'PUBLIC_QUESTIONS_SPREADSHEET_ID': None},
+            {'DISCORD_GUILD_ID': '444444444444444444'},
+            {'HISTORY_ENVIRONMENT': 'legacy'}, {'FLOW_PUBLIC_SHEET_NAME': 'old'},
+            {'ADMIN_USER_IDS': ''},
+        ):
+            with self.subTest(tuple(change)), self.assertRaises(ValueError):
+                preflight.check_bot_targets(PROFILE, {**variables, **change})

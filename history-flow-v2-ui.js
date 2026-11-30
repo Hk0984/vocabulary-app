@@ -573,12 +573,16 @@
                 await demo.login(node('DemoEmail').value.trim(), node('DemoPassword').value,
                     event.submitter === node('DemoRegister'));
             } catch (_) {
-                node('DemoStatus').textContent = 'デモに接続できませんでした。@example.test のテスト用メールとパスワードを確認してください。';
+                node('DemoStatus').textContent = demo.ownerOnly ? '所有者のテスト用パスフレーズと接続を確認してください。'
+                    : 'デモに接続できませんでした。@example.test のテスト用メールとパスワードを確認してください。';
             } finally {
                 node('DemoPassword').value = '';
             }
         });
-        node('DemoLogout').addEventListener('click', () => void demo.logout());
+        node('DemoLogout').addEventListener('click', async () => {
+            try { await demo.logout(); }
+            catch (_) { node('DemoStatus').textContent = 'ログアウトを確認できませんでした。再試行してください。'; }
+        });
         node('DemoRetry').addEventListener('click', () => void demo.retry());
         node('DemoLoad').addEventListener('click', async () => {
             const request = ++demoRequest;

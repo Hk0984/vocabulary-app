@@ -302,3 +302,19 @@ test('history demo preview ships only fixed loopback settings and exposes no pro
     assert.ok(!built.files.some(name => name.startsWith('bot/') || name.endsWith('.rules') ||
         name.startsWith('scripts/')));
 });
+
+test('owner HTTPS build packages the same-origin client with zero backend endpoints or secrets', async t => {
+    const { outputDir, sourceDir } = await fixture(t);
+    const build = await buildIphonePreview(outputDir, null, { gatewayPreview: true });
+    const normal = await buildWeb({ sourceDir, outputDir: path.join(outputDir, '../normal') });
+    assert.deepEqual(build.files, normal.files);
+    const read = file => readFile(path.join(outputDir, file), 'utf8');
+    const html = await read('index.html');
+    const script = await read('script.js');
+    assert.match(html, /所有者限定テスト版/);
+    assert.match(html, /connect-src 'self';/);
+    assert.match(script, /root.fetch\('\/__c4\//);
+    assert.doesNotMatch(html + script, /127\.0\.0\.1:(18080|19099)|vocab-app-f6f57|AIza[A-Za-z0-9_-]{35}|gstatic\.com|BEGIN PRIVATE KEY|HISTORY_PREVIEW_PASSPHRASE/);
+    assert.doesNotMatch(await read('sw.js'), /__c4/);
+    assert.doesNotMatch(await readFile(path.join(outputDir, '../normal/script.js'), 'utf8'), /__c4/);
+});

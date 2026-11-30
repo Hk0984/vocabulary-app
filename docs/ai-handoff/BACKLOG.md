@@ -32,7 +32,9 @@
 
 Phase 2（A-1〜A-3）→ Phase 3（D-1）→ Phase 4（C-2、C-3）→ Phase 5（I）→ Phase 6（B-2、H、J-2、J-3）。C-2/C-3の設計時はJ-3の既存承認経路を先に確認する。本格監査に先立ち、調査で判明した重要なセキュリティ所見はその時点で共有する。
 
-## C-4 長文拡張（2026-11-30 JST）
+## C-4 長文拡張（2026-12-01 JST更新）
+
+DEC-023のHTTPS履歴アダプターを実装し、ローカルで所有者認証、再送・重複防止・分析・消去まで通し検証済み。Windows用の起動・停止とSheets・Botの接続先照合を準備した。残件はWindows・実tailnet・iPhoneの試験、テスト専用の実Sheets／Bot、追加13単元の受領後の独立校閲。 [手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)・[検証状況](STATUS.md)
 
 最新HEAD `3bb8476` で回帰試験を再実施し、追加したループバックHTTPSで認証とデモRulesの境界を確認。残件はテスト専用Sheets・Botの接続、所有者限定HTTPSと履歴アダプターの統合、iPhone実機。接続先の準備はテスト用長文2冊、隔離Discordアプリとサーバー、所有者の配信ホスト。課金と本番の操作は保留。追加13単元は未受領で、既存の10／23単元を維持。 [設定手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[HTTPS公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
 

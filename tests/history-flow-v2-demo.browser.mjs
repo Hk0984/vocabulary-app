@@ -1,8 +1,9 @@
 // Run with npm run test:history:browser. Real browser, Auth and Firestore emulators.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomUUID, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:http';
+import { request } from 'node:https';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildIphonePreview } from '../scripts/build-iphone-preview.mjs';
+import { startHistoryPreview } from '../scripts/serve-history-flow-preview.mjs';
 
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:18080' ||
     process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:19099') throw Error('Loopback demo emulators required');
@@ -17,22 +19,76 @@ if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:18080' ||
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json',
     '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
-test('demo preview grades, preserves an unsent result across reload, analyzes weakness and erases long-form history', { timeout: 65000 }, async t => {
+function callHttps(origin, cert, route, { method = 'GET', headers = {}, value } = {}) {
+    return new Promise((resolve, reject) => {
+        const req = request(origin + route, { ca: cert, method, headers }, res => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode, headers: res.headers }));
+        });
+        req.on('error', reject);
+        req.end(value === undefined ? undefined : JSON.stringify(value));
+    });
+}
+
+async function browserRegression(t, https) {
     const directory = await mkdtemp(path.join(tmpdir(), 'c4-demo-browser-'));
     const artifact = path.join(directory, 'web');
-    const build = await buildIphonePreview(artifact, null, { emulatorPreview: true });
-    const files = new Set(build.files);
-    const server = createServer(async (req, res) => {
-        const name = req.url === '/' ? 'index.html' : new URL(req.url, 'http://127.0.0.1').pathname.slice(1);
-        if (req.method !== 'GET' || !files.has(name)) { res.writeHead(404).end(); return; }
-        const contents = await readFile(path.join(artifact, name));
-        res.writeHead(200, { 'Content-Type': mime[path.extname(name)] || 'application/octet-stream' }).end(contents);
-    });
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const base = 'http://127.0.0.1:' + server.address().port;
+    const build = await buildIphonePreview(artifact, null, https ? { gatewayPreview: true } : { emulatorPreview: true });
+    const passphrase = randomUUID();
+    let tls, base, stop;
+    const chromeTls = [];
+    if (https) {
+        const keyPath = path.join(directory, 'fixture-key.pem'), certPath = path.join(directory, 'fixture-cert.pem');
+        execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+            '-subj', '/CN=c4-loopback-test', '-addext', 'subjectAltName=IP:127.0.0.1',
+            '-keyout', keyPath, '-out', certPath], { stdio: 'ignore' });
+        tls = { key: await readFile(keyPath), cert: await readFile(certPath) };
+        await Promise.all([rm(keyPath), rm(certPath)]);
+        const spki = new X509Certificate(tls.cert).publicKey.export({ format: 'der', type: 'spki' });
+        chromeTls.push('--ignore-certificate-errors-spki-list=' + createHash('sha256').update(spki).digest('base64'));
+        const gateway = await startHistoryPreview({ passphrase, tls, port: 0 });
+        assert.equal(gateway.buildId, build.buildId);
+        base = gateway.origin;
+        stop = gateway.close;
+        const unauthorized = await callHttps(base, tls.cert, '/__c4/state');
+        assert.equal(unauthorized.status, 401);
+        assert.match(unauthorized.headers['content-security-policy'], /connect-src 'self';/);
+        assert.match(unauthorized.headers['content-security-policy'], /frame-ancestors 'none'/);
+        assert.equal(unauthorized.headers['cache-control'], 'private, no-store');
+        assert.equal(unauthorized.headers['access-control-allow-origin'], undefined);
+        for (const route of ['/emulator/v1/projects', '/identitytoolkit.googleapis.com', '/v1/projects/demo/databases',
+            '/service-account.json', '/.env', '/firestore.history-demo.rules']) {
+            assert.equal((await callHttps(base, tls.cert, route)).status, 404);
+        }
+        const proxy = { origin: 'https://preview.test-tailnet.ts.net', owner: 'owner@example.test',
+            productionOrigins: ['https://hk0984.github.io'] };
+        await assert.rejects(startHistoryPreview({ passphrase, proxy: { ...proxy, productionOrigins: [proxy.origin] }, port: 0 }),
+            /production inventory/);
+        const ingress = await startHistoryPreview({ passphrase, proxy, port: 0 });
+        t.after(ingress.close);
+        const wake = headers => fetch('http://127.0.0.1:' + ingress.port + '/', { headers });
+        assert.equal((await wake({})).status, 403);
+        assert.equal((await wake({ 'Tailscale-User-Login': 'someone@example.test' })).status, 403);
+        assert.equal((await wake({ 'Tailscale-User-Login': proxy.owner })).status, 200);
+    } else {
+        const files = new Set(build.files);
+        const server = createServer(async (req, res) => {
+            const name = req.url === '/' ? 'index.html' : new URL(req.url, 'http://127.0.0.1').pathname.slice(1);
+            if (req.method !== 'GET' || !files.has(name)) { res.writeHead(404).end(); return; }
+            const contents = await readFile(path.join(artifact, name));
+            res.writeHead(200, { 'Content-Type': mime[path.extname(name)] || 'application/octet-stream' }).end(contents);
+        });
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        base = 'http://127.0.0.1:' + server.address().port;
+        stop = () => new Promise(resolve => {
+            server.closeAllConnections();
+            server.close(resolve);
+        });
+    }
+    t.after(stop);
     const chrome = spawn(process.env.UI_BROWSER || '/usr/bin/chromium', ['--headless=new', '--disable-background-networking',
-        '--remote-debugging-port=0', '--user-data-dir=' + path.join(directory, 'profile'), 'about:blank'],
+        '--remote-debugging-port=0', '--user-data-dir=' + path.join(directory, 'profile'), ...chromeTls, 'about:blank'],
     { stdio: 'ignore' });
     const chromeDone = once(chrome, 'exit');
     let socket;
@@ -40,8 +96,6 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
         socket?.close();
         chrome.kill();
         await chromeDone.catch(() => {});
-        server.closeAllConnections();
-        await new Promise(resolve => server.close(resolve));
         await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
     let port;
@@ -60,7 +114,7 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
         if (packet.method === 'Network.requestWillBeSent') {
             const url = new URL(packet.params.request.url);
             if (['http:', 'https:'].includes(url.protocol) &&
-                ![base, 'http://127.0.0.1:18080', 'http://127.0.0.1:19099'].includes(url.origin)) {
+                !(https ? [base] : [base, 'http://127.0.0.1:18080', 'http://127.0.0.1:19099']).includes(url.origin)) {
                 extraneous.set(packet.params.requestId, url.origin + url.pathname);
             }
         }
@@ -112,15 +166,37 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
     }
 
     await command('Network.enable');
-    await command('Network.setBlockedURLs', { urls: ['https://*'] });
+    if (!https) await command('Network.setBlockedURLs', { urls: ['https://*'] });
     await command('Page.enable');
     await command('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
     await command('Page.navigate', { url: base });
     await openFlow();
-    await input('flowV2DemoEmail', 'ui-' + randomUUID() + '@example.test');
-    await input('flowV2DemoPassword', 'demo-only-987654');
-    await click('flowV2DemoRegister');
-    await wait('!' + dom('flowV2DemoAccount') + '.hidden && !' + dom('flowV2DemoLoad') + '.disabled', 'Auth or control did not initialize');
+    if (https) {
+        const login = await callHttps(base, tls.cert, '/__c4/session', { method: 'POST', value: { password: passphrase },
+            headers: { Origin: 'https://outside.invalid', 'Content-Type': 'application/json' } });
+        assert.equal(login.status, 403);
+        await input('flowV2DemoPassword', 'wrong-test-passphrase');
+        await check(dom('flowV2DemoLogin') + '.requestSubmit()');
+        await wait(text('flowV2DemoStatus') + '.includes("パスフレーズ")', 'Incorrect owner phrase was not rejected');
+        await input('flowV2DemoPassword', passphrase);
+        await check(dom('flowV2DemoLogin') + '.requestSubmit()');
+    } else {
+        await input('flowV2DemoEmail', 'ui-' + randomUUID() + '@example.test');
+        await input('flowV2DemoPassword', 'demo-only-987654');
+        await click('flowV2DemoRegister');
+    }
+    await wait('!' + dom('flowV2DemoAccount') + '.hidden && !' + dom('flowV2DemoLoad') + '.disabled', 'Auth or control did not initialize', 15000);
+    let cookie;
+    if (https) {
+        const { cookies } = await command('Storage.getCookies');
+        const session = cookies.find(item => item.name === '__Host-c4-owner');
+        assert.ok(session?.httpOnly && session.secure && session.sameSite === 'Strict' && session.expires > Date.now() / 1000);
+        cookie = session.name + '=' + session.value;
+        assert.equal(await check('document.cookie.includes("__Host-c4-owner")'), false);
+        for (const route of ['/__c4/attempts?uid=other', '/__c4/attempts?project=production']) {
+            assert.equal((await callHttps(base, tls.cert, route, { headers: { Cookie: cookie } })).status, 404);
+        }
+    }
     await check(`for(const [field,value] of [['unit','east_asia'],['format','mixed'],['count','1']]){
         let n = document.querySelector('#flowV2Settings [name="'+field+'"]');n.value=value;n.dispatchEvent(new Event('change',{bubbles:true}));
     }`);
@@ -138,13 +214,27 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
     await blank('policy_summary');
     await choose(passage.blanks.find(slot => slot.id === 'policy_summary').answer);
 
-    await command('Network.setBlockedURLs', { urls: ['https://*', 'http://127.0.0.1:18080/*'] });
+    await command('Network.setBlockedURLs', { urls: https ? [base + '/__c4/attempts*'] : ['https://*', 'http://127.0.0.1:18080/*'] });
     await click('flowV2Submit');
     await wait(text('flowV2ReviewTitle') + '.includes("3 / 4")', 'An offline save hid the grade');
     await wait(text('flowV2DemoStatus') + '.includes("未同期 1件")', 'The offline grade was not queued');
     assert.equal(await check(`JSON.stringify(Object.values(localStorage)).includes('架空の誤答')`), false);
 
-    await command('Network.setBlockedURLs', { urls: ['https://*'] });
+    if (https) {
+        // Drop the acknowledgement after the gateway has committed. The reloaded app must read the original ID.
+        await command('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+            const native = window.fetch.bind(window);
+            window.fetch = async (input, options) => {
+                const response = await native(input, options);
+                if (input === '/__c4/attempts' && options?.method === 'POST' && response.status === 201 && !window.c4LostAck) {
+                    window.c4LostAck = true;
+                    throw new Error('synthetic lost acknowledgement');
+                }
+                return response;
+            };
+        })()` });
+    }
+    await command('Network.setBlockedURLs', { urls: https ? [] : ['https://*'] });
     await command('Page.reload');
     await delay(300);
     await openFlow();
@@ -154,6 +244,24 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
     await wait(text('flowV2DemoReport') + '.includes("完全正答 0/1")', 'Saved attempt did not reach analysis');
     await wait('!' + dom('flowV2DemoReview') + '.hidden', 'Weakness retry was not offered');
     assert.match(await check(text('flowV2DemoReport')), /判定データ不足/);
+    let stored;
+    const post = (route, value, origin = base) => callHttps(base, tls.cert, '/__c4/' + route, { method: 'POST', value,
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' } });
+    if (https) {
+        assert.equal(await check('window.c4LostAck'), true);
+        const attempts = await check("fetch('/__c4/attempts').then(response => response.json())");
+        assert.equal(attempts.length, 1);
+        const { createdAt, ...body } = attempts[0];
+        stored = body;
+        assert.ok(Number.isFinite(createdAt));
+        assert.equal((await post('attempts', stored)).status, 403);
+        assert.equal((await post('attempts', { ...stored, attemptId: randomUUID(), answer: 'raw' })).status, 403);
+        assert.equal((await post('attempts', { ...stored, attemptId: randomUUID(), uid: 'another' })).status, 403);
+        assert.equal((await post('attempts', { ...stored, attemptId: randomUUID() }, 'https://outside.invalid')).status, 403);
+        assert.equal((await post('reset', undefined, 'https://outside.invalid')).status, 403);
+        await wait('navigator.serviceWorker.controller !== null', 'HTTPS worker did not control the reloaded page');
+        assert.equal(await check("caches.keys().then(keys => Promise.all(keys.map(async key => (await (await caches.open(key)).keys()).some(req=>req.url.includes('/__c4/'))))).then(items => items.some(Boolean))"), false);
+    }
     await click('flowV2DemoReview');
     await wait('!' + dom('flowV2Work') + '.hidden', 'Long-term review did not open');
     await click('flowV2Change');
@@ -162,8 +270,19 @@ test('demo preview grades, preserves an unsent result across reload, analyzes we
     await wait(text('flowV2DemoStatus') + '.includes("消去しました")', 'Reset was not confirmed');
     await click('flowV2DemoLoad');
     await wait(text('flowV2DemoReport') + '.includes("完全正答 0/0")', 'Reset left a visible attempt');
+    if (https) {
+        assert.equal((await post('attempts', { ...stored, attemptId: randomUUID() })).status, 403);
+        await click('flowV2DemoLogout');
+        await wait(dom('flowV2DemoAccount') + '.hidden', 'Owner session did not log out');
+        assert.equal((await callHttps(base, tls.cert, '/__c4/state', { headers: { Cookie: cookie } })).status, 401);
+    }
     assert.deepEqual([...extraneous].filter(([id, url]) =>
-        url !== 'https://www.google.com/images/cleardot.gif' || !blocked.has(id)).map(([, url]) => url), [],
+        https || url !== 'https://www.google.com/images/cleardot.gif' || !blocked.has(id)).map(([, url]) => url), [],
     'Only a blocked SDK connectivity check may attempt an external origin');
-    console.log('Loopback browser artifact:', build.buildId);
-});
+    console.log('Browser artifact:', build.buildId);
+}
+
+test('Loopback SDK grades, retries, analyzes weakness and erases long-form history', { timeout: 85000 },
+    t => browserRegression(t, false));
+test('HTTPS with the preview gateway grades, retries, analyzes weakness and erases long-form history', { timeout: 85000 },
+    t => browserRegression(t, true));
