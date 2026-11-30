@@ -139,13 +139,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 1
         }
       ]
     },
@@ -171,13 +173,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 1
         }
       ]
     },
@@ -203,13 +207,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -235,13 +241,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -266,13 +274,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -297,13 +307,15 @@
           "id": "institutions",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "principle_and_institutions",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -328,13 +340,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 1
         }
       ]
     },
@@ -359,13 +373,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -391,13 +407,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -422,13 +440,15 @@
           "id": "ports",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "exchange",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 1
         }
       ]
     },
@@ -453,13 +473,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -484,13 +506,15 @@
           "id": "mixed_route",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 4
+          "blank_count": 4,
+          "content": 7
         },
         {
           "id": "terms",
           "difficulty": "basic",
           "format": "choice",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         }
       ]
     },
@@ -515,13 +539,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     },
@@ -546,13 +572,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 1
         }
       ]
     },
@@ -578,13 +606,15 @@
           "id": "terms",
           "difficulty": "basic",
           "format": "bank",
-          "blank_count": 2
+          "blank_count": 2,
+          "content": 1
         },
         {
           "id": "mixed",
           "difficulty": "standard",
           "format": "mixed",
-          "blank_count": 3
+          "blank_count": 3,
+          "content": 7
         }
       ]
     }

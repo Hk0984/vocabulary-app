@@ -13,6 +13,16 @@ const regions = HistoryClassification.validateMaster(regionsJson);
 const original = await readJson(catalog.catalogFile);
 const source = await readJson(catalog.pathFor(original.entries[0].id));
 
+test('optional content metadata matches the original passage while old catalogs remain readable', () => {
+    const context = { regions, units: new Set(original.units.map(unit => unit.id)) };
+    const block = catalog.describePassage(source);
+    const legacy = { ...block, patterns: block.patterns.map(({ content, ...pattern }) => pattern) };
+    assert.doesNotThrow(() => catalog.validateCatalog({ ...original, entries: [legacy] }, regions));
+    assert.equal(catalog.validateListedPassage(source, legacy, context).id, source.id);
+    const mismatch = { ...block, patterns: block.patterns.map(pattern => ({ ...pattern, content: 0 })) };
+    assert.throws(() => catalog.validateListedPassage(source, mismatch, context), /一致/);
+});
+
 test('catalog handles target-size metadata and rejects invalid paths, duplicates and extra records', () => {
     const entries = Array.from({ length: 500 }, (_, index) => ({
         ...original.entries[0], id: 'sizing_' + index

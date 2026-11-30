@@ -76,7 +76,8 @@ async function intercept({ requestId, request }) {
     if (request.method === 'GET' && url.origin === 'https://sheets.googleapis.com' &&
         decodeURIComponent(url.pathname).endsWith("/values/'history_flow_public'")) {
         requests.push('mock-legacy-flow');
-        return reply(requestId, JSON.stringify({ values: legacyValues }), mime['.json'], 200,
+        const values = routes.get('mock-legacy-flow')?.() ?? legacyValues;
+        return reply(requestId, JSON.stringify({ values }), mime['.json'], 200,
             [{ name: 'Access-Control-Allow-Origin', value: origin }]);
     }
     return send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
@@ -234,6 +235,7 @@ async function filterMing() {
     await selectSetting('format', 'mixed');
     await selectSetting('count', '1');
     await selectSetting('mode', 'normal');
+    await evaluate(`${node('#flowV2Settings [name="autoAdvance"]')}.checked=false`);
 }
 
 async function openMing(width, height, color) {
@@ -317,7 +319,8 @@ test('the catalog and selected passage load lazily and each can be retried after
         assert.equal(requests.filter(name => name === catalogFile).length, 2);
         assert.deepEqual(articleRequests(), []);
         await filterMing();
-        await click('#flowV2Read');
+        await selectSetting('mode', 'read');
+        await click('#flowV2Start');
         await waitFor(visible('#flowV2RetryLoad'), 'Passage failure did not offer retry');
         assert.deepEqual(articleRequests(), [mingFile]);
         await click('#flowV2RetryLoad');
@@ -335,7 +338,8 @@ test('touch selects mixed blanks, moves a shared word, grades partial credit, an
     requests.length = 0;
     await openMing(375, 812);
     assert.deepEqual(articleRequests(), []);
-    await click('#flowV2Read');
+    await selectSetting('mode', 'read');
+    await click('#flowV2Start');
     await waitFor(visible('#flowV2ReadPractice'), 'The completed passage did not load');
     const completed = await content('#flowV2ReadingText');
     for (const correct of ['南京', '北京', '鄭和']) assert.ok(completed.includes(correct));
@@ -490,7 +494,7 @@ test('a 500-passage catalog opens without retrieving passage bodies', async () =
     }
 });
 
-test('all 15 pilot passages can be studied in one run and the missed passage can be retried', async () => {
+test('all 15 pilot passages can be studied across runs and the missed passage can be retried', async () => {
     const catalogBytes = await readFile(path.join(artifact, catalogFile));
     const catalog = JSON.parse(catalogBytes);
     assert.ok(catalog.entries.length >= 15 && catalog.entries.length <= 20);
@@ -506,11 +510,12 @@ test('all 15 pilot passages can be studied in one run and the missed passage can
     await waitFor(enabled('#flowV2Start'), 'Pilot catalog did not load');
     assert.deepEqual(articleRequests(), []);
     assert.equal(requests.filter(name => name === catalogFile).length, 1);
-    for (const name of ['unit', 'area', 'period', 'century', 'theme', 'axis', 'difficulty', 'length', 'format']) {
+    for (const name of ['unit', 'area', 'period', 'century', 'theme', 'axis', 'difficulty', 'length', 'content']) {
         await selectSetting(name, '');
     }
     await selectSetting('mode', 'normal');
-    await selectSetting('count', '20');
+    await selectSetting('format', 'cloze');
+    await selectSetting('count', '10');
     await selectSetting('order', 'chronological');
     await click('#flowV2Start');
     const seen = new Set();
@@ -524,7 +529,7 @@ test('all 15 pilot passages can be studied in one run and the missed passage can
         const ids = await evaluate(`[...document.querySelectorAll('#flowV2Passage [data-blank-id]')].map(button => button.dataset.blankId)`);
         const answers = new Map(entry.passage.blanks.map(item => [item.id, item.answer]));
         assert.equal(articleRequests().length, index + 1, 'Only the active passage is loaded');
-        let intentionallyWrong = index === 0;
+        let intentionallyWrong = index === 10;
         for (const id of ids) {
             await selectBlank(id);
             if (await evaluate(visible('#flowV2InputLabel'))) {
@@ -545,17 +550,161 @@ test('all 15 pilot passages can be studied in one run and the missed passage can
         for (const id of ids) {
             assert.ok(review.includes(entry.passage.blanks.find(item => item.id === id).explanation), id);
         }
-        assert.match(await content('#flowV2ReviewTitle'), index ? /完全正答/ : /部分点/);
-        if (!index) missed = title;
+        assert.match(await content('#flowV2ReviewTitle'), index === 10 ? /部分点/ : /完全正答/);
+        if (index === 10) missed = title;
         await click('#flowV2Next');
+        if (index === 9) {
+            await waitFor(visible('#flowV2Summary'), 'First run did not reach summary');
+            assert.match(await content('#flowV2SummaryText'), /長文 10題.*完全正答 10題/);
+            await click('#flowV2Change');
+            await selectSetting('mode', 'untouched');
+            await click('#flowV2Start');
+        }
     }
     await waitFor(visible('#flowV2Summary'), 'Pilot run did not reach the summary');
-    assert.match(await content('#flowV2SummaryText'), new RegExp(`長文 ${catalog.entries.length}題.*完全正答 ${catalog.entries.length - 1}題`));
+    assert.match(await content('#flowV2SummaryText'), /長文 5題.*完全正答 4題/);
     assert.deepEqual(new Set(articleRequests()), seen);
     await click('#flowV2Mistakes');
     await waitFor(visible('#flowV2Submit'), 'Missed passage did not reload');
     assert.equal(await content('#flowV2WorkTitle'), missed);
     assert.equal(articleRequests().length, catalog.entries.length + 1, 'Only the evicted missed passage is fetched again');
     const bodyBytes = [...byTitle.values()].reduce((total, item) => total + item.bytes, 0);
-    console.log(`Pilot network: ${catalog.entries.length} passages, catalog ${catalogBytes.length} B, bodies ${bodyBytes} B; body GETs 0 before start, ${seen.size} during first run, 1 on review.`);
+    console.log(`Pilot network: ${catalog.entries.length} passages, catalog ${catalogBytes.length} B, bodies ${bodyBytes} B; body GETs 0 before start, ${seen.size} during both runs, 1 on review.`);
+});
+
+test('fixed editor, number navigation, auto-advance and Japanese composition share the same answers', async () => {
+    await openMing(375, 812);
+    await evaluate(`${node('#flowV2Settings [name="autoAdvance"]')}.checked=true`);
+    await click('#flowV2Start');
+    await waitFor(visible(blank('capital')), 'Mixed exercise did not load');
+    const number = ordinal => `#flowV2BlankNav [data-ordinal="${ordinal}"]`;
+    const panelTop = () => evaluate(`${node('#flowV2Editor')}.getBoundingClientRect().top + scrollY`);
+    const startTop = await panelTop();
+    await click(number(2));
+    assert.equal(await panelTop(), startTop);
+    assert.equal(await evaluate(`${node('#flowV2Editor')}.parentElement.id`), 'flowV2AnswerPane');
+    assert.equal(await evaluate(`getComputedStyle(${node('#flowV2Options')}).gridTemplateColumns.split(' ').length`), 2);
+    await click(dataChoice('北京'));
+    await click(number(1));
+    await click(dataChoice('南京'));
+    assert.match(await content('#flowV2EditorTitle'), /空欄 3.*記述式/);
+    assert.equal(await evaluate(`${node(number(2))}.dataset.answered`), 'true');
+    assert.match(await content(blank('capital')), /北京/);
+    await click('#flowV2Input');
+    await evaluate(`(() => {
+        const input = ${node('#flowV2Input')};
+        input.dispatchEvent(new CompositionEvent('compositionstart'));
+        input.value = 'ていわ';
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    })()`);
+    assert.match(await content('#flowV2Answered'), /2\s*\/\s*4/);
+    await evaluate(`${node('#flowV2Input')}.dispatchEvent(new CompositionEvent('compositionend', { data: 'ていわ' }))`);
+    assert.match(await content('#flowV2Answered'), /3\s*\/\s*4/);
+    assert.match(await content('#flowV2EditorTitle'), /空欄 3/);
+    await click('#flowV2InputConfirm');
+    assert.match(await content('#flowV2EditorTitle'), /空欄 4.*因果関係/);
+    const passage = JSON.parse(await readFile(path.join(artifact, mingFile), 'utf8'));
+    const policy = passage.blanks.find(item => item.id === 'policy_summary').answer;
+    assert.equal(await evaluate(`getComputedStyle(${node('#flowV2Options')}).gridTemplateColumns.split(' ').length`), 1);
+    await click(dataChoice(policy));
+    assert.equal(await evaluate(visible('#flowV2Review')), false);
+    await click('#flowV2Submit');
+    assert.match(await content('#flowV2ReviewTitle'), /4\s*\/\s*4/);
+    assert.equal(await evaluate("document.querySelectorAll('#flowV2ReviewBody mark[data-correct=true]').length"), 4);
+    assert.match(await content('#flowV2ReviewBody'), /因果関係図/);
+});
+
+test('ordering moves full statements, restores the starting order and grades only on confirmation', async () => {
+    const source = legacyRows.find(row => row.type === 'ordering');
+    const row = Object.fromEntries(legacyHeaders.map(key => [key, source[key]]));
+    for (const field of legacyHeaders.filter(key => /^item\d_text$/.test(key) && row[key])) {
+        row[field] += '。続いて、前後の経緯を比較するための検証用説明文がここに続く。';
+    }
+    routes.set('mock-legacy-flow', () => [legacyHeaders, legacyHeaders.map(key => row[key])]);
+    await open(402, 874);
+    await openFlow();
+    await click('#flowV2Open');
+    await waitFor(visible('#flowV2Settings'), 'Settings did not load');
+    for (const name of ['unit', 'area', 'period', 'century', 'theme', 'axis', 'difficulty', 'length', 'content']) {
+        await selectSetting(name, '');
+    }
+    await selectSetting('format', 'ordering');
+    await selectSetting('mode', 'normal');
+    await selectSetting('count', '1');
+    await waitFor(enabled('#flowV2Start'), 'Ordering questions did not load');
+    assert.match(await content('#flowV2Availability'), /想定解答 1件/);
+    await click('#flowV2Start');
+    const texts = () => evaluate("[...document.querySelectorAll('#flowV2OrderRows li p')].map(item=>item.textContent)");
+    const original = await texts();
+    const title = await content('#flowV2WorkTitle');
+    assert.equal(title, row.question);
+    const expected = row.answer.split(';').map(id => Object.keys(row).find(key => key.endsWith('_id') && row[key] === id))
+        .map(key => row[key.replace('_id', '_text')]);
+    await click('#flowV2OrderRows li:nth-child(1) button:nth-child(2)');
+    assert.deepEqual((await texts()).slice(0, 2), [original[1], original[0]]);
+    await click('#flowV2OrderReset');
+    assert.deepEqual(await texts(), original);
+    for (const [index, text] of expected.entries()) {
+        let position = (await texts()).indexOf(text);
+        while (position > index) {
+            await click(`#flowV2OrderRows li:nth-child(${position + 1}) button:nth-child(1)`);
+            position -= 1;
+        }
+    }
+    assert.deepEqual(await texts(), expected);
+    assert.equal(await evaluate(visible('#flowV2Review')), false);
+    await click('#flowV2OrderSubmit');
+    assert.match(await content('#flowV2ReviewTitle'), /完全正答/);
+    assert.match(await content('#flowV2ReviewBody'), /正しい並び順.*あなたの並び順/s);
+    await screenshot('ordering-402');
+    routes.delete('mock-legacy-flow');
+});
+
+test('twelve numbered blanks wrap and accept answers without moving the editor', async () => {
+    const source = JSON.parse(await readFile(path.join(artifact, mingFile), 'utf8'));
+    const catalog = JSON.parse(await readFile(path.join(artifact, catalogFile), 'utf8'));
+    const blanks = Array.from({ length: 12 }, (_, index) => ({
+        id: 'slot_' + (index + 1), answer: '解答' + (index + 1), aliases: [], distractors: [],
+        explanation: '検証用の解答です。', attribute: 'concept/term', difficulty: 'basic', formats: ['text']
+    }));
+    const template = { ...source, blanks, body: blanks.map(blank => '説明文の検証には{{' + blank.id + '}}を入れます。').join('\n\n'),
+        patterns: [{ id: 'large', reviewed: true, difficulty: 'basic',
+            slots: blanks.map(blank => ({ blank_id: blank.id, format: 'text' })) }] };
+    delete template.relationships;
+    const entry = globalThis.HistoryFlowV2Catalog.describePassage(template);
+    routes.set(catalogFile, () => ({ body: { ...catalog, entries: [entry] } }));
+    routes.set(mingFile, () => ({ body: template }));
+    try {
+        await open(375, 812, 'dark');
+        await openFlow();
+        await click('#flowV2Open');
+        await waitFor(visible('#flowV2Settings'), 'Settings did not load');
+        await selectSetting('format', 'text');
+        await selectSetting('mode', 'normal');
+        await click('#flowV2Start');
+        await waitFor(visible('#flowV2BlankNav button'), 'Long exercise did not load');
+        assert.equal(await evaluate("document.querySelectorAll('#flowV2BlankNav button').length"), 12);
+        assert.equal(await evaluate(`new Set([...document.querySelectorAll('#flowV2BlankNav button')].map(button =>
+            button.getBoundingClientRect().top)).size > 1`), true);
+        await click('#flowV2BlankNav [data-ordinal="12"]');
+        assert.match(await content('#flowV2EditorTitle'), /空欄 12/);
+        await evaluate(`(() => {
+            const input = ${node('#flowV2Input')};
+            for (const button of document.querySelectorAll('#flowV2BlankNav button')) {
+                button.click();
+                input.value = '解答' + button.dataset.ordinal;
+                input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+            }
+        })()`);
+        assert.match(await content('#flowV2Answered'), /12\s*\/\s*12/);
+        assert.equal(await evaluate(`${node('#flowV2Progress')}.value`), 12);
+        assert.equal(await evaluate(visible('#flowV2Review')), false);
+        await click('#flowV2Submit');
+        assert.match(await content('#flowV2ReviewTitle'), /12\s*\/\s*12/);
+        assert.match(await content('#flowV2AlternateNote'), /別パターンはありません/);
+        assert.equal(await noOverflow(), true);
+    } finally {
+        routes.clear();
+    }
 });
