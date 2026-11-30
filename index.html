@@ -43,6 +43,13 @@
             ログインする
         </button>
 
+        <details id="headerMenu" class="header-menu">
+            <summary id="headerMenuToggle" aria-label="メニュー"><span aria-hidden="true"></span></summary>
+            <div class="header-menu-panel">
+                <button id="flowV2Open" type="button">通史学習・長文穴埋め（試験版）</button>
+            </div>
+        </details>
+
     </div>
 </header>
 
@@ -778,7 +785,6 @@
     <button class="back-button" onclick="showPage('homePage')">ホームへ戻る</button>
     <div id="flowStatus" role="status" aria-live="polite"></div>
     <div id="flowSettings" class="setting-section">
-        <button id="flowV2Open" type="button" class="secondary-button">通史学習・長文穴埋め</button>
         <label>出題形式 <select id="flow_type"><option value="mixed">混合</option><option value="contemporary">同時代判定</option><option value="ordering">年代順並び替え</option><option value="cloze">複数空欄補充</option></select></label>
         <p>分類は複数選択できます。未選択は全範囲です。</p>
         <label>時代 <select id="flow_periods" multiple></select></label>
@@ -809,7 +815,7 @@
     <p id="flowV2DemoStatus" role="status" hidden></p>
 
     <div id="flowV2Settings" class="flow-v2-card" hidden>
-        <p id="flowV2SessionNote" class="flow-v2-note">学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
+        <p id="flowV2SessionNote" class="flow-v2-note">試験版です。学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
         <details id="flowV2Demo" class="flow-v2-details" hidden>
             <summary>長文履歴・弱点分析（デモ）</summary>
             <p>デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>

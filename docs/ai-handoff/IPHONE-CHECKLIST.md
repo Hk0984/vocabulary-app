@@ -4,6 +4,8 @@
 
 ローカルHTTPSのChromiumでは所有者認証、保存・再送・再読み込み・優先復習・消去、Service Workerによる制御を確認した。Windows／Tailscale経由の外部HTTPS認証、履歴保存、PWA起動は未検証。iPhoneで試すときはオリジン、ビルドID、機種、iOS版を控える。 [専用テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[Windows起動手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
 
+既存Pagesの試験版でUIを確認する場合は、右上のメニューから「通史学習・長文穴埋め（試験版）」を開く。通史、入力、採点、解説、ホーム画面起動を確認する。保存と再同期を含む長文履歴は専用プレビューの項目で試す。 [単語学習](https://hk0984.github.io/vocabulary-app/)
+
 | 項目 | 手順と合格条件 | 記録 |
 | --- | --- | --- |
 | 所有者限定HTTPS | Safariで試験用 `.ts.net` のHTTPSを開く。試験版表示、正常なTLS、所有者用履歴のログインとログアウトを確認する。Tailscaleを切断した端末または許可のないアカウントで到達できず、エミュレータ用ポートを公開していないことを確認する。 | 外部・実機未実施 |

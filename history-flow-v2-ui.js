@@ -621,7 +621,20 @@
         focus(node('SummaryTitle'));
     }
 
-    node('Open').addEventListener('click', open);
+    const entryMenu = document.getElementById('headerMenu');
+    node('Open').addEventListener('click', () => {
+        entryMenu.open = false;
+        open();
+    });
+    document.addEventListener('click', event => {
+        if (entryMenu.open && !entryMenu.contains(event.target)) entryMenu.open = false;
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && entryMenu.open) {
+            entryMenu.open = false;
+            focus(document.getElementById('headerMenuToggle'));
+        }
+    });
     node('Back').addEventListener('click', () => root.openHistoryFlow());
     node('Change').addEventListener('click', openSettings);
     node('RetryLoad').addEventListener('click', () => retryLoad?.());

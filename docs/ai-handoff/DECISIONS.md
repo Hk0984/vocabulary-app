@@ -28,6 +28,7 @@
 | DEC-022・2026-11-30 | 長文履歴を専用エミュレータの設定とRulesへ分離する。採点情報だけをUID別に保留し、12空欄の構造検査をRulesの式上限に収める。外部HTTPS用にはテスト接続とアクセス制御の確認が必要。 | C-4 [履歴仕様](../HISTORY_FLOW_V2_HISTORY.md)・[導入](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md) |
 | DEC-023・2026-11-30 | 外部試験は所有者限定のHTTPSと同一オリジンの履歴APIを使う。サーバーの固定テストUIDとデモRulesで保存し、Auth・Firestore等のエミュレータポートはループバック内に置く。Cloudで所有者URLが確認できなければ、所有者の端末間で無償条件を満たすServeまたはLAN内HTTPSを使う。 | C-4 [HTTPS構成・検証境界](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md) |
 | DEC-024・2026-12-01 | DEC-023の実装は専用プレビュービルドに追加する。Windowsのループバック上で固定のエミュレータだけに接続し、Serveの所有者IDとアプリの8時間Cookieでアクセスを制限する。既存のローカルデモと同じ保留・再送・分析を利用する。 | C-4 [HTTPS統合とWindows手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md) |
+| DEC-025・2026-12-01 | 完成前の通史学習・長文穴埋めは、ヘッダーのメニュー内の「試験版」項目から開く。利用者はこの入口を条件に既存Pagesへの反映と、検証後のPR #9のmainマージを承認した。Pages配信候補では長文の成績をセッション内で扱い、長期履歴の実機試験は専用プレビューで行う。 | C-4 利用者のハンバーガーメニュー指定とマージ承認 |
 
 `codex/history-flow-v2` の起点は `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の確認に基づく決定を上表に記録した。今回の指示で承認された作業ブランチへの共有とDraft PRを使用する。管理用の履歴・出典を含む教材の登録、公開接続、Firestoreの変更、実機確認用の外部配信は個別の結果と承認に従う。 [STATUS.md](STATUS.md)
 

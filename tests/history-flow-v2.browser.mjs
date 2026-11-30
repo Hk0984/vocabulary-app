@@ -211,8 +211,8 @@ const settings = name => `#flowV2Settings select[name="${name}"]`;
 const dataChoice = value => `${answer}[data-choice=${JSON.stringify(value)}]`;
 
 async function openFlow() {
-    await click(course);
-    await waitFor(visible('#flowV2Open'), 'The long-passage entry was not shown in world history flow');
+    await click('#headerMenuToggle');
+    await waitFor(visible('#flowV2Open'), 'The long-passage entry was not shown in the header menu');
 }
 
 async function selectSetting(name, value) {
@@ -255,8 +255,9 @@ async function typeAnswer(value) {
 test('legacy flow still starts through the home page and grades its own exercise at desktop width', async () => {
     requests.length = 0;
     await open(1280, 900);
-    await openFlow();
+    await click(course);
     await waitFor(enabled('#flowStart'), 'Legacy flow mock did not load');
+    assert.equal(await evaluate(visible('#flowV2Open')), false);
     assert.match(await content('#flowStatus'), /61問/);
     assert.ok(requests.includes('mock-legacy-flow'));
     assert.ok(!requests.includes(catalogFile), 'Opening legacy flow should avoid requesting the long-passage catalog');
@@ -267,6 +268,26 @@ test('legacy flow still starts through the home page and grades its own exercise
     await waitFor(visible('#flowNext'), 'Legacy contemporary answer did not reach feedback');
     assert.match(await content('#flowExplanation'), /正解/);
     assert.equal(await noOverflow(), true);
+});
+
+test('the mobile preview is available only inside the menu, which closes on escape or navigation', async () => {
+    await open(375, 812);
+    assert.equal(await evaluate(visible('#flowV2Open')), false);
+    await openFlow();
+    assert.match(await content('#flowV2Open'), /試験版/);
+    assert.ok(await evaluate(`(() => {
+        const rect = ${node('#flowV2Open')}.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= window.innerWidth && rect.height >= 44;
+    })()`));
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+    assert.equal(await evaluate(visible('#flowV2Open')), false);
+    assert.equal(await evaluate('document.activeElement.id'), 'headerMenuToggle');
+    await openFlow();
+    await click('#flowV2Open');
+    await waitFor(enabled('#flowV2Start'), 'The preview could not open from the menu');
+    assert.equal(await evaluate(visible('#flowV2Open')), false);
+    assert.match(await content('#flowV2SessionNote'), /試験版/);
 });
 
 test('the catalog and selected passage load lazily and each can be retried after a failure', async () => {

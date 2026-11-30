@@ -159,7 +159,8 @@ async function browserRegression(t, https) {
     }
     async function openFlow() {
         await wait("document.readyState==='complete' && !!window.HistoryFlowDemo", 'Demo bootstrap did not initialize');
-        await check("document.querySelector('[onclick=\"openHistoryFlow()\"]').click()");
+        await click('headerMenuToggle');
+        await wait(dom('flowV2Open') + '.getClientRects().length > 0', 'Menu item did not open');
         await click('flowV2Open');
         await wait('!' + dom('flowV2Demo') + '.hidden && !' + dom('flowV2Settings') + '.hidden', 'Settings did not load');
         await check(dom('flowV2Demo') + '.open=true');
