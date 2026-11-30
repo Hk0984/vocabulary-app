@@ -12,10 +12,38 @@
 
 実接続の前に、管理・公開Sheet ID、DiscordのアプリとサーバーID、Firebaseプロジェクト、プレビューのHTTPSオリジンを、運用担当者が把握している本番ID一覧と比較する。資格情報を含まないローカルJSONを `python scripts/check-history-flow-v2-test.py <profile.json>` に渡す。入力の構造と例は [テスト](../bot/tests/test_history_flow_test_preflight.py) を参照。ツールは入力されたIDの分離だけを確認する。実際の接続設定とIDの一致、対象アカウントの権限、テスト用BotのアプリID・許可サーバー、Sheetsの共有範囲は、資格を持つ運用担当者が接続前に確認する。判明しない場合は接続を止める。
 
-実環境を準備する場合は、次の識別情報を共有できる安全な手段で確認する。トークン、秘密鍵、接続ファイルの内容はチャットやリポジトリに置かない。
+## 利用者が用意するもの
 
-- テスト専用の管理・公開SheetsのURLと、テスト専用BotのアプリIDおよびサーバーID。テスト用の実行環境にだけ接続を設定し、両シートにテスト用の主体を付与する。長文タブの数とヘッダは既存の管理仕様に従う。 [長文管理仕様](HISTORY_FLOW_V2_MANAGEMENT.md)
-- Cloudの登録済みHTTP Previewポート3000について、所有者が開ける別オリジンのHTTPS URL。公開環境で必要な場合もAuth・Firestoreエミュレータの管理ポートを外部へ直接出さない。アクセス制御されたテストバックエンドが確定してから実機用に接続する。
+既に隔離済みのテストBot・Googleサービスアカウント・一問一答テスト用の管理／公開Sheetsがあれば再利用できる。テストBotはテストサーバーだけに所属し、サービスアカウントには本番ファイルやフォルダーの権限がなく、実行環境は本番設定を継承しないことを確認する。
+
+1. **管理用と公開用の長文スプレッドシートを1冊ずつ作成する。** 共有は「制限付き」のまま、テスト用サービスアカウントだけに必要な編集権限を付ける。テスト用Google CloudプロジェクトでSheets APIを有効にする。各ファイルに対応するタブを1つ作り、行数を2,001行以上にする。A1:F1に以下のタブ区切り1行を貼り付ける。公開タブはBot上の配信用区分であり、リンク共有を有効にする必要はない。 [Google Sheets API](https://developers.google.com/workspace/sheets/api/quickstart/python)
+
+   | ファイル | タブ | テストBotの設定キー |
+   | --- | --- | --- |
+   | 長文の管理用 | `history_flow_v2_admin` | `FLOW_V2_ADMIN_SPREADSHEET_ID` |
+   | 長文の公開用 | `history_flow_v2_public` | `FLOW_V2_PUBLIC_SPREADSHEET_ID` |
+
+   ```tsv
+   id	revision	chunk_index	chunk_count	sha256	record_json
+   ```
+
+2. **テストDiscordサーバーにテスト専用アプリを入れる。** 既存の隔離アプリがなければDeveloper Portalでアプリを作成し、Guild Installで `bot` と `applications.commands` を選ぶ。テストサーバー内の閲覧・応答に必要な権限を付け、Administrator権限は付けない。アプリID、テストサーバーID、教材管理者として許可するテストユーザーIDを控える。 [Discord Developer Quick Start](https://discord.com/developers/docs/quick-start/getting-started)
+3. **接続をテスト実行機に設定する。** 確認の共有には長文SheetsのURLとDiscordアプリ・サーバーIDだけで足りる。トークンはテスト実行機の保護された秘密設定から `DISCORD_BOT_TOKEN` に注入する。既存Botが必要とするGoogle認証ファイルは、その実行機のリポジトリ外のアクセス制限された場所に置き、`GOOGLE_SERVICE_ACCOUNT_FILE` には絶対パスだけを設定する。チャット、GitHub、Cloudログに秘密値やファイル内容を置かない。テスト側の安全な注入経路がない場合は、利用者が管理する実行機で進める。
+4. **実機用配信先を選ぶ。** Cloudの所有者限定URLを確認できない場合は、利用者が管理するMac／PCとiPhoneのプライベートネットワークで検証する構成を第一候補とする。履歴ゲートウェイの接続後に公開する。 [HTTPS構成・利用条件](HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
+## 運用担当者の接続前チェック
+
+- 既存Botには一問一答のテスト管理・公開先も必要。既存のテストプロファイル、または `GOOGLE_SHEETS_SPREADSHEET_ID`・`PUBLIC_QUESTIONS_SPREADSHEET_ID` に、テスト用の別2冊を設定する。テストの一問一答をまだ用意していない場合は空のテストブックに既存スキーマの見出しを置き、関連IDを検証する段階で承認済みの公開列だけを用意する。本番管理データは複製しない。旧 `FLOW_*_SPREADSHEET_ID` は旧経路のテスト先が揃う場合だけ設定する。
+- テスト専用サーバーを `DISCORD_GUILD_ID`、テストユーザーを `ADMIN_USER_IDS` に設定する。長文の2冊を設定し、`FLOW_V2_ENABLED=1` をこの実行機だけに設定する。専用作業ディレクトリの `local-history/flow-v2/` を使い、単一Botで管理する。
+- 正式なHTTPSオリジンと本番インベントリが揃ったら、上記の分離チェックを行う。入力JSONの `test.sheets` は長文の2冊。別途、実効設定の一問一答の2冊と、設定した旧経路の接続先すべても本番インベントリに照合する。識別子が対応する管理／公開先と一致し、Botの接続先が許可サーバー1つで、Googleの共有先がテスト専用の権限を持つことを起動前に確認する。
+- テスト機で `python bot/history_bot.py --check-config` を実行する。構成検査が成功し、全接続先と権限が確認できてから、管理者が `python bot/history_bot.py` で単一のテストBotを起動する。検査だけではリモートの権限やトークンの所属を確認できない。
+
+## 実接続試験の順序
+
+1. 校閲済み15題を、単元ごとのJSONにし、`/flow long validate` と `import` で検証・下書き登録する。CSVは作問CLIでJSONに変換する。 `list`・`show` で下書きを確認し、公開タブは空のままであることを確認する。
+2. 担当者が校閲記録を確認して `review reviewed:true`、`approve`、`publish` を行う。変更ごとに計画を先に表示し、同じ操作者が新しい `plan_hash` と `apply:true` で確定する。非管理者、未承認の公開、重複ID、古いハッシュが拒否されることをテストする。ID・版・ハッシュを記録する。
+3. 指定原文を `unpublish` し、参照を保った次版を `edit` して、再確認・再承認・再公開する。復旧は既存の保留ジャーナルの `recover` を使う。途中障害・タイムアウトなど実環境で安全に再現できない条件はモックで確認する。前後の正常なスナップショットをテスト環境内に保管する。
+4. テスト用の両タブと同じ永続状態を使う運用プロセスで、`FlowV2Store.export_release_snapshot(actor=...)` を実行する。スナップショットをローカルで引き渡し、配信候補の生成手順で差分と全ハッシュを確認する。iPhone向けは隔離ビルドに限る。試験後はテストBotと配信を停止する。 [長文管理仕様](HISTORY_FLOW_V2_MANAGEMENT.md)・[配信候補の生成](HISTORY_FLOW_V2_RELEASE.md)
 
 ## 履歴デモのローカル利用
 

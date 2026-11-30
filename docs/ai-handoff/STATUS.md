@@ -1,5 +1,24 @@
 # 現在の状態
 
+## C-4 最新HEADの回帰とHTTPS境界（2026-11-30 21:02 JST）
+
+`codex/history-flow-v2` の起点と既存回帰の対象は `3bb84766b967ab3675f9d3288f91c3bd39564d57`。着手時クリーン、main `63b078042cf4effaae5b347e6edd8e8f575fa74f` に先行5・遅れ0。 `43864ec4e9a2d404c77654db61adbbd0b3477524` からの差分は文書8件。追加試験は同じ実装に `tests/history-flow-v2-https-boundary.test.mjs` を加えた作業ツリーで実施。 [差分](https://github.com/Hk0984/vocabulary-app/compare/43864ec4e9a2d404c77654db61adbbd0b3477524...3bb84766b967ab3675f9d3288f91c3bd39564d57)・[Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 環境と検証内容 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Cloud Node 24、旧1.0／1.1、通常学習、既存15題・30パターン、配信資産と機密混入検査 | 184／0／0 |
+| Bot Python unittest | Cloud Python 3.14、Sheets／Discordモック、承認・競合・投影・撤回・復旧 | 154／0／0 |
+| 隔離Chromium | 375px・402px・1280px、通常学習・世界史一問一答・旧形式・長文、遅延取得と通信エラー | 21／0／1（ライブSheets） |
+| `test:rules`・`test:rules:improved` | 既存Rulesと既存改善案、Firestore/Authエミュレータ | 6／0／0、10／0／0 |
+| `test:rules:history` | 専用デモ、本人・別UID・未認証・不正型／フィールド・改変／消去の境界 | 5／0／0 |
+| `test:history:browser` | 実Chromiumと実SDK、採点、オフライン保留・再読み込み・再送・重複なし、弱点・消去 | 1／0／0 |
+| 追加HTTPS境界試験 | Node HTTPSと実Auth／Firestore SDK・エミュレータ、CSPヘッダー、所有者セッション、拒否ルート、本番向けの転送なし | 1／0／0（最終） |
+| Webビルド | 通常42資産 `8b2c6bf6b9fd9caacc21`、ローカル履歴デモ `99fac14660966c42ee67` | 2／0／0 |
+
+合成500原文・2,500パターンの投影は一覧335,707 B、2.08秒。隔離Chromium用の合成一覧は349,206 B、設定表示357 ms。Cloudの単発測定。Chromiumでは履歴デモから本番Firebase・Sheetsへ直接接続しないことを確認した。追加HTTPS試験の初回はOpenSSLが `/dev/stdout` へ証明書を出力できず失敗し、権限を制限した一時領域で生成してその場で消去する方法で再試験した。
+
+実Sheets／Bot、外部の所有者限定HTTPSと履歴接続、iPhone実機は環境不足のため未実施。Cloudのポート3000に対する所有者限定HTTPS URLと、テスト専用接続先・安全な資格設定は未確認。追加教材は未受領。 [利用者向け手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[HTTPSの比較と公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
 ## C-4 デモ履歴とテスト環境（2026-11-30 JST）
 
 作業ブランチ `codex/history-flow-v2`。起点 `509ff964b7a9a116c4f4195910c59a3152f234d5`、検証対象 `43864ec4e9a2d404c77654db61adbbd0b3477524`。起点の作業ツリーはクリーン。main `63b0780` に対し先行3・遅れ0。GitHub RESTで `draft:true`、`mergeable:true`、`mergeable_state:clean` を確認。ローカル `git merge-tree` でも競合なし。提示された過去のfalseの時点は再現できない。起点SHAのPRトリガーのActions実行と個別ステータスは0件だった。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

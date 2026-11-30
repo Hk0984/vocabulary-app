@@ -2,7 +2,7 @@
 
 状態は**実機未実施**。隔離Chromiumの402px相当と横向き、44pxの操作領域、色テーマ切り替えを確認済み。iOS実機では以下の結果を確認ビルドID・機種・iOSバージョン・実行日時別に記録する。
 
-履歴付きのループバック・デモでは保存・再読み込み・優先復習・消去をChromiumで確認した。実機用HTTPS URLは確認待ち。 [専用テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+履歴付きのループバック・デモでは保存・再読み込み・優先復習・消去をChromiumで確認した。実機用HTTPS URLは確認待ち。実機試験を始める前に、所有者端末での到達、許可外端末の拒否、履歴の保存先、サイトのビルドIDを確認する。 [専用テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[HTTPS公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
 
 | 項目 | 手順と合格条件 | 記録 |
 | --- | --- | --- |

@@ -1,5 +1,16 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 最新HEADの再検証と実接続の準備（2026-11-30 21:02 JST）
+
+作業ブランチ `codex/history-flow-v2`、起点 `3bb84766b967ab3675f9d3288f91c3bd39564d57`。前回の試験対象 `43864ec4e9a2d404c77654db61adbbd0b3477524` との差分は文書8件。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+1. 既存15題・30パターンと旧形式、通常学習、履歴の再送・重複防止・消去を最新HEADで再試験した。Node184、Bot154、隔離Chromium21、Rules計21、履歴UI1、追加のHTTPS境界試験1件が成功した。ライブSheets1件はスキップ。 [検証結果と環境](STATUS.md)
+2. 利用者向けに最小限のテストSheets・Bot設定を文書化した。既存の隔離済みテスト主体と一問一答テスト用2冊を再利用できる。長文の2冊とテストDiscordアプリ・サーバーIDを確認し、秘密設定は専用実行機で注入する。 [利用者の準備手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+3. 所有者限定HTTPSでは、同じオリジンに履歴APIを置く設計を採用した。ループバックのHTTPSで実Auth／Firestore SDK、現在のRules、セッション境界、CSP、別オリジン拒否を試験した。CloudではURLを確認できず、プレビューURLなし。Tailscale Serveの無償枠と、同一LANでのHTTPSを代替候補にした。 [設計と公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+4. 実Sheets・Bot連携、所有者ログイン付きHTTPS、外部オリジンからの履歴保存、iPhone Safari・ホーム画面PWAは未検証。HTTPS試験は事前発行のテストセッションを使い、現行UIとは未接続。公開前に履歴アダプター、試行の再確認と消去のAPIを接続して検証する。エミュレータの管理ポートは公開しない。
+5. 次回Codexは利用者が用意したテスト先と本番インベントリを照合し、試験Botで登録から撤回・復旧まで確認する。所有者の配信先が確定したら、公開投影・Web資産・履歴・実機まで通しで試験する。テスト操作は承認済み。本番変更、mainマージ、本番公開、課金は別途承認が必要。本番操作は行っていない。
+6. 次回ChatGPTは未整備13単元の原文、出典と校閲記録を用意する。今回の受領は0件。既存15題、10／23単元のまま。 [対象単元とレビュー](../HISTORY_FLOW_V2_PHASE3_REVIEW.md)
+
 ## C-4 履歴デモ実装・テスト導入（2026-11-30 JST）
 
 作業ブランチ `codex/history-flow-v2`、起点 `509ff964b7a9a116c4f4195910c59a3152f234d5`、検証対象 `43864ec4e9a2d404c77654db61adbbd0b3477524`。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

@@ -34,6 +34,8 @@ Phase 2（A-1〜A-3）→ Phase 3（D-1）→ Phase 4（C-2、C-3）→ Phase 5�
 
 ## C-4 長文拡張（2026-11-30 JST）
 
+最新HEAD `3bb8476` で回帰試験を再実施し、追加したループバックHTTPSで認証とデモRulesの境界を確認。残件はテスト専用Sheets・Botの接続、所有者限定HTTPSと履歴アダプターの統合、iPhone実機。接続先の準備はテスト用長文2冊、隔離Discordアプリとサーバー、所有者の配信ホスト。課金と本番の操作は保留。追加13単元は未受領で、既存の10／23単元を維持。 [設定手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[HTTPS公開条件](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)
+
 履歴保存・弱点分析とRulesはデモエミュレータで検証済み。実Sheets・テストBotの接続先、所有者限定HTTPS、iPhone実機は未検証。未整備13単元の作問と並行し、識別情報と接続権限が確認できた環境から試験する。 [テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
 
 公開タブからWeb候補への投影、JSON／CSV一括計画、合成500題と既存15題の回帰検証、長期履歴と弱点設計を追加した。実装の次段階は承認後の端末・Sheets試験、履歴デモ、未整備13単元の基礎教材。500題超の一覧分割は規模拡張時に着手する。 [配信仕様](../HISTORY_FLOW_V2_RELEASE.md)・[検証結果](STATUS.md)
