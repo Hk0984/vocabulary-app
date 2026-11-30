@@ -135,7 +135,10 @@ before(async () => {
     await send('Network.setBypassServiceWorker', { bypass: true });
     await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-        const mockAuth = () => ({ setPersistence: async () => {}, onAuthStateChanged: fn => queueMicrotask(() => fn(null)) });
+        const mockAuth = () => ({ setPersistence: async () => {}, onAuthStateChanged(fn) {
+            if (location.search === '?delay-auth') globalThis.finishMockAuth = () => fn(null);
+            else queueMicrotask(() => fn(null));
+        } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
         Object.defineProperty(navigator, 'serviceWorker', {
@@ -161,12 +164,12 @@ after(async () => {
     assert.deepEqual(writes, [], 'No write request should leave a study session');
 });
 
-async function open(width, height, color = 'light') {
+async function open(width, height, color = 'light', query = '') {
     mobile = width < 600;
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
     await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: color }] });
-    await send('Page.navigate', { url: origin + '/' });
+    await send('Page.navigate', { url: origin + '/' + query });
     await waitFor(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete' &&
         document.querySelector('#homePage button[onclick="openHistoryFlow()"]')?.getClientRects().length`, 'Home was not shown');
 }
@@ -270,8 +273,8 @@ test('legacy flow still starts through the home page and grades its own exercise
     assert.equal(await noOverflow(), true);
 });
 
-test('the mobile preview is available only inside the menu, which closes on escape or navigation', async () => {
-    await open(375, 812);
+test('the mobile preview opens from the menu and remains open after initial auth', async () => {
+    await open(375, 812, 'light', '?delay-auth');
     assert.equal(await evaluate(visible('#flowV2Open')), false);
     await openFlow();
     assert.match(await content('#flowV2Open'), /試験版/);
@@ -285,6 +288,7 @@ test('the mobile preview is available only inside the menu, which closes on esca
     assert.equal(await evaluate('document.activeElement.id'), 'headerMenuToggle');
     await openFlow();
     await click('#flowV2Open');
+    await evaluate('finishMockAuth()');
     await waitFor(enabled('#flowV2Start'), 'The preview could not open from the menu');
     assert.equal(await evaluate(visible('#flowV2Open')), false);
     assert.match(await content('#flowV2SessionNote'), /試験版/);

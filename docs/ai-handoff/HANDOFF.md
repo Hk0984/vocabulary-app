@@ -4,6 +4,8 @@
 
 前版 `b711bc79301b88e4e196fb2e7d693123fd97311e`。既存PagesでのUI試験に向け、試験版の入口を右上のハンバーガーメニューへ移動した。校閲済み15題で通史、穴埋め、採点、解説、セッション内の復習を試せる。既存の一問一答・同時代判定・年代順などの入口は従来どおり。利用者はテスト後のmainマージと既存Pagesへの試験版公開を承認した。既存の教材設定は `rebuild_v1` を引き継ぐ。長期履歴・Safari／PWAの実機検証と新規13単元は後続。 [PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)・[検証](STATUS.md)
 
+初回のPages公開で、認証から戻るより先に試験版を開くとホームに移動する競合を発見した。認証の初回通知時に長文画面を維持する修正と、通知を遅らせたChromium回帰を追加した。 [初回公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46464313600)
+
 ## C-4 同一オリジンHTTPS履歴の統合（2026-12-01 JST）
 
 作業ブランチ `codex/history-flow-v2`、起点・着手時HEAD `ff074484ff0b1ae12fa201c47956ca81396f2c4a`。起点との差分は着手時0件。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

@@ -2564,11 +2564,13 @@ function captureAccountContext() {
 }
 
 async function handleAuthStateChanged(user) {
+    const keepPreview = accountGeneration === 0 &&
+        document.getElementById("flowV2Page")?.style?.display === "";
     currentUser = user;
     resetProgressLoad(user);
     const account = captureAccountContext();
     updateHeader();
-    showPage(user ? "sheetPage" : "homePage");
+    if (!keepPreview) showPage(user ? "sheetPage" : "homePage");
     const initialPage = pageGeneration;
     if (!user) {
         hideNavigation();
@@ -2579,7 +2581,7 @@ async function handleAuthStateChanged(user) {
     if (!isCurrentAccount(account)) return;
     await loadProgress();
     if (!isCurrentAccount(account)) return;
-    if (pageGeneration === initialPage) showPage("sheetPage");
+    if (!keepPreview && pageGeneration === initialPage) showPage("sheetPage");
 }
 
 function isCurrentAccount(account) {
