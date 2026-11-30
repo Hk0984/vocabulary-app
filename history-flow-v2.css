@@ -62,6 +62,64 @@
     font-weight: 600;
 }
 
+.flow-v2-autoadvance {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.flow-v2-autoadvance input { accent-color: var(--flow-accent); }
+.flow-v2-availability { font-weight: 650; margin-bottom: 0.35rem; }
+.flow-v2-context, .flow-v2-position { margin: 0 0 0.3rem; }
+.flow-v2-context { color: var(--flow-accent); font-weight: 650; }
+.flow-v2-position { color: var(--muted); font-size: 0.875rem; }
+.flow-v2-workspace { display: grid; align-items: start; gap: 1rem; }
+.flow-v2-reading-pane, .flow-v2-answer-pane { min-width: 0; }
+.flow-v2-meter { margin: 0.75rem 0; }
+.flow-v2-meter p { margin-block: 0 0.2rem; }
+.flow-v2-meter progress { width: 100%; height: 0.6rem; accent-color: var(--flow-accent); }
+
+.flow-v2-blank-nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.35rem;
+}
+
+#flowV2Page .flow-v2-blank-number {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0.35rem 0.4rem;
+    border: 1px solid var(--control-border);
+    background: var(--surface);
+    color: var(--text);
+}
+
+#flowV2Page .flow-v2-blank-number[aria-pressed="true"] {
+    border-color: var(--flow-accent);
+    background: var(--flow-accent-surface);
+    box-shadow: inset 0 0 0 1px var(--flow-accent);
+}
+
+.flow-v2-blank-number[data-answered="true"]::after,
+.flow-v2-blank[data-answered="true"]::after,
+.flow-v2-choice[aria-pressed="true"]::before { content: " ✓"; }
+
+.flow-v2-choice[aria-pressed="true"]::before { margin-inline-end: 0.25rem; }
+
+@media (min-width: 980px) {
+    #flowV2Page { max-width: 55rem; }
+    #flowV2Page .flow-v2-workspace { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .flow-v2-answer-pane {
+        position: sticky;
+        top: var(--flow-scroll-offset);
+    }
+}
+
 .flow-v2-fields select,
 .flow-v2-input-label input {
     width: 100%;
@@ -170,7 +228,7 @@
 
 .flow-v2-editor-actions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem;
     margin-top: 0.8rem;
 }
@@ -205,6 +263,54 @@
 .flow-v2-panel > p { white-space: pre-line; }
 .flow-v2-timeline li { margin-block: 0.35rem; }
 .flow-v2-related { margin-block: 0.5rem; }
+
+.flow-v2-corrected {
+    color: var(--text);
+    background: var(--incorrect-bg);
+    border-bottom: 2px solid var(--incorrect-border);
+    padding-inline: 0.15rem;
+}
+
+.flow-v2-corrected[data-correct="true"] {
+    background: var(--correct-bg);
+    border-color: var(--correct-border);
+}
+
+.flow-v2-relations { padding: 0; list-style: none; }
+.flow-v2-relations > li {
+    margin-block: 0.55rem;
+    padding: 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface-subtle);
+}
+.flow-v2-edge { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.flow-v2-edge span { color: var(--flow-accent); font-weight: 650; }
+.flow-v2-relations p { margin: 0.35rem 0 0; }
+
+.flow-v2-order-rows, .flow-v2-order-solution { padding-inline-start: 1.5rem; }
+.flow-v2-order-rows > li {
+    margin-block: 0.65rem;
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface-subtle);
+}
+.flow-v2-order-rows p { white-space: pre-line; margin-block: 0 0.4rem; }
+.flow-v2-order-controls { display: flex; gap: 0.5rem; }
+.flow-v2-order-controls button { width: auto; min-width: 44px; min-height: 44px; margin: 0; }
+.flow-v2-order-solution li { white-space: pre-line; margin-block: 0.35rem; }
+
+.flow-v2-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+.flow-v2-stats > div { padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.flow-v2-stats dt { color: var(--muted); font-size: 0.875rem; }
+.flow-v2-stats dd { margin: 0; font-weight: 650; }
+
+#flowV2Page :is(button, summary) { min-height: 44px; }
 
 @media (max-width: 480px) {
     .flow-v2-fields, .flow-v2-actions { grid-template-columns: minmax(0, 1fr); }

@@ -34,6 +34,8 @@ Phase 2（A-1〜A-3）→ Phase 3（D-1）→ Phase 4（C-2、C-3）→ Phase 5�
 
 ## C-4 長文拡張（2026-12-01 JST更新）
 
+利用者指定のA〜E、本文と固定解答欄、番号による移動、IME、採点内訳、デモの学習状況を作業ブランチで実装・検証した。長い説明文の並べ替え教材の追加、Safari・PWA実機、本番反映の判断を後続に残す。 [学習画面仕様](../HISTORY_FLOW_V2_UI.md)・[検証状況](STATUS.md)
+
 既存Pagesで、ハンバーガーメニュー内の長文試験版をiPhoneで試せる状態にした。実機表示・入力・PWAと、専用環境での長期履歴の実機試験を分けて記録する。 [実機チェックリスト](IPHONE-CHECKLIST.md)
 
 DEC-023のHTTPS履歴アダプターを実装し、ローカルで所有者認証、再送・重複防止・分析・消去まで通し検証済み。Windows用の起動・停止とSheets・Botの接続先照合を準備した。残件はWindows・実tailnet・iPhoneの試験、テスト専用の実Sheets／Bot、追加13単元の受領後の独立校閲。 [手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)・[検証状況](STATUS.md)

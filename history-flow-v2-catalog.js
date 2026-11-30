@@ -12,6 +12,14 @@
     const formats = ['mixed', 'choice', 'bank', 'text'];
     const classificationKeys = ['area_codes', 'period_codes', 'century_codes', 'time_ranges'];
     const entryKeys = ['id', 'revision', 'unit_id', 'title', ...classificationKeys, 'themes', 'axis', 'difficulty', 'length', 'patterns'];
+    const patternKeys = ['id', 'difficulty', 'format', 'blank_count'];
+    const causalAttributes = new Set(['cause', 'background', 'purpose', 'means', 'result', 'influence', 'effect', 'impact']);
+    const contentFlags = Object.freeze({ term: 1, causal: 2, sentenceChoice: 4 });
+
+    function isCausalAttribute(attribute) {
+        const [category, detail] = attribute.split('/');
+        return category === 'relation' && causalAttributes.has(detail);
+    }
 
     function hasKeys(value, keys) {
         return value && typeof value === 'object' && !Array.isArray(value) &&
@@ -61,10 +69,11 @@
             root.HistoryClassification.validate(entry, regions);
             const patternIds = new Set();
             for (const pattern of entry.patterns) {
-                if (!hasKeys(pattern, ['id', 'difficulty', 'format', 'blank_count']) ||
+                if (!(hasKeys(pattern, patternKeys) || hasKeys(pattern, [...patternKeys, 'content'])) ||
                     typeof pattern.id !== 'string' || !patternIdFormat.test(pattern.id) || patternIds.has(pattern.id) ||
                     !difficulties.includes(pattern.difficulty) || !formats.includes(pattern.format) ||
-                    !Number.isInteger(pattern.blank_count) || pattern.blank_count < 2 || pattern.blank_count > 12) {
+                    !Number.isInteger(pattern.blank_count) || pattern.blank_count < 2 || pattern.blank_count > 12 ||
+                    (Object.hasOwn(pattern, 'content') && ![0, 1, 2, 3, 6, 7].includes(pattern.content))) {
                     throw new Error('長文教材の出題パターン一覧が不正です。');
                 }
                 patternIds.add(pattern.id);
@@ -76,13 +85,23 @@
 
     function describePassage(passage) {
         const entry = Object.fromEntries(entryKeys.filter(key => key !== 'patterns').map(key => [key, passage[key]]));
+        const attributes = new Map(passage.blanks.map(blank => [blank.id, blank.attribute]));
         entry.patterns = passage.patterns.map(pattern => {
             const types = new Set(pattern.slots.map(slot => slot.format));
+            let content = 0;
+            for (const slot of pattern.slots) {
+                const attribute = attributes.get(slot.blank_id);
+                if (isCausalAttribute(attribute)) {
+                    content |= contentFlags.causal;
+                    if (slot.format === 'choice') content |= contentFlags.sentenceChoice;
+                } else if (!attribute.startsWith('relation/')) content |= contentFlags.term;
+            }
             return {
                 id: pattern.id,
                 difficulty: pattern.difficulty,
                 format: types.size === 1 ? pattern.slots[0].format : 'mixed',
-                blank_count: pattern.slots.length
+                blank_count: pattern.slots.length,
+                content
             };
         });
         return entry;
@@ -91,8 +110,11 @@
     function validateListedPassage(raw, entry, { regions, units }) {
         const passage = root.HistoryFlowV2.validatePassage(raw, { regions, units });
         const actual = describePassage(passage);
-        const samePatterns = actual.patterns.length === entry.patterns.length && actual.patterns.every((pattern, i) =>
-            ['id', 'difficulty', 'format', 'blank_count'].every(key => pattern[key] === entry.patterns[i][key]));
+        const samePatterns = actual.patterns.length === entry.patterns.length && actual.patterns.every((pattern, i) => {
+            const listed = entry.patterns[i];
+            return patternKeys.every(key => pattern[key] === listed[key]) &&
+                (!Object.hasOwn(listed, 'content') || pattern.content === listed.content);
+        });
         const sameThemes = actual.themes.length === entry.themes.length && actual.themes.every((theme, i) => theme === entry.themes[i]);
         if (!samePatterns || !sameThemes || entryKeys.filter(key => !['patterns', 'themes'].includes(key))
             .some(key => actual[key] !== entry[key])) throw new Error('長文教材の一覧と本文が一致しません。');
@@ -152,6 +174,6 @@
 
     root.HistoryFlowV2Catalog = Object.freeze({
         load, loadPassage, validateCatalog, describePassage, validateListedPassage, pathFor,
-        catalogFile, maxCatalogBytes, maxPassageBytes
+        catalogFile, maxCatalogBytes, maxPassageBytes, contentFlags, isCausalAttribute
     });
 })(globalThis);

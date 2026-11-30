@@ -42,7 +42,7 @@ test('builds a metadata-only catalog from confirmed passages', () => {
     const catalog = JSON.parse(buildCatalog([passage], context));
     assert.deepEqual(catalog.units, context.catalog.units);
     assert.equal(catalog.entries[0].id, passage.id);
-    assert.deepEqual(catalog.entries[0].patterns, [{ id: 'enter', difficulty: 'basic', format: 'text', blank_count: 2 }]);
+    assert.deepEqual(catalog.entries[0].patterns, [{ id: 'enter', difficulty: 'basic', format: 'text', blank_count: 2, content: 3 }]);
     assert.equal(catalog.entries[0].body, undefined);
     passage.patterns[0].reviewed = false;
     assert.throws(() => buildCatalog([passage], context), /確認状態/);
