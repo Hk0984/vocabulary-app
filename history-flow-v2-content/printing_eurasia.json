@@ -1,0 +1,160 @@
+{
+  "schema_version": "2.0",
+  "id": "printing_eurasia",
+  "revision": 2,
+  "title": "印刷技術と知識の流通",
+  "body": "東アジアでは、ヨーロッパで機械式の印刷技術が普及する以前から印刷が行われていた。14世紀、朝鮮半島を治めた{{region}}では金属製の活字を用いた印刷が行われ、1377年に仏教書『直指』が刊行された。\n\n15世紀半ばのドイツ地域では{{person}}が機械式の{{tech}}を発展させ、ラテン語の聖書を印刷した。こうした技術は多数の複製を作ることを可能にし、西ヨーロッパで書物が広がる条件を整えた。\n\n両地域の技術史を比較すると、{{summary}}ことが分かる。",
+  "unit_id": "thematic",
+  "area_codes": "geo.korea;geo.german_lands;geo.east_asia;geo.europe",
+  "period_codes": "medieval",
+  "century_codes": "ce_14;ce_15",
+  "time_ranges": "1301..1500",
+  "themes": [
+    "culture",
+    "technology"
+  ],
+  "axis": "thematic",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "技術の先行例と、それぞれの地域での普及を混同しない。",
+  "knowledge_ids": [
+    "printing_eurasia_region",
+    "printing_eurasia_person",
+    "printing_eurasia_tech",
+    "printing_eurasia_summary"
+  ],
+  "blanks": [
+    {
+      "id": "region",
+      "answer": "高麗",
+      "aliases": [
+        "高麗王朝"
+      ],
+      "distractors": [],
+      "explanation": "14世紀の朝鮮半島を治めた王朝。金属活字印刷の先行例がある。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "printing_eurasia_region"
+      ]
+    },
+    {
+      "id": "person",
+      "answer": "グーテンベルク",
+      "aliases": [
+        "グーテンベルグ",
+        "ヨハン・グーテンベルク"
+      ],
+      "distractors": [],
+      "explanation": "15世紀の西ヨーロッパの印刷技術で知られる。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "person/inventor",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "printing_eurasia_person"
+      ]
+    },
+    {
+      "id": "tech",
+      "answer": "活版印刷",
+      "aliases": [
+        "活字印刷",
+        "金属活字印刷"
+      ],
+      "distractors": [
+        {
+          "text": "木版印刷",
+          "explanation": "ここで問う機械式の組み替え可能な活字の方式ではない。"
+        },
+        {
+          "text": "石版印刷",
+          "explanation": "後代に発達した別の方式。"
+        }
+      ],
+      "explanation": "組み替え可能な活字を使って印刷する。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "concept/technology",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "printing_eurasia_tech"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "西ヨーロッパでの印刷の普及以前にもアジアに活字技術が存在した",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "両地域に同じ種類の書物が普及したことが、印刷技術の直接の伝播を裏付ける",
+          "explanation": "朝鮮の例は仏教書、ヨーロッパの例はラテン語聖書で、直接伝播を示す材料もない。"
+        },
+        {
+          "text": "朝鮮で金属活字を用いた時期は、西ヨーロッパで機械式印刷が広がった後だった",
+          "explanation": "本文の二地域の年代を比べると、朝鮮の例が先である。"
+        }
+      ],
+      "explanation": "東アジアの先行例とヨーロッパでの普及を分ける。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/comparison",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "printing_eurasia_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "region",
+          "format": "bank"
+        },
+        {
+          "blank_id": "person",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "高麗",
+        "グーテンベルク",
+        "李氏朝鮮",
+        "ビ＝シェン"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "region",
+          "format": "text"
+        },
+        {
+          "blank_id": "tech",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

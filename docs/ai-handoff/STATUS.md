@@ -1,5 +1,14 @@
 # 現在の状態
 
+## C-4 追加12題のレビューとSheets・Bot（2026-11-30 18:04 JST）
+
+`codex/history-flow-v2`、起点 `12b8d6294d330f5625bcea16050a41a9f4698ae4`。Phase 3の試験を校閲済み15題で実施し、Phase 2の長文管理をモックで検証した。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+- 添付の12原文・24パターンは `validate-draft` に合格。改訂版15原文・61候補・30パターン・延べ76空欄を掲載候補にした。10／23単元に教材あり。一問一答1,536問の公開列から21の問題IDを照合し、永楽帝0410ほか紛らわしい候補のリンクは保留。 [教材と出典のレビュー](../HISTORY_FLOW_V2_PHASE3_REVIEW.md)
+- `history-flow-v2-content/` と一覧、知識ID対応表、全候補の採点テストを更新。隔離Chromiumでは15題全件の実操作・解説・復習を通過。カタログ14,318 B、本文の合計78,167 B。本文GETは開始前0、初回演習15、誤答復習で追加1。サイズは非圧縮JSON、通信はローカル再現。
+- `bot/flow_v2_{commands,sheets,store,validate}.py` と `bot/history_bot.py` で、既定無効のDiscordコマンド、分離タブ、改訂・明示レビュー・承認・撤回・復旧、共有スキーマの構造検証を追加した。 [管理仕様](../HISTORY_FLOW_V2_MANAGEMENT.md)
+- Node 177件、Bot 145件、隔離Chromium 21件成功（ライブSheets試験1件は対象外）。元原稿のJSONとCSVの12件も一致。Webビルドは41ファイル、ID `d07c2782595c2f97fd81`。iPhone実機と実Sheets・Discordの導入試験は未実施。Firestore・本番公開の変更は承認後の範囲。
+
 ## C-4 世界史の通史学習・長文穴埋め（2026-11-30 12:53 JST）
 
 `codex/history-flow-v2`、起点 `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の調査とPhase 1のローカル実装を完了。Phase 2はオフライン作問・検証・交換・集計・一覧生成まで。全範囲の単元基準を整備し、実教材は試作3題、空欄候補13件、パターン6件、延べ出題空欄16件。 [仕様](../HISTORY_FLOW_V2.md)・[ChatGPTに依頼する作業](HANDOFF.md)

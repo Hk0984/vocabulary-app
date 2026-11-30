@@ -65,6 +65,7 @@ def check_configuration():
     )):
         from flow_store import configuration
         configuration()
+    enabled_flow_v2_targets(_sys.modules[__name__])
 
 
 def sheets_client():
@@ -276,6 +277,8 @@ class HistoryBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
 
     async def setup_hook(self):
+        if enabled_flow_v2_targets(_sys.modules[__name__]) is not None:
+            register_flow_v2_commands(_sys.modules[__name__], flow_commands)
         guild_id = os.environ.get("DISCORD_GUILD_ID")
         if guild_id:
             guild = discord.Object(id=int(guild_id))
@@ -537,6 +540,7 @@ def _sheet_id(title: str) -> int:
 # Register only; this performs no network calls and does not start another Bot.
 import sys as _sys
 from flow_commands import register_flow_commands
+from flow_v2_commands import enabled_targets as enabled_flow_v2_targets, register_flow_v2_commands
 flow_commands = register_flow_commands(_sys.modules[__name__])
 
 

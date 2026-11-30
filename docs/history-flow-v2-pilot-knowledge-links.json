@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0",
+  "passages": [
+    {
+      "passage_id": "babylon_law_society",
+      "blank_id": "city",
+      "knowledge_id": "babylon_law_society_city",
+      "history_question_ids": [
+        "hv1_rebuild1_300056"
+      ]
+    },
+    {
+      "passage_id": "persia_imperial_governance",
+      "blank_id": "dynasty",
+      "knowledge_id": "persia_imperial_governance_dynasty",
+      "history_question_ids": [
+        "hv1_rebuild1_300104",
+        "hv1_rebuild1_300121"
+      ]
+    },
+    {
+      "passage_id": "persia_imperial_governance",
+      "blank_id": "king",
+      "knowledge_id": "persia_imperial_governance_king",
+      "history_question_ids": [
+        "hv1_rebuild1_300105"
+      ]
+    },
+    {
+      "passage_id": "abbasid_capital_power",
+      "blank_id": "first",
+      "knowledge_id": "abbasid_capital_power_first",
+      "history_question_ids": [
+        "hv1_rebuild1_400119"
+      ]
+    },
+    {
+      "passage_id": "abbasid_capital_power",
+      "blank_id": "second",
+      "knowledge_id": "abbasid_capital_power_second",
+      "history_question_ids": [
+        "hv1_rebuild1_600157",
+        "hv1_rebuild1_cn_history_0348"
+      ]
+    },
+    {
+      "passage_id": "abbasid_capital_power",
+      "blank_id": "city",
+      "knowledge_id": "abbasid_capital_power_city",
+      "history_question_ids": [
+        "hv1_rebuild1_600158",
+        "hv1_rebuild1_600179"
+      ]
+    },
+    {
+      "passage_id": "abbasid_capital_power",
+      "blank_id": "summary",
+      "knowledge_id": "abbasid_capital_power_summary",
+      "history_question_ids": [
+        "hv1_rebuild1_600174",
+        "hv1_rebuild1_600180"
+      ]
+    },
+    {
+      "passage_id": "mali_gold_pilgrimage",
+      "blank_id": "king",
+      "knowledge_id": "mali_gold_pilgrimage_king",
+      "history_question_ids": [
+        "hv1_rebuild1_600229"
+      ]
+    },
+    {
+      "passage_id": "srivijaya_trade_learning",
+      "blank_id": "state",
+      "knowledge_id": "srivijaya_trade_learning_state",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0249"
+      ]
+    },
+    {
+      "passage_id": "angkor_royal_religion",
+      "blank_id": "state",
+      "knowledge_id": "angkor_royal_religion_state",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0247"
+      ]
+    },
+    {
+      "passage_id": "angkor_royal_religion",
+      "blank_id": "temple",
+      "knowledge_id": "angkor_royal_religion_temple",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0248"
+      ]
+    },
+    {
+      "passage_id": "ming_ocean_voyages",
+      "blank_id": "emperor",
+      "knowledge_id": "ming_yongle",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0411"
+      ]
+    },
+    {
+      "passage_id": "ming_ocean_voyages",
+      "blank_id": "old_capital",
+      "knowledge_id": "ming_nanjing_capital",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0558"
+      ]
+    },
+    {
+      "passage_id": "ming_ocean_voyages",
+      "blank_id": "capital",
+      "knowledge_id": "ming_capital_transfer",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0412"
+      ]
+    },
+    {
+      "passage_id": "ming_ocean_voyages",
+      "blank_id": "commander",
+      "knowledge_id": "ming_expeditions",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0419"
+      ]
+    },
+    {
+      "passage_id": "manila_pacific_trade",
+      "blank_id": "silver",
+      "knowledge_id": "spanish_american_silver",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0437"
+      ]
+    }
+  ]
+}

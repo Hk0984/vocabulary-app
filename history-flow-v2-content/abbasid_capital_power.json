@@ -1,0 +1,173 @@
+{
+  "schema_version": "2.0",
+  "id": "abbasid_capital_power",
+  "revision": 2,
+  "title": "イスラーム世界の政治中心の変化",
+  "body": "750年に{{first}}が倒れ、新たな王朝が成立した。762年にはイラクの{{city}}が首都として建設され、西アジアにおける政治・文化の重心はシリアのダマスクスから東方へ移った。\n\n一方、後の時代には地方の勢力が成長した。945年にブワイフ朝、1055年にセルジューク朝が首都に進出すると、{{second}}のカリフの世俗的な政治権力は大きく制限されたが、宗教的な権威は残った。\n\nこの二つの段階から、{{summary}}ことが分かる。",
+  "unit_id": "islamic_world",
+  "area_codes": "geo.west_asia;geo.mesopotamia",
+  "period_codes": "medieval",
+  "century_codes": "ce_08;ce_09;ce_10;ce_11",
+  "time_ranges": "750..1055",
+  "themes": [
+    "politics",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "王朝交替、首都移動、政治権力と宗教的権威を区別する。",
+  "knowledge_ids": [
+    "abbasid_capital_power_first",
+    "abbasid_capital_power_second",
+    "abbasid_capital_power_city",
+    "abbasid_capital_power_summary"
+  ],
+  "blanks": [
+    {
+      "id": "first",
+      "answer": "ウマイヤ朝",
+      "aliases": [
+        "ウマイヤ王朝"
+      ],
+      "distractors": [],
+      "explanation": "750年に東方の新王朝に倒された。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "abbasid_capital_power_first"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_400119"
+      ]
+    },
+    {
+      "id": "second",
+      "answer": "アッバース朝",
+      "aliases": [
+        "アッバース王朝"
+      ],
+      "distractors": [],
+      "explanation": "750年に成立し、後代にカリフの実権が制約された。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "abbasid_capital_power_second"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_600157",
+        "hv1_rebuild1_cn_history_0348"
+      ]
+    },
+    {
+      "id": "city",
+      "answer": "バグダード",
+      "aliases": [
+        "バグダッド"
+      ],
+      "distractors": [
+        {
+          "text": "ダマスクス",
+          "explanation": "ウマイヤ朝の中心。"
+        },
+        {
+          "text": "カイロ",
+          "explanation": "別の時代・王朝の政治中心。"
+        }
+      ],
+      "explanation": "762年に建設された新首都。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "geography/capital",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "abbasid_capital_power_city"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_600158",
+        "hv1_rebuild1_600179"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "政治の中心地とその中心地にいるカリフの実権は別々に変化しうる",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "首都の東方移転は地方勢力の成長を止め、その後も首都でカリフの実権が強まり続けた",
+          "explanation": "945年と1055年の転換は、首都にいても政治的実権が維持されるとは限らないことを示す。"
+        },
+        {
+          "text": "地方勢力が実権を握るとカリフは首都を去り、宗教的な権威もただちに失った",
+          "explanation": "政治的実権と宗教的権威の変化は同じではない。"
+        }
+      ],
+      "explanation": "首都の移動と、後の実権の低下を区別する。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/comparison",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "abbasid_capital_power_summary"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_600174",
+        "hv1_rebuild1_600180"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "first",
+          "format": "bank"
+        },
+        {
+          "blank_id": "second",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "ウマイヤ朝",
+        "アッバース朝",
+        "ファーティマ朝",
+        "アイユーブ朝"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "first",
+          "format": "text"
+        },
+        {
+          "blank_id": "city",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
   "id": "ming_ocean_voyages",
-  "revision": 1,
+  "revision": 2,
   "title": "明初の宮廷と対外航海",
   "body": "15世紀初め、明の第3代皇帝となった{{emperor}}は、宮殿の造営を進め、王朝創設時からの都であった{{old_capital}}から、北方の{{capital}}へと宮廷を移した。新しい都には皇帝の宮殿が置かれ、政治の中心となった。\n\nこの時期の明の活動は国内にとどまらない。1405年に出発した船団を率いたのが{{commander}}である。船団は東南アジアやインド洋の諸港を訪れ、一部の遠征では東アフリカにも達した。船団とともに明の宮廷を訪れた各地の使節もおり、航海は贈り物を伴う外交の機会になった。\n\n最初の段落で宮廷の置き場所が変わったことと、次の段落で船団の訪問先から使節が来たことを合わせると、この時期の明は{{policy_summary}}といえる。全7回の遠征は次の世代にも引き継がれ、1433年に最終回の航海が終わった。",
   "unit_id": "east_asia",
@@ -100,6 +100,9 @@
       "difficulty": "basic",
       "history_question_ids": [
         "hv1_rebuild1_cn_history_0558"
+      ],
+      "knowledge_ids": [
+        "ming_nanjing_capital"
       ]
     },
     {

@@ -1,0 +1,157 @@
+{
+  "schema_version": "2.0",
+  "id": "gupta_religious_art",
+  "revision": 2,
+  "title": "古典文化と宗教美術の広がり",
+  "body": "4世紀以降の北インドでは{{dynasty}}が勢力を拡大した。この時期には美術や文学が発展し、{{religion}}に関わる神々の彫刻や寺院も盛んに作られた。たとえばウダヤギリには岩をくり抜いた宗教施設が残る。\n\n一方で、同じ時期には仏教美術も発展した。この時期の仏陀をかたどったインドの{{art}}に見られる表現は、後代の南アジアや東南・東アジアの仏教美術にも影響を与えた。\n\n両段落の宗教美術を比較すると、{{summary}}ことが分かる。",
+  "unit_id": "south_asia",
+  "area_codes": "geo.india;geo.south_asia;geo.east_asia;geo.southeast_asia",
+  "period_codes": "ancient",
+  "century_codes": "ce_04;ce_05",
+  "time_ranges": "301..500",
+  "themes": [
+    "religion",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "宗教文化の並存と他地域への美術的影響を理解する。",
+  "knowledge_ids": [
+    "gupta_religious_art_dynasty",
+    "gupta_religious_art_religion",
+    "gupta_religious_art_art",
+    "gupta_religious_art_summary"
+  ],
+  "blanks": [
+    {
+      "id": "dynasty",
+      "answer": "グプタ朝",
+      "aliases": [
+        "グプタ王朝"
+      ],
+      "distractors": [],
+      "explanation": "4世紀以降の北インドの王朝。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/dynasty",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "gupta_religious_art_dynasty"
+      ]
+    },
+    {
+      "id": "religion",
+      "answer": "ヒンドゥー教",
+      "aliases": [
+        "ヒンズー教",
+        "ヒンドゥ教"
+      ],
+      "distractors": [],
+      "explanation": "神々の彫刻や寺院の造営が進んだ。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "religion/tradition",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "gupta_religious_art_religion"
+      ]
+    },
+    {
+      "id": "art",
+      "answer": "仏像",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "ヴィシュヌ像",
+          "explanation": "ヴィシュヌはヒンドゥー教の神である。"
+        },
+        {
+          "text": "マハーヴィーラ像",
+          "explanation": "マハーヴィーラはジャイナ教の指導者であり、仏陀ではない。"
+        }
+      ],
+      "explanation": "仏教彫刻の表現が他地域に影響した。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "culture/art",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "gupta_religious_art_art"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "一つの宗教だけに文化が限定されず複数の信仰に関わる美術が展開した",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "宗教美術が地域を越えて広がったのはヒンドゥー教に関わる表現に限られた",
+          "explanation": "第二段落で仏教美術の表現がほかの地域に伝わったことを示している。"
+        },
+        {
+          "text": "仏教美術には地域を越える影響が見られるが、この時期のヒンドゥー教の寺院の例は確認できない",
+          "explanation": "第一段落のウダヤギリの施設が寺院建築の例になる。"
+        }
+      ],
+      "explanation": "ヒンドゥー教と仏教の美術を対照する。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/comparison",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "gupta_religious_art_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "bank"
+        },
+        {
+          "blank_id": "religion",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "グプタ朝",
+        "ヒンドゥー教",
+        "マウリヤ朝",
+        "イスラーム教"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "dynasty",
+          "format": "text"
+        },
+        {
+          "blank_id": "art",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

@@ -247,6 +247,7 @@ async function main([command, ...args]) {
         '       node scripts/history-flow-v2-authoring.mjs validate|validate-draft|to-csv|catalog 長文.json [...]\n' +
         '       node scripts/history-flow-v2-authoring.mjs from-csv 長文.csv\n' +
         '       node scripts/history-flow-v2-authoring.mjs coverage [--qa 公開一問一答.csv|json] 長文.json [...]';
+    const fromStdin = ['validate', 'validate-draft'].includes(command) && args.length === 1 && args[0] === '-';
     if (!args.length || !['validate', 'validate-draft', 'to-csv', 'from-csv', 'catalog', 'coverage'].includes(command)) throw new Error(usage);
     const catalog = JSON.parse(await readFile(new URL('../history-flow-v2-catalog.json', import.meta.url), 'utf8'));
     const context = { regions, catalog };
@@ -259,7 +260,8 @@ async function main([command, ...args]) {
     if (!args.length) throw new Error(usage);
     const passages = [];
     for (const file of args) {
-        const value = JSON.parse(await readLocal(file, /\.json$/i));
+        const contents = fromStdin ? await readStdin() : await readLocal(file, /\.json$/i);
+        const value = JSON.parse(contents);
         if (Array.isArray(value)) {
             for (const passage of value) passages.push(passage);
         } else {
@@ -277,6 +279,17 @@ async function main([command, ...args]) {
             count + passage.patterns.filter(pattern => !pattern.reviewed).length, 0);
     }
     return json(report);
+}
+
+async function readStdin() {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of process.stdin) {
+        size += chunk.length;
+        if (size > INPUT_LIMIT) throw new Error('標準入力の長文データは10 MB以内で指定してください。');
+        chunks.push(chunk);
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

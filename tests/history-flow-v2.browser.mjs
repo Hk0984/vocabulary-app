@@ -457,3 +457,73 @@ test('a 500-passage catalog opens without retrieving passage bodies', async () =
         routes.clear();
     }
 });
+
+test('all 15 pilot passages can be studied in one run and the missed passage can be retried', async () => {
+    const catalogBytes = await readFile(path.join(artifact, catalogFile));
+    const catalog = JSON.parse(catalogBytes);
+    assert.ok(catalog.entries.length >= 15 && catalog.entries.length <= 20);
+    const byTitle = new Map(await Promise.all(catalog.entries.map(async entry => {
+        const file = passagePath + entry.id + '.json';
+        const bytes = await readFile(path.join(artifact, file));
+        return [entry.title, { file, bytes: bytes.length, passage: JSON.parse(bytes) }];
+    })));
+    await open(402, 874, 'dark');
+    await openFlow();
+    requests.length = 0;
+    await click('#flowV2Open');
+    await waitFor(enabled('#flowV2Start'), 'Pilot catalog did not load');
+    assert.deepEqual(articleRequests(), []);
+    assert.equal(requests.filter(name => name === catalogFile).length, 1);
+    for (const name of ['unit', 'area', 'period', 'century', 'theme', 'axis', 'difficulty', 'length', 'format']) {
+        await selectSetting(name, '');
+    }
+    await selectSetting('mode', 'normal');
+    await selectSetting('count', '20');
+    await selectSetting('order', 'chronological');
+    await click('#flowV2Start');
+    const seen = new Set();
+    let missed;
+    for (let index = 0; index < catalog.entries.length; index++) {
+        await waitFor(visible('#flowV2Submit'), 'Practice did not load');
+        const title = await content('#flowV2WorkTitle');
+        const entry = byTitle.get(title);
+        assert.ok(entry && !seen.has(entry.file), title);
+        seen.add(entry.file);
+        const ids = await evaluate(`[...document.querySelectorAll('#flowV2Passage [data-blank-id]')].map(button => button.dataset.blankId)`);
+        const answers = new Map(entry.passage.blanks.map(item => [item.id, item.answer]));
+        assert.equal(articleRequests().length, index + 1, 'Only the active passage is loaded');
+        let intentionallyWrong = index === 0;
+        for (const id of ids) {
+            await selectBlank(id);
+            if (await evaluate(visible('#flowV2InputLabel'))) {
+                await typeAnswer(intentionallyWrong ? '架空の誤答' : answers.get(id));
+                intentionallyWrong = false;
+            } else {
+                const options = await evaluate(`[...document.querySelectorAll('#flowV2Options button:not(:disabled)')].map(button => button.dataset.choice)`);
+                const word = intentionallyWrong ? options.find(value => !ids.some(slot => answers.get(slot) === value)) : answers.get(id);
+                assert.ok(word, id);
+                await click('#flowV2Options button[data-choice=' + JSON.stringify(word) + ']');
+                intentionallyWrong = false;
+            }
+        }
+        await click('#flowV2Submit');
+        await waitFor(visible('#flowV2Review'), 'Pilot answer did not reach grading');
+        const review = await content('#flowV2ReviewBody');
+        assert.ok(review.includes(entry.passage.explanation), title);
+        for (const id of ids) {
+            assert.ok(review.includes(entry.passage.blanks.find(item => item.id === id).explanation), id);
+        }
+        assert.match(await content('#flowV2ReviewTitle'), index ? /完全正答/ : /部分点/);
+        if (!index) missed = title;
+        await click('#flowV2Next');
+    }
+    await waitFor(visible('#flowV2Summary'), 'Pilot run did not reach the summary');
+    assert.match(await content('#flowV2SummaryText'), new RegExp(`長文 ${catalog.entries.length}題.*完全正答 ${catalog.entries.length - 1}題`));
+    assert.deepEqual(new Set(articleRequests()), seen);
+    await click('#flowV2Mistakes');
+    await waitFor(visible('#flowV2Submit'), 'Missed passage did not reload');
+    assert.equal(await content('#flowV2WorkTitle'), missed);
+    assert.equal(articleRequests().length, catalog.entries.length + 1, 'Only the evicted missed passage is fetched again');
+    const bodyBytes = [...byTitle.values()].reduce((total, item) => total + item.bytes, 0);
+    console.log(`Pilot network: ${catalog.entries.length} passages, catalog ${catalogBytes.length} B, bodies ${bodyBytes} B; body GETs 0 before start, ${seen.size} during first run, 1 on review.`);
+});

@@ -1,0 +1,168 @@
+{
+  "schema_version": "2.0",
+  "id": "angkor_royal_religion",
+  "revision": 2,
+  "title": "寺院建築に表れる王権と信仰",
+  "body": "現在のカンボジアには、{{state}}の王たちが築いた都市と寺院の遺跡が残る。12世紀には、スールヤヴァルマン2世のもと、ヒンドゥー教のヴィシュヌ神に関わる巨大な寺院{{temple}}が造営された。これらの建築は信仰と王権の関係を考える資料でもある。\n\n12世紀末から13世紀初めにかけて、王ジャヤヴァルマン7世は{{religion}}を重視し、王都の中心にバイヨン寺院を造営した。寺院の構成や装飾には宗教的な世界観が反映された。\n\n二つの寺院を比較すると、{{summary}}ことがうかがえる。",
+  "unit_id": "southeast_asia",
+  "area_codes": "geo.cambodia",
+  "period_codes": "medieval",
+  "century_codes": "ce_12;ce_13",
+  "time_ranges": "1101..1300",
+  "themes": [
+    "politics",
+    "religion",
+    "culture"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "short",
+  "explanation": "王朝内部の宗教政策の変化を建築物から確認する。",
+  "knowledge_ids": [
+    "angkor_royal_religion_state",
+    "angkor_royal_religion_temple",
+    "angkor_royal_religion_religion",
+    "angkor_royal_religion_summary"
+  ],
+  "blanks": [
+    {
+      "id": "state",
+      "answer": "クメール王国",
+      "aliases": [
+        "クメール帝国",
+        "アンコール朝",
+        "アンコール王朝"
+      ],
+      "distractors": [],
+      "explanation": "アンコールを中心とした王国。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "organization/state",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "angkor_royal_religion_state"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0247"
+      ]
+    },
+    {
+      "id": "temple",
+      "answer": "アンコール＝ワット",
+      "aliases": [
+        "アンコール・ワット",
+        "アンコールワット"
+      ],
+      "distractors": [],
+      "explanation": "ヒンドゥー教の巨大寺院として造営された。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "culture/architecture",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "angkor_royal_religion_temple"
+      ],
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0248"
+      ]
+    },
+    {
+      "id": "religion",
+      "answer": "大乗仏教",
+      "aliases": [
+        "大乗佛教"
+      ],
+      "distractors": [
+        {
+          "text": "上座部仏教",
+          "explanation": "この王のバイヨン造営時の信仰とは区別する。"
+        },
+        {
+          "text": "イスラーム教",
+          "explanation": "当該の王の寺院造営の信仰ではない。"
+        }
+      ],
+      "explanation": "ジャヤヴァルマン7世が重視した。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "religion/tradition",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "angkor_royal_religion_religion"
+      ]
+    },
+    {
+      "id": "summary",
+      "answer": "王権と宗教建築の結び付きは続きながら重視する信仰には変化があった",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "二つの王のもとで宗教建築は政治の中心と関わったが、どちらの寺院も同じ神格に捧げられた",
+          "explanation": "一方はヴィシュヌ神に関わり、もう一方は大乗仏教を重視した王が造営した。"
+        },
+        {
+          "text": "後の王は宗教政策を転換したが、寺院は王都の外へ移り王権との結び付きを弱めた",
+          "explanation": "バイヨンは後の王のもとで王都の中心に造営された。"
+        }
+      ],
+      "explanation": "ヒンドゥー教寺院と仏教を重視した王の寺院を比較する。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/comparison",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "angkor_royal_religion_summary"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "bank"
+        },
+        {
+          "blank_id": "temple",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "クメール王国",
+        "アンコール＝ワット",
+        "パガン朝",
+        "ボロブドゥール"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "mixed",
+      "slots": [
+        {
+          "blank_id": "state",
+          "format": "text"
+        },
+        {
+          "blank_id": "religion",
+          "format": "choice"
+        },
+        {
+          "blank_id": "summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}
