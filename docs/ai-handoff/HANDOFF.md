@@ -1,5 +1,20 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 履歴デモ実装・テスト導入（2026-11-30 JST）
+
+作業ブランチ `codex/history-flow-v2`、起点 `509ff964b7a9a116c4f4195910c59a3152f234d5`、検証対象 `43864ec4e9a2d404c77654db61adbbd0b3477524`。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+1. **実装済み**　デモの長文履歴、通信失敗後のUID別保留・再送、世代で保護した消去、原文・単元・空欄・知識・属性・形式の分析、優先復習、関連一問一答を追加。 [履歴仕様](../HISTORY_FLOW_V2_HISTORY.md)
+2. **モック検証済み**　Sheets・Botの承認、競合、公開取消しと復旧。公開15題のモック取得資産と現行Webビルドを再照合。 [検証結果](STATUS.md)
+3. **実サービス相当のローカル検証**　Auth・Firestoreエミュレータで実SDKとブラウザーを使い、採点結果を保持したままの失敗、ブラウザー再読み込み、重複なしの同期、分析、消去を確認。 [導入手順](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+4. **iPhone実機待ち**　Safariとホーム画面PWAは未実施。ローカル履歴デモのビルドIDは `99fac14660966c42ee67`。 [実機チェックリスト](IPHONE-CHECKLIST.md)
+5. **未解決**　Cloudにテスト専用のSheets・Bot設定がなく、実接続の連携は保留。管理用・公開用URL、テスト専用BotとサーバーのID、権限が設定された専用実行環境を確認する。
+6. **プレビューURL**　CloudのHTTPポート3000は登録済みだが、所有者限定のHTTPS URLと安全なテストバックエンドの提供を確認できなかった。公開なし。
+7. **次回Codex**　提供された非機密IDで分離を確認してから実Sheets／Botを検証する。隔離HTTPSの接続が用意できたら、取得からiPhone出題まで通しで確認する。エミュレータの管理ポートは公開しない。 [テスト環境仕様](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+8. **次回ChatGPT**　未整備13単元の原文・出典・レビュー記録を用意する。現状は15題・30パターン、10／23単元。 [教材のレビューと対象単元](../HISTORY_FLOW_V2_PHASE3_REVIEW.md)
+9. **承認**　テスト専用接続、隔離HTTPS、デモ環境は2026-11-30に承認済み。本番適用、mainマージ、本番公開は別途承認が必要。 [決定記録](DECISIONS.md)
+10. **本番**　デプロイ、Bot起動、Sheetsの更新、FirebaseのRules適用は実施していない。通常学習と一問一答の認証、UID、履歴ドキュメント・キーを維持した。
+
 ## C-4 配信候補と長期履歴設計（2026-11-30 19:49 JST）
 
 作業ブランチ `codex/history-flow-v2`、起点 `7e6145262eba2feb34441421b2a8b288f94d47b2`。起点の作業ツリーは変更なし。main `63b0780` に対して先行2・遅れ0を確認。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

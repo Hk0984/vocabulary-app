@@ -1,5 +1,24 @@
 # 現在の状態
 
+## C-4 デモ履歴とテスト環境（2026-11-30 JST）
+
+作業ブランチ `codex/history-flow-v2`。起点 `509ff964b7a9a116c4f4195910c59a3152f234d5`、検証対象 `43864ec4e9a2d404c77654db61adbbd0b3477524`。起点の作業ツリーはクリーン。main `63b0780` に対し先行3・遅れ0。GitHub RESTで `draft:true`、`mergeable:true`、`mergeable_state:clean` を確認。ローカル `git merge-tree` でも競合なし。提示された過去のfalseの時点は再現できない。起点SHAのPRトリガーのActions実行と個別ステータスは0件だった。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+| 項目 | 環境 | 成功／失敗／スキップ |
+| --- | --- | --- |
+| `npm test` | Cloud Node 24、公開資産・旧形式と15題・30パターン | 184／0／0 |
+| Bot Python | Cloud Python 3.14、Sheets・Discordモックと分離チェック | 154／0／0 |
+| Chromium回帰 | 375px・402px・1280px、従来モードと15題全件 | 21／0／1（ライブSheets） |
+| 既存Rules・改善Rules | `demo-vocab-app-security` エミュレータ | 6／0／0、10／0／0 |
+| 長文Rules・認証 | 同プロジェクト、専用設定、実Auth・Firestore SDK | 5／0／0 |
+| 履歴デモUI | 実Chromium・実SDK・ループバックのAuth／Firestore | 1／0／0 |
+| Webビルド | 通常42資産とモック公開投影、履歴デモ | 3／0／0 |
+
+- 通常Web `8b2c6bf6b9fd9caacc21`、モック投影 `23e104fd43998b19747e`、履歴デモ `99fac14660966c42ee67`。試験は固定ループバック、合成アカウント、承認された公開候補15題のみ。公開候補のID・版・内容はモックスナップショットから照合し、差分0件。管理資料・資格情報と本番への接続を成果物検査とChromiumで確認した。Cloudで外部HTTPS URLは未確認。
+- 合成500題・6,000空欄候補・2,500パターンの投影は335,707 B、2.37秒。別のChromium合成一覧349,206 Bでは設定表示まで199 ms、本文GET 0。本番またはiPhoneの実測は未実施。
+- 開発途中にRulesのスロット検証が1,000式の上限に達した。12空欄を型・長さ限定の表現にし、境界値を再テストした。ブラウザー初回では模擬fetchがAuthのPOSTを止めたため、固定ループバック2先だけ許可した。SDKの外部疎通確認は遮断し、本番Firebase・Sheetsへの通信は確認されなかった。
+- エミュレータの課金は0。想定は1題あたり作成1回とRulesの制御文書読取最大1回。最近30件の表示は約31読取。実Sheets・テストBot、外部HTTPS、iPhone実機は未実施。テスト接続の承認は取得済みで、接続先と権限の確認を待つ。 [利用条件と残件](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)
+
 ## C-4 配信候補・容量・弱点設計（2026-11-30 19:49 JST）
 
 `codex/history-flow-v2`、起点 `7e6145262eba2feb34441421b2a8b288f94d47b2`。main `63b0780` に先行2・遅れ0から開始。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
