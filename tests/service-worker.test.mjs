@@ -14,7 +14,7 @@ function worker() {
         './history-classification.js','./history-regions.json',
         './attribute-tags.js','./choice-dictionary.json','./history-flow.js','./history-flow-ui.js','./history-flow-data.json',
         './history-flow-config.js','./history-flow-source.js',
-        './history-flow-v2.js','./history-flow-v2-catalog.js','./history-flow-v2-ui.js','./history-flow-v2.css',
+        './history-flow-v2.js','./history-flow-v2-catalog.js','./history-flow-v2-ui.js','./history-flow-v2-history.js','./history-flow-v2.css',
         './pwa.js','./manifest.json','./icons/icon-192.png','./icons/icon-512.png'];
     const optional=['./history-flow-v2-catalog.json','./history-flow-v2-content/example.json'];
     const hashes=Object.fromEntries([...assets,...optional].map(asset=>[asset,createHash('sha256').update('asset:'+new URL(asset,scope).href).digest('hex')]));
@@ -33,7 +33,7 @@ async function lifecycle(handler) {let task;handler({waitUntil(promise){task=pro
 test('install refreshes all shell assets but does not force an update onto open study tabs', async () => {
     const app = worker();
     await lifecycle(app.handlers.install);
-    assert.equal(app.installed.length,23);
+    assert.equal(app.installed.length,24);
     assert.ok(app.installed.every(request=>!request.url.endsWith('history-flow-v2-catalog.json')&&!request.url.includes('/history-flow-v2-content/')));
     assert.ok(app.installed.every(request=>request.url.startsWith(scope)&&request.cache==='reload'));
     assert.equal(app.skipped,0);

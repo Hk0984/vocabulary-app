@@ -3,13 +3,13 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWeb, webSourceFiles } from './build-web.mjs';
+import { buildWeb, HISTORY_DEMO_SDK, webSourceFiles } from './build-web.mjs';
 import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const filename = fileURLToPath(import.meta.url);
 
-function previewServices(pilotQuestions) {
+function previewServices(pilotQuestions, emulatorPreview = false) {
     const vocabID = 'iphone-review-vocab';
     const historyID = 'iphone-review-history';
     const cards = {
@@ -33,6 +33,8 @@ function previewServices(pilotQuestions) {
     window.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
         const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+        if (emulatorPreview && window.HistoryFlowDemo &&
+            ['http://127.0.0.1:18080', 'http://127.0.0.1:19099'].includes(url.origin)) return nativeFetch(input, init);
         if (method.toUpperCase() !== 'GET') return new Response(null, { status: 403 });
         if (url.origin === location.origin) return nativeFetch(input, init);
         if (url.origin === 'https://sheets.googleapis.com') {
@@ -68,7 +70,7 @@ function replaceRequired(text, pattern, replacement) {
     return text.replace(pattern, () => replacement);
 }
 
-export async function buildIphonePreview(outputDir, historyQuizCsv = null) {
+export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emulatorPreview = false } = {}) {
     const staging = await mkdtemp(path.join(tmpdir(), 'vocab-iphone-preview-'));
     try {
         for (const name of await webSourceFiles(project)) {
@@ -87,15 +89,47 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null) {
         script = replaceRequired(script, /const FIREBASE_CONFIG\s*=\s*\{[^}]*\};/, 'const FIREBASE_CONFIG = {};');
         script = replaceRequired(script, /const GOOGLE_SHEETS_API_KEY\s*=\s*"[^"]*";/, 'const GOOGLE_SHEETS_API_KEY = "synthetic";');
         script = replaceRequired(script, /const SHEET_ID\s*=\s*"[^"]*";/, 'const SHEET_ID = "iphone-review-vocab";');
-        const pilotQuestions = historyQuizCsv === null ? null :
+        let pilotQuestions = historyQuizCsv === null ? null :
             (await loadHistoryQuizCsv(historyQuizCsv, JSON.parse(await read('history-regions.json')))).values;
-        await write('script.js','(' + previewServices.toString() + ')(' + JSON.stringify(pilotQuestions) + ');\n' + script);
+        let demoCode = '';
+        if (emulatorPreview) {
+            for (const sdk of HISTORY_DEMO_SDK) await copyFile(path.join(project, 'node_modules', 'firebase', sdk), path.join(staging, sdk));
+            const { entries } = JSON.parse(await read('history-flow-v2-catalog.json'));
+            const related = new Set();
+            const index = await Promise.all(entries.map(async ({ id, revision }) => {
+                const passage = JSON.parse(await read(`history-flow-v2-content/${id}.json`));
+                for (const subject of [passage, ...passage.blanks]) {
+                    for (const linkedId of subject.history_question_ids || []) related.add(linkedId);
+                }
+                const byId = new Map(passage.blanks.map(blank => [blank.id, blank]));
+                return { id, revision, patterns: passage.patterns.map(pattern => ({
+                    id: pattern.id, slots: pattern.slots.map(slot => ({
+                        format: slot.format, knowledgeIds: byId.get(slot.blank_id).knowledge_ids || []
+                    }))
+                })) };
+            }));
+            if (pilotQuestions === null) {
+                const csv = await readHistoryQuizCsv(path.join(project, 'config/history-quiz-reviewed.csv'));
+                const { values } = await loadHistoryQuizCsv(csv, JSON.parse(await read('history-regions.json')));
+                pilotQuestions = [values[0], ...values.slice(1).filter(row => related.has(row[0]))];
+            }
+            demoCode = 'window.HISTORY_FLOW_DEMO_INDEX = ' + JSON.stringify(index) + ';\n' +
+                await readFile(path.join(project, 'scripts/history-flow-demo-bootstrap.js'), 'utf8') + '\n';
+        }
+        await write('script.js', demoCode + '(' + previewServices.toString() + ')(' +
+            JSON.stringify(pilotQuestions) + ', ' + JSON.stringify(emulatorPreview) + ');\n' + script);
 
         let html = (await read('index.html')).replace(/^\s*<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^"]+"[^>]*><\/script>/gm,'');
-        html = replaceRequired(html, /<head>/, '<head>\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">');
+        const connect = emulatorPreview ? " http://127.0.0.1:18080 http://127.0.0.1:19099 ws://127.0.0.1:18080" : '';
+        html = replaceRequired(html, /<head>/, '<head>\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\'' + connect + '; object-src \'none\'; form-action \'none\'; base-uri \'none\'">');
         html = replaceRequired(html, /<title>[^<]*<\/title>/, '<title>単語学習・iPhone検証用</title>');
-        const note = pilotQuestions ? '世界史の作問プレビュー・履歴保存なし' : 'iPhone検証用・長文以外は架空の教材・履歴保存なし';
+        const note = emulatorPreview ? '長文履歴デモ・端末内のテスト用接続先のみ' :
+            pilotQuestions ? '世界史の作問プレビュー・履歴保存なし' : 'iPhone検証用・長文以外は架空の教材・履歴保存なし';
         html = replaceRequired(html, /<body>/, '<body>\n<p role="note">' + note + '</p>');
+        if (emulatorPreview) {
+            html = replaceRequired(html, /<script src="script.js"><\/script>/,
+                HISTORY_DEMO_SDK.map(name => `<script src="${name}"></script>`).join('\n') + '\n<script src="script.js"></script>');
+        }
         await write('index.html',html);
 
         const manifest = JSON.parse(await read('manifest.json'));
@@ -108,17 +142,20 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null) {
         const dictionary = JSON.parse(await read('choice-dictionary.json'));
         delete dictionary.reviewed_numeric;
         await writeJSON('choice-dictionary.json',dictionary);
-        return await buildWeb({sourceDir:staging,outputDir,historyQuizCsv});
+        return await buildWeb({sourceDir:staging,outputDir,historyQuizCsv,emulatorPreview});
     } finally {
         await rm(staging,{recursive:true,force:true});
     }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
-    const [folder = 'iphone-review', csvPath] = process.argv.slice(2);
-    if (process.argv.length > 4 || !/^iphone-review(?:-[A-Za-z0-9_-]+)?$/.test(folder)) {
-        throw Error('Usage: node scripts/build-iphone-preview.mjs [iphone-review-SUFFIX] [question-draft.csv]');
+    const args = process.argv.slice(2);
+    const emulatorPreview = args.at(-1) === '--history-emulator';
+    if (emulatorPreview) args.pop();
+    const [folder = 'iphone-review', csvPath] = args;
+    if (args.length > 2 || !/^iphone-review(?:-[A-Za-z0-9_-]+)?$/.test(folder)) {
+        throw Error('Usage: node scripts/build-iphone-preview.mjs [iphone-review-SUFFIX] [question-draft.csv] [--history-emulator]');
     }
-    const result = await buildIphonePreview(path.join(project,'dist',folder), csvPath ? await readHistoryQuizCsv(csvPath) : null);
+    const result = await buildIphonePreview(path.join(project,'dist',folder), csvPath ? await readHistoryQuizCsv(csvPath) : null, { emulatorPreview });
     console.log(`Local iPhone review artifact: dist/${folder} (build ${result.buildId})`);
 }

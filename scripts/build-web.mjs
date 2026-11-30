@@ -10,12 +10,14 @@ import '../history-flow-v2-catalog.js';
 import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.mjs';
 
 const flowV2 = globalThis.HistoryFlowV2Catalog;
+export const HISTORY_DEMO_SDK = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
 export const WEB_FILES = Object.freeze([
     'index.html', 'style.css', 'script.js', 'history-config.js', 'history_questions.js',
     'history-classification.js', 'history-regions.json',
     'attribute-tags.js', 'choice-dictionary.json', 'history-flow.js', 'history-flow-ui.js', 'history-flow-data.json',
     'history-flow-config.js', 'history-flow-source.js',
-    'history-flow-v2.js', 'history-flow-v2-catalog.js', 'history-flow-v2-ui.js', 'history-flow-v2.css', flowV2.catalogFile,
+    'history-flow-v2.js', 'history-flow-v2-catalog.js', 'history-flow-v2-ui.js', 'history-flow-v2-history.js',
+    'history-flow-v2.css', flowV2.catalogFile,
     'pwa.js', 'sw.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'
 ]);
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -83,7 +85,7 @@ export async function readFlowV2Assets(assetDir, regionDir = projectRoot) {
 }
 
 export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(projectRoot, 'dist/web'),
-    publicConfig = null, historyQuizCsv = null, historyFlowReviewAssets = null } = {}) {
+    publicConfig = null, historyQuizCsv = null, historyFlowReviewAssets = null, emulatorPreview = false } = {}) {
     const files = new Map();
     const assets = await readFlowV2Assets(historyFlowReviewAssets ?? sourceDir, sourceDir);
     if (historyFlowReviewAssets !== null) {
@@ -102,6 +104,10 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
         assets.delete(name);
     }
     for (const [name, bytes] of assets) files.set(name, bytes);
+    if (emulatorPreview) {
+        if (publicConfig !== null || sourceDir === projectRoot) throw new Error('Use the isolated demo preview builder');
+        for (const name of HISTORY_DEMO_SDK) files.set(name, await readPublicAsset(sourceDir, name, 1024 * 1024));
+    }
     try {
         AttributeTags.dictionary(JSON.parse(files.get('choice-dictionary.json').toString('utf8')));
     } catch {

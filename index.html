@@ -806,9 +806,31 @@
     <h2 id="flowV2Title" tabindex="-1">通史学習・長文穴埋め</h2>
     <p id="flowV2Status" role="status"></p>
     <button id="flowV2RetryLoad" type="button" class="secondary-button" hidden>読み込みを再試行</button>
+    <p id="flowV2DemoStatus" role="status" hidden></p>
 
     <div id="flowV2Settings" class="flow-v2-card" hidden>
-        <p class="flow-v2-note">学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
+        <p id="flowV2SessionNote" class="flow-v2-note">学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
+        <details id="flowV2Demo" class="flow-v2-details" hidden>
+            <summary>長文履歴・弱点分析（デモ）</summary>
+            <p>デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
+            <form id="flowV2DemoLogin" class="flow-v2-fields" autocomplete="off">
+                <label>テスト用メール <input id="flowV2DemoEmail" type="email" placeholder="name@example.test" required></label>
+                <label>テスト用パスワード <input id="flowV2DemoPassword" type="password" minlength="8" maxlength="128" required></label>
+                <button type="submit">履歴にログイン</button>
+                <button id="flowV2DemoRegister" type="submit" class="secondary-button">デモアカウントを作る</button>
+            </form>
+            <div id="flowV2DemoAccount" hidden>
+                <p id="flowV2DemoIdentity"></p>
+                <div class="flow-v2-actions">
+                    <button id="flowV2DemoLoad" type="button">最近の学習履歴を表示</button>
+                    <button id="flowV2DemoRetry" type="button" class="secondary-button">保留データを同期</button>
+                    <button id="flowV2DemoReset" type="button" class="secondary-button">デモ履歴を消去</button>
+                    <button id="flowV2DemoLogout" type="button" class="secondary-button">デモからログアウト</button>
+                </div>
+                <div id="flowV2DemoReport"></div>
+                <button id="flowV2DemoReview" type="button" hidden>優先教材を復習する</button>
+            </div>
+        </details>
         <div class="flow-v2-fields">
             <label>単元 <select name="unit"></select></label>
             <label>演習モード <select name="mode">
@@ -909,6 +931,7 @@
 <script src="history-flow.js"></script>
 <script src="history-flow-config.js"></script>
 <script src="history-flow-source.js"></script>
+<script src="history-flow-v2-history.js"></script>
 <script src="script.js"></script>
 <script src="history-flow-ui.js"></script>
 <script src="history-flow-v2.js"></script>

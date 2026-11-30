@@ -107,7 +107,7 @@ test('artifact contains exactly the reviewed web assets and excludes operational
         'history-classification.js','history-regions.json',
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',
-        'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
+        'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2-history.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
         ...catalog.entries.map(entry => `history-flow-v2-content/${entry.id}.json`),
         'pwa.js','sw.js','manifest.json','icons/icon-192.png','icons/icon-512.png','release.json'].sort();
     assert.deepEqual(await filesIn(options.outputDir), expected);
@@ -284,4 +284,21 @@ test('iPhone artifact has synthetic legacy data, public-only pilot passages, and
     for (const asset of release.files) {
         assert.equal(createHash('sha256').update(await readFile(path.join(outputDir,asset.name))).digest('hex'),asset.sha256);
     }
+});
+
+test('history demo preview ships only fixed loopback settings and exposes no production configuration', async t => {
+    const options = await fixture(t);
+    const built = await buildIphonePreview(options.outputDir, null, { emulatorPreview: true });
+    for (const name of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) {
+        assert.ok(built.files.includes(name));
+    }
+    const html = await readFile(path.join(options.outputDir, 'index.html'), 'utf8');
+    const script = await readFile(path.join(options.outputDir, 'script.js'), 'utf8');
+    assert.match(html, /長文履歴デモ/);
+    assert.match(html, /connect-src 'self' http:\/\/127\.0\.0\.1:18080 http:\/\/127\.0\.0\.1:19099/);
+    assert.doesNotMatch(html, /gstatic\.com/);
+    assert.match(script, /hostname !== '127\.0\.0\.1'/);
+    assert.doesNotMatch(script, /vocab-app-f6f57|AIza[A-Za-z0-9_-]{35}/);
+    assert.ok(!built.files.some(name => name.startsWith('bot/') || name.endsWith('.rules') ||
+        name.startsWith('scripts/')));
 });

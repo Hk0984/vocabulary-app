@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAnonymously, signInWithEmailAndPassword } from 'firebase/auth';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getDocs, getFirestore,
+    limit, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import '../history-flow-v2-history.js';
+
+const projectId = HistoryFlowV2History.demoProject;
+if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:18080' ||
+    process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:19099' ||
+    (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== projectId)) {
+    throw new Error('Start these tests with the loopback demo emulators from firebase.history-demo.json.');
+}
+
+const rules = readFileSync(new URL('../firestore.history-demo.rules', import.meta.url), 'utf8');
+let env;
+const apps = [];
+const state = (db, uid) => doc(db, 'users', uid, 'historyFlowControl', 'state');
+const path = (db, uid, id) => doc(db, 'users', uid, 'historyFlowAttempts', id);
+const fresh = (db, uid) => setDoc(state(db, uid), { generation: 0, resetting: false });
+const owner = id => env.authenticatedContext(id, { firebase: { sign_in_provider: 'password' } }).firestore();
+
+function attempt(fields = {}) {
+
+    return { attemptId: randomUUID(), schemaVersion: 1, generation: 0, passageId: 'reading', revision: 2, unitId: 'unit',
+        patternId: 'mixed', difficulty: 'standard', mode: 'normal', hintUsed: false, correctCount: 1, totalSlots: 2,
+        perfect: false, slots: 'item:concept/term:choice:standard:c1:h0:a|b;result:concept/term:text:standard:c0:h0:a|b', ...fields };
+}
+
+const create = (db, uid, payload) => setDoc(path(db, uid, payload.attemptId), { ...payload, createdAt: serverTimestamp() });
+
+before(async () => {
+    env = await initializeTestEnvironment({ projectId, firestore: { host: '127.0.0.1', port: 18080, rules } });
+});
+after(async () => {
+    await Promise.all(apps.map(app => deleteApp(app)));
+    await env?.cleanup();
+});
+
+test('only signed-in owners can create, get and query long-form attempts', async () => {
+    const alice = owner('alice');
+    await assertSucceeds(fresh(alice, 'alice'));
+    const value = attempt();
+    await assertSucceeds(create(alice, 'alice', value));
+    await assertSucceeds(getDocFromServer(path(alice, 'alice', value.attemptId)));
+    const list = db => query(collection(db, 'users', 'alice', 'historyFlowAttempts'), limit(90));
+    assert.equal((await assertSucceeds(getDocs(list(alice)))).size, 1);
+    for (const db of [owner('bob'), env.unauthenticatedContext().firestore(),
+        env.authenticatedContext('alice', { firebase: { sign_in_provider: 'anonymous' } }).firestore()]) {
+        await assertFails(create(db, 'alice', attempt()));
+        await assertFails(getDocFromServer(path(db, 'alice', value.attemptId)));
+        await assertFails(getDocs(list(db)));
+    }
+    await assertFails(getDocs(collection(alice, 'users', 'alice', 'historyFlowAttempts')));
+});
+
+test('rejects raw answers, extra fields, bad types, old generations and oversized attempts', async () => {
+    const db = owner('types');
+    await assertSucceeds(fresh(db, 'types'));
+    const value = attempt();
+    for (const invalid of [
+        { answer: 'private answer' }, { totalSlots: '2' }, { correctCount: 2 }, { generation: 1 },
+        { slots: [{ rawAnswer: 'private' }] }, { slots: value.slots.replace(':c1:', ':bogus:') },
+        { slots: value.slots.replace('a|b', Array(17).fill('x').join('|')) },
+        { slots: Array(13).fill(value.slots).join(';') }, { slots: 'a'.repeat(18001) }
+    ]) await assertFails(create(db, 'types', attempt(invalid)));
+    const slots = Array.from({ length: 12 }, (_, n) =>
+        'blank_' + n + ':concept/term:choice:standard:c1:h0:' +
+        Array.from({ length: 16 }, (_, i) => 'k' + i + 'a'.repeat(70)).join('|')).join(';');
+    const maximum = attempt({ slots, totalSlots: 12, correctCount: 12, perfect: true });
+    await assertSucceeds(create(db, 'types', maximum));
+});
+
+test('create-only history and the generation fence support resumable deletion', async () => {
+    const db = owner('reset');
+    const uid = 'reset';
+    await fresh(db, uid);
+    const v = attempt();
+    await create(db, uid, v);
+    const ref = path(db, uid, v.attemptId);
+    await assertFails(create(db, uid, v));
+    await assertFails(updateDoc(ref, { correctCount: 2 }));
+    await assertFails(deleteDoc(ref));
+    await assertFails(updateDoc(state(db, uid), { generation: 2 }));
+    await assertSucceeds(setDoc(state(db, uid), { generation: 1, resetting: true }));
+    await assertFails(create(db, uid, attempt()));
+    await assertFails(create(db, uid, attempt({ generation: 1 })));
+    await assertSucceeds(deleteDoc(ref));
+    await assertSucceeds(setDoc(state(db, uid), { generation: 1, resetting: false }));
+    await assertFails(create(db, uid, v));
+    await assertSucceeds(create(db, uid, attempt({ generation: 1 })));
+});
+
+test('auth emulator and two clients confirm lost acknowledgements and parallel independent attempts', async () => {
+    function client() {
+        const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, randomUUID());
+        apps.push(app);
+        const auth = getAuth(app), db = getFirestore(app);
+        connectAuthEmulator(auth, 'http://127.0.0.1:19099', { disableWarnings: true });
+        connectFirestoreEmulator(db, '127.0.0.1', 18080);
+        return { auth, db };
+    }
+    const first = client(), second = client(), guest = client();
+    const email = randomUUID() + '@example.test', password = 'synthetic-only-1234';
+    const { user } = await createUserWithEmailAndPassword(first.auth, email, password);
+    const peer = await signInWithEmailAndPassword(second.auth, email, password);
+    const anon = await signInAnonymously(guest.auth);
+    await assertFails(fresh(guest.db, anon.user.uid));
+    const uid = user.uid;
+    assert.equal(peer.user.uid, uid);
+    await fresh(first.db, uid);
+    const uncertain = attempt();
+    const backend = (db, loseReply) => ({
+        async create(userId, value) {
+            await create(db, userId, value);
+            if (loseReply) throw Error('simulated lost response');
+        },
+        async read(userId, id) { return (await getDocFromServer(path(db, userId, id))).data(); }
+    });
+    await Promise.all([
+        HistoryFlowV2History.persist(backend(first.db, true), uid, uncertain),
+        HistoryFlowV2History.persist(backend(second.db, false), uid, attempt())
+    ]);
+    await HistoryFlowV2History.persist(backend(second.db, false), uid, uncertain);
+    assert.equal((await getDocs(query(collection(second.db, 'users', uid, 'historyFlowAttempts'), limit(10)))).size, 2);
+});
+
+test('existing progress path keeps its separate access and key shapes', async () => {
+    const db = owner('existing');
+    for (const [id, key] of [['English', 'id_7'], ['history_questions', 'history_sample']]) {
+        const ref = doc(db, 'users', 'existing', 'progress', id);
+        await assertSucceeds(setDoc(ref, { [key]: { total: 1 } }));
+        await assertSucceeds(updateDoc(ref, { [key + '.total']: 2 }));
+        await assertSucceeds(deleteDoc(ref));
+    }
+});

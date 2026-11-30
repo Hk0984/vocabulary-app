@@ -16,6 +16,8 @@
     const attempts = new Map();
     const lastPattern = new Map();
     const editor = node('Editor');
+    const demo = root.HistoryFlowDemo;
+    let recommended, demoIdentity, demoRequest = 0;
 
     function element(tag, text, className) {
         const item = document.createElement(tag);
@@ -229,7 +231,7 @@
         readCurrent();
     }
 
-    function beginRun(entries, filters, { review = false } = {}) {
+    function beginRun(entries, filters, { review = false, patternId, mode = review ? 'retry' : filters.mode } = {}) {
         const ordered = filters.order === 'chronological' ? chronological(entries) : shuffle(entries);
         if (filters.order === 'random' && ordered.length > 1 && ordered[0].id === lastPassageId) {
             [ordered[0], ordered[1]] = [ordered[1], ordered[0]];
@@ -237,6 +239,7 @@
         const seed = Math.random();
         const plan = ordered.slice(0, Number(filters.count)).map(entry => ({
             entry,
+            patternId,
             seed: `${seed}:${entry.id}:${entry.revision}`,
             previousId: lastPattern.get(entry.id),
             preferredBlankIds: review || filters.mode === 'weak'
@@ -244,18 +247,18 @@
         }));
         if (!plan.length) return;
         reading = undefined;
-        run = { plan, filters, index: 0, completed: [] };
+        run = { plan, filters, mode, index: 0, completed: [] };
         loadExercise();
     }
 
     async function loadExercise() {
-        const { entry, seed, previousId, preferredBlankIds } = run.plan[run.index];
+        const { entry, seed, previousId, preferredBlankIds, patternId } = run.plan[run.index];
         const version = view('', '演習の長文を読み込んでいます…');
         try {
             const engine = root.HistoryFlowV2;
             const passage = await root.HistoryFlowV2Catalog.loadPassage(entry);
             if (!isCurrent(version)) return;
-            const pattern = engine.selectPattern(passage, {
+            const pattern = patternId ? passage.patterns.find(item => item.id === patternId && item.reviewed) : engine.selectPattern(passage, {
                 previousId, preferredBlankIds, format: run.filters.format, difficulty: run.filters.difficulty,
                 rng: engine.seededRandom(seed + ':pattern')
             });
@@ -263,7 +266,8 @@
             const exercise = engine.compile(passage, pattern.id, engine.seededRandom(seed + ':choices'));
             lastPattern.set(entry.id, pattern.id);
             lastPassageId = entry.id;
-            exerciseState = { exercise, answers: Object.create(null), blanks: new Map(), active: null, grade: null };
+            exerciseState = { exercise, answers: Object.create(null), blanks: new Map(), active: null, grade: null,
+                ticket: demo?.capture() };
             renderExercise();
         } catch (_) {
             if (isCurrent(version)) loadFailed('演習の長文を読み込めませんでした。接続を確認してください。', loadExercise);
@@ -417,6 +421,8 @@
                     return panel;
                 });
                 container.replaceChildren(...details);
+                container.append(button('関連する一問一答を解く', 'secondary-button',
+                    () => root.startHistoryQuiz({ questions: found, count: found.length })));
                 focus(details[0].querySelector('summary'));
             } catch (_) {
                 if (!isCurrent(version)) return;
@@ -485,6 +491,113 @@
         attempts.set(entry.id, { perfect: grade.perfect, missedBlankIds: grade.results.filter(result => !result.correct).map(result => result.id) });
         run.completed.push({ entry, perfect: grade.perfect, correct: grade.correct, total: grade.total });
         renderGrade(grade);
+        if (demo && state.ticket) {
+            const payload = root.HistoryFlowV2History.attempt(state.exercise, grade, { ...state.ticket, mode: run.mode });
+            void demo.save(state.ticket, payload);
+        } else if (demoIdentity) {
+            node('DemoStatus').textContent = 'この試行は履歴に保存されていません。次の演習を始める前に同期を確認してください。';
+        }
+    }
+
+    function showHistory(items) {
+        const report = node('DemoReport');
+        const analysis = root.HistoryFlowV2History.summarize(items, catalog.entries);
+        const titles = new Map(catalog.entries.map(entry => [entry.id, entry.title]));
+        const units = new Map(catalog.units.map(unit => [unit.id, unit.title]));
+        const names = { choice: '個別選択', bank: '共通語群', text: '記述式' };
+        const percent = row => row.total ? Math.round(row.correct * 100 / row.total) + '%' : '—';
+        report.replaceChildren(element('p', `直近90日・最大90試行 ／ 完全正答 ${analysis.perfect.correct}/${analysis.perfect.total}（${percent(analysis.perfect)}）／ 旧版 ${analysis.archived}試行`));
+        const selection = ['choice', 'bank'].map(key => analysis.formats.get(key)).filter(Boolean)
+            .reduce((sum, row) => ({ correct: sum.correct + row.correct, total: sum.total + row.total }), { correct: 0, total: 0 });
+        const written = analysis.formats.get('text') || { correct: 0, total: 0 };
+        const difference = selection.total >= 3 && written.total >= 3
+            ? ` ／ 記述式 − 選択式 ${Math.round(100 * (written.correct / written.total - selection.correct / selection.total))}ポイント`
+            : ' ／ 比較のためのデータ不足';
+        report.append(element('p', `選択式 ${percent(selection)}（${selection.total}件） ／ 記述式 ${percent(written)}（${written.total}件）${difference}`));
+        const groups = [
+            ['原文', analysis.passages, id => titles.get(id)], ['単元', analysis.units, id => units.get(id)],
+            ['空欄', analysis.blanks, id => id.replace(/^[^/]+/, key => titles.get(key) || key)],
+            ['知識', analysis.knowledge], ['属性', analysis.attributes],
+            ['解答形式', analysis.formats, id => names[id]]
+        ];
+        for (const [label, rows, name = id => id] of groups) {
+            if (!rows.size) continue;
+            const group = element('details');
+            const list = element('ul');
+            for (const score of rows.values()) {
+                const last = new Date(score.last).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' });
+                const perfect = score.attempts ? ` ／ 完全正答 ${score.perfect}/${score.attempts}` : '';
+                list.append(element('li', `${name(score.id) || score.id} · ${percent(score)} · ${score.total}観測 · 最終 ${last}${perfect}${score.total < 3 ? ' · 判定データ不足' : ''}`));
+            }
+            group.append(element('summary', label), list);
+            report.append(group);
+        }
+        const untouched = element('details');
+        const unread = element('ul');
+        for (const item of analysis.untouched) {
+            unread.append(element('li', item.title));
+        }
+        untouched.append(element('summary', `集計範囲で未演習 ${analysis.untouched.length}題`), unread);
+        report.append(untouched);
+        const allowed = new Map(catalog.entries.map(entry => [entry.id, entry.revision]));
+        recommended = root.HistoryFlowV2History.recommendation(analysis, (root.HISTORY_FLOW_DEMO_INDEX || [])
+            .filter(entry => allowed.get(entry.id) === entry.revision));
+        node('DemoReview').hidden = !recommended;
+        if (recommended) node('DemoReview').textContent = `優先復習 · ${titles.get(recommended.passageId)}`;
+    }
+
+    if (demo) {
+        node('Demo').hidden = false;
+        node('DemoStatus').hidden = false;
+        node('SessionNote').textContent = 'デモにログインすると、長文の採点結果をデモ環境に保存します。';
+        demo.observe(info => {
+            if (demoIdentity !== info.email || info.resetting) {
+                demoRequest += 1;
+                recommended = undefined;
+                node('DemoReport').replaceChildren();
+                node('DemoReview').hidden = true;
+            }
+            demoIdentity = info.email;
+            node('DemoLogin').hidden = Boolean(info.email);
+            node('DemoAccount').hidden = !info.email;
+            node('DemoLoad').disabled = !info.ready;
+            node('DemoRetry').disabled = !info.email;
+            node('DemoReset').disabled = !info.ready && !info.resetting;
+            node('DemoIdentity').textContent = info.email || '';
+            const pending = info.pending ? `未同期 ${info.pending}件 · 空欄 ${info.pendingResults.correct}/${info.pendingResults.total}正解` : '';
+            node('DemoStatus').textContent = [info.message, pending].filter(Boolean).join(' ');
+        });
+        node('DemoLogin').addEventListener('submit', async event => {
+            event.preventDefault();
+            try {
+                await demo.login(node('DemoEmail').value.trim(), node('DemoPassword').value,
+                    event.submitter === node('DemoRegister'));
+            } catch (_) {
+                node('DemoStatus').textContent = 'デモに接続できませんでした。@example.test のテスト用メールとパスワードを確認してください。';
+            } finally {
+                node('DemoPassword').value = '';
+            }
+        });
+        node('DemoLogout').addEventListener('click', () => void demo.logout());
+        node('DemoRetry').addEventListener('click', () => void demo.retry());
+        node('DemoLoad').addEventListener('click', async () => {
+            const request = ++demoRequest;
+            try {
+                const items = await demo.load();
+                if (request === demoRequest && catalog) showHistory(items);
+            } catch (_) {
+                if (request === demoRequest) node('DemoStatus').textContent = '履歴を取得できませんでした。再試行してください。';
+            }
+        });
+        node('DemoReset').addEventListener('click', async () => {
+            if (!root.confirm('デモの長文履歴をすべて消去しますか？')) return;
+            try { await demo.reset(); }
+            catch (_) { node('DemoStatus').textContent = '消去を完了できませんでした。再開できます。'; }
+        });
+        node('DemoReview').addEventListener('click', () => {
+            const entry = catalog?.entries.find(item => item.id === recommended?.passageId);
+            if (entry) beginRun([entry], { ...defaultSettings, count: '1' }, { mode: 'long_review', patternId: recommended.patternId });
+        });
     }
 
     function next() {
@@ -534,7 +647,7 @@
     node('Submit').addEventListener('click', submit);
     node('FindUnanswered').addEventListener('click', findUnanswered);
     node('Next').addEventListener('click', next);
-    node('Retry').addEventListener('click', () => beginRun(run.plan.map(item => item.entry), run.filters));
+    node('Retry').addEventListener('click', () => beginRun(run.plan.map(item => item.entry), run.filters, { mode: 'retry' }));
     node('Mistakes').addEventListener('click', () => beginRun(
         run.completed.filter(result => !result.perfect).map(({ entry }) => entry), run.filters, { review: true }));
 })(window);

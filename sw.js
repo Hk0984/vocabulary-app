@@ -8,11 +8,14 @@ const APP_SHELL = [
     "./history-classification.js", "./history-regions.json",
     "./attribute-tags.js", "./choice-dictionary.json", "./history-flow.js", "./history-flow-ui.js", "./history-flow-data.json",
     "./history-flow-config.js", "./history-flow-source.js",
-    "./history-flow-v2.js", "./history-flow-v2-catalog.js", "./history-flow-v2-ui.js", "./history-flow-v2.css",
+    "./history-flow-v2.js", "./history-flow-v2-catalog.js", "./history-flow-v2-ui.js", "./history-flow-v2-history.js", "./history-flow-v2.css",
     "./history_questions.js", "./pwa.js", "./manifest.json",
     "./icons/icon-192.png", "./icons/icon-512.png"
 ];
 if (ASSET_HASHES?.["./history-quiz-details.json"]) APP_SHELL.push("./history-quiz-details.json");
+for (const name of ["./firebase-app-compat.js", "./firebase-auth-compat.js", "./firebase-firestore-compat.js"]) {
+    if (ASSET_HASHES?.[name]) APP_SHELL.push(name);
+}
 const ASSET_URLS = new Set(APP_SHELL.map(asset => new URL(asset, self.registration.scope).href));
 const FLOW_URLS = new Map(Object.keys(ASSET_HASHES || {})
     .filter(asset => asset === "./history-flow-v2-catalog.json" || /^\.\/history-flow-v2-content\/[a-z][a-z0-9_-]{0,63}\.json$/.test(asset))
