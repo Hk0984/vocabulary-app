@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-    buildCatalog, exportPublicQuestions, passagesFromCsv, passagesToCsv, summarizeCoverage, validatePassages,
+    buildCatalog, exportPublicQuestions, passagesFromCsv, passagesToCsv, planImport, reviewSignals, summarizeCoverage, validatePassages,
 } from '../scripts/history-flow-v2-authoring.mjs';
 
 const { BASE_HEADERS, HEADERS, validateMaster } = HistoryClassification;
@@ -115,6 +115,8 @@ test('coverage distinguishes linked knowledge, assessed slots and units without 
     assert.equal(report.dimensions.attributes['relation/result'], 1);
     assert.equal(report.dimensions.relationships.result, 1);
     assert.equal(report.dimensions.relationships_with_assessed_endpoints.result, 1);
+    assert.deepEqual(report.dimension_coverage.units, { matched: 1, total: 2, ratio: 0.5 });
+    assert.equal(report.dimensions.centuries.ce_10, 1);
     assert.deepEqual(report.knowledge.assessed_ids, ['knowledge_effect', 'knowledge_term']);
     assert.deepEqual(report.linked_questions, {
         mentioned_ids: ['quiz_a', 'quiz_b', 'unknown'],
@@ -125,4 +127,35 @@ test('coverage distinguishes linked knowledge, assessed slots and units without 
         mention_rate: { matched: 2, total: 3, ratio: 2 / 3 },
         assessment_rate: { matched: 1, total: 3, ratio: 1 / 3 },
     });
+});
+
+test('mixed JSON and draft CSV planning keeps pending flags and detects same-revision edits', () => {
+    const original = samplePassage();
+    const revised = { ...original, revision: 2, title: '改訂案' };
+    const added = { ...samplePassage(), id: 'new_passage' };
+    added.patterns[0].reviewed = false;
+    const input = passagesToCsv([{ ...added, patterns: original.patterns }], context)
+        .replace('""reviewed"":true', '""reviewed"":false');
+    const [draft] = passagesFromCsv(input, context, { drafts: true });
+    const plan = planImport([revised, draft], [original], context);
+    assert.deepEqual(plan.added[0].awaiting_review, ['enter']);
+    assert.equal(plan.changed[0].previous_revision, 1);
+    assert.deepEqual(plan.units['unit-a'], ['example', 'new_passage']);
+    assert.equal(planImport([{ ...original, title: '衝突' }], [original], context).conflicts.length, 1);
+    assert.throws(() => planImport([original, revised], [original], context), /原文IDが重複/);
+});
+
+test('authoring flags visible aliases and possible duplicate knowledge IDs without claiming semantic approval', () => {
+    const original = samplePassage();
+    const draft = samplePassage();
+    draft.id = 'next_passage';
+    draft.title = 'かいごうの結果';
+    draft.blanks[0].aliases = ['かいごう'];
+    draft.blanks[0].knowledge_ids = ['another_knowledge'];
+    draft.patterns[0].reviewed = false;
+    const result = reviewSignals([draft], [original], context);
+    assert.deepEqual(result.patterns[0].flags, [{ blank_id: 'term', signal: 'visible_answer_or_alias' }]);
+    assert.equal(result.patterns[0].editorial_status, 'pending');
+    assert.ok(result.patterns[0].semantic_review_required.includes('semantic_uniqueness'));
+    assert.ok(result.same_label_multiple_knowledge_ids.some(group => group.key === '集会'));
 });

@@ -144,6 +144,23 @@ class FlowV2Store:
             self._validate(passages, drafts=False)
             return passages
 
+    def export_release_snapshot(self, *, actor):
+        """Capture the full public view and its reconciled approval receipts."""
+        self._authorized(actor)
+        with self.locked():
+            tables, decisions = self._current()
+            passages = [passage for _, passage in sorted(tables['public'].items())]
+            self._validate(passages, drafts=False)
+            return {
+                'schema_version': '1.0',
+                'passages': copy.deepcopy(passages),
+                'publication': [
+                    {'id': p['id'], 'revision': p['revision'], 'status': 'published',
+                     'sha256': decisions[p['id']]['content']}
+                    for p in passages
+                ],
+            }
+
     def _ingest(self, admin, decisions, action, unit_id, passages):
         require(isinstance(passages, list) and 1 <= len(passages) <= 500, '長文原文を1〜500件指定してください')
         require(all(isinstance(passage, dict) and passage.get('unit_id') == unit_id

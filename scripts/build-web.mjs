@@ -50,9 +50,11 @@ function parsePublicJson(content, name) {
     }
 }
 
-async function readFlowV2Catalog(sourceDir) {
+async function readFlowV2Catalog(sourceDir, regionDir = sourceDir) {
+    const stat = await lstat(sourceDir);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Unsafe passage source directory');
     const bytes = await readPublicAsset(sourceDir, flowV2.catalogFile, flowV2.maxCatalogBytes);
-    const rawRegions = await readPublicAsset(sourceDir, 'history-regions.json', 512 * 1024);
+    const rawRegions = await readPublicAsset(regionDir, 'history-regions.json', 512 * 1024);
     const regions = globalThis.HistoryClassification.validateMaster(parsePublicJson(rawRegions, 'history-regions.json'));
     const catalog = flowV2.validateCatalog(parsePublicJson(bytes, flowV2.catalogFile), regions);
     if (catalog.entries.length) {
@@ -67,21 +69,39 @@ export async function webSourceFiles(sourceDir) {
     return [...WEB_FILES, ...catalog.entries.map(entry => flowV2.pathFor(entry.id))];
 }
 
-export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(projectRoot, 'dist/web'), publicConfig = null, historyQuizCsv = null } = {}) {
-    const files = new Map();
-    const { bytes, rawRegions, catalog, regions } = await readFlowV2Catalog(sourceDir);
-    const parsedAssets = new Map([[flowV2.catalogFile, bytes], ['history-regions.json', rawRegions]]);
-    // Fixed shell files plus strictly named passages listed in the validated public catalog.
-    for (const name of WEB_FILES) {
-        files.set(name, parsedAssets.get(name) ?? await readPublicAsset(sourceDir, name));
-    }
+export async function readFlowV2Assets(assetDir, regionDir = projectRoot) {
+    const { bytes, rawRegions, catalog, regions } = await readFlowV2Catalog(assetDir, regionDir);
+    const assets = new Map([[flowV2.catalogFile, bytes], ['history-regions.json', rawRegions]]);
     const units = new Set(catalog.units.map(unit => unit.id));
     for (const entry of catalog.entries) {
         const name = flowV2.pathFor(entry.id);
-        const content = await readPublicAsset(sourceDir, name, flowV2.maxPassageBytes);
+        const content = await readPublicAsset(assetDir, name, flowV2.maxPassageBytes);
         flowV2.validateListedPassage(parsePublicJson(content, name), entry, { regions, units });
-        files.set(name, content);
+        assets.set(name, content);
     }
+    return assets;
+}
+
+export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(projectRoot, 'dist/web'),
+    publicConfig = null, historyQuizCsv = null, historyFlowReviewAssets = null } = {}) {
+    const files = new Map();
+    const assets = await readFlowV2Assets(historyFlowReviewAssets ?? sourceDir, sourceDir);
+    if (historyFlowReviewAssets !== null) {
+        const name = 'review-integrity.json';
+        const hashes = parsePublicJson(await readPublicAsset(historyFlowReviewAssets, name, 128 * 1024), name);
+        const entries = [...assets].filter(([filename]) => filename !== 'history-regions.json');
+        if (!hashes || typeof hashes !== 'object' || Array.isArray(hashes) ||
+            Object.keys(hashes).length !== entries.length ||
+            entries.some(([filename, bytes]) => !Object.hasOwn(hashes, filename) || hashes[filename] !== sha256(bytes))) {
+            throw new Error('Review passage assets do not match the prepared files');
+        }
+    }
+    // Fixed shell files plus strictly named passages listed in the validated public catalog.
+    for (const name of WEB_FILES) {
+        files.set(name, assets.get(name) ?? await readPublicAsset(sourceDir, name));
+        assets.delete(name);
+    }
+    for (const [name, bytes] of assets) files.set(name, bytes);
     try {
         AttributeTags.dictionary(JSON.parse(files.get('choice-dictionary.json').toString('utf8')));
     } catch {
@@ -147,8 +167,8 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const args = process.argv.slice(2);
-    let target='dist/web',configPath=null,historyQuizPath=null;
-    for(let i=0;i<args.length;i+=2){if(!args[i+1])throw new Error('Missing argument');if(args[i]==='--out')target=args[i+1];else if(args[i]==='--history-public-config')configPath=args[i+1];else if(args[i]==='--history-quiz-csv')historyQuizPath=args[i+1];else throw new Error('Unknown build option');}
+    let target='dist/web',configPath=null,historyQuizPath=null,historyFlowReviewAssets=null;
+    for(let i=0;i<args.length;i+=2){if(!args[i+1])throw new Error('Missing argument');if(args[i]==='--out')target=args[i+1];else if(args[i]==='--history-public-config')configPath=args[i+1];else if(args[i]==='--history-quiz-csv')historyQuizPath=args[i+1];else if(args[i]==='--history-flow-v2-review-assets')historyFlowReviewAssets=args[i+1];else throw new Error('Unknown build option');}
     const outputDir = path.resolve(projectRoot, target);
     const relative = path.relative(path.join(projectRoot, 'dist'), outputDir);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Output must be a subdirectory of dist/');
@@ -169,6 +189,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         }
     }
     const historyQuizCsv = historyQuizPath === null ? null : await readHistoryQuizCsv(historyQuizPath);
-    const result = await buildWeb({ outputDir, publicConfig, historyQuizCsv });
+    const result = await buildWeb({ outputDir, publicConfig, historyQuizCsv, historyFlowReviewAssets });
     console.log(`Prepared ${result.files.length} web files; build ${result.buildId}. No deployment performed.`);
 }

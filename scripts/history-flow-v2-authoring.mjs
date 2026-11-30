@@ -2,7 +2,9 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { csv } from './validate-study-data.mjs';
+import { readFlowV2Assets } from './build-web.mjs';
 import '../history-flow-v2.js';
 import '../history-flow-v2-catalog.js';
 
@@ -118,7 +120,8 @@ export function validatePassages(passages, { regions, catalog }, { drafts = fals
 export function buildCatalog(passages, context) {
     const { regions, catalog } = context;
     const source = globalThis.HistoryFlowV2Catalog;
-    const entries = validatePassages(passages, context).map(source.describePassage);
+    const entries = (Array.isArray(passages) && passages.length === 0 ? passages
+        : validatePassages(passages, context)).map(source.describePassage);
     const index = source.validateCatalog({ schema_version: '2.0', units: catalog.units, entries }, regions);
     const output = JSON.stringify(index) + '\n';
     if (Buffer.byteLength(output) > source.maxCatalogBytes) throw new Error('長文教材の一覧が容量上限を超えています。');
@@ -134,7 +137,7 @@ export function passagesToCsv(passages, context) {
     return content;
 }
 
-export function passagesFromCsv(text, context) {
+export function passagesFromCsv(text, context, { drafts = false } = {}) {
     const rows = csv(text.replace(/^\uFEFF/, ''), PASSAGE_HEADERS);
     const passages = rows.map((row, index) => {
         let passage;
@@ -148,7 +151,80 @@ export function passagesFromCsv(text, context) {
         }
         return passage;
     });
-    return validatePassages(passages, context);
+    return validatePassages(passages, context, { drafts });
+}
+
+export function planImport(incoming, baseline, context) {
+    validatePassages(incoming, context, { drafts: true });
+    if (incoming.length > 500) throw new Error('長文原文は一度に500件まで比較できます。');
+    const existing = new Map(baseline.map(passage => [passage.id, passage]));
+    const changes = { added: [], changed: [], unchanged: [], conflicts: [] };
+    const units = new Map();
+    for (const passage of incoming) {
+        const { id, unit_id, revision, patterns } = passage;
+        const previous = existing.get(id);
+        const unchanged = previous && isDeepStrictEqual(passage, previous);
+        const record = { id, unit_id, revision, awaiting_review: patterns.filter(pattern => !pattern.reviewed).map(pattern => pattern.id) };
+        if (!previous) changes.added.push(record);
+        else if (unchanged) changes.unchanged.push(record);
+        else if (unit_id !== previous.unit_id || revision !== previous.revision + 1) {
+            changes.conflicts.push({ ...record, previous_revision: previous.revision, previous_unit_id: previous.unit_id });
+            continue;
+        } else changes.changed.push({ ...record, previous_revision: previous.revision });
+        if (unchanged) continue;
+        if (!units.has(unit_id)) units.set(unit_id, []);
+        units.get(unit_id).push(id);
+    }
+    return { ...changes, units: Object.fromEntries(units) };
+}
+
+const looseLabel = text => HistoryFlowV2.normalize(text).replace(/[\s\p{P}]/gu, '');
+export function reviewSignals(incoming, baseline, context) {
+    validatePassages(incoming, context, { drafts: true });
+    const idsByLabel = new Map(), labelsById = new Map();
+    for (const passage of [...baseline, ...incoming]) for (const blank of passage.blanks) {
+        const labels = [blank.answer, ...blank.aliases].map(looseLabel).filter(Boolean);
+        for (const id of blank.knowledge_ids ?? []) {
+            if (!labelsById.has(id)) labelsById.set(id, new Set());
+            for (const label of labels) {
+                labelsById.get(id).add(label);
+                if (!idsByLabel.has(label)) idsByLabel.set(label, new Set());
+                idsByLabel.get(label).add(id);
+            }
+        }
+    }
+    const patterns = incoming.flatMap(passage => {
+        const blanks = new Map(passage.blanks.map(blank => [blank.id, blank]));
+        return passage.patterns.map(pattern => {
+            const active = new Set(pattern.slots.map(slot => slot.blank_id));
+            const masked = passage.body.replace(/\{\{([^}]+)\}\}/g,
+                (_, id) => active.has(id) ? '\uFFFF' : blanks.get(id).answer);
+            const visible = looseLabel(passage.title + '\uFFFF' + masked);
+            const flags = pattern.slots.flatMap(({ blank_id: id, format }) => {
+                const blank = blanks.get(id);
+                const flags = [];
+                if ([blank.answer, ...blank.aliases].map(looseLabel).some(label => label && visible.includes(label))) {
+                    flags.push({ blank_id: id, signal: 'visible_answer_or_alias' });
+                }
+                if (format === 'choice') {
+                    const lengths = [blank.answer, ...blank.distractors.map(item => item.text)].map(item => item.length);
+                    if (lengths[0] >= 12 && Math.max(...lengths) > Math.min(...lengths) * 2.5) {
+                        flags.push({ blank_id: id, signal: 'choice_length_spread' });
+                    }
+                }
+                return flags;
+            });
+            return { passage_id: passage.id, pattern_id: pattern.id, flags,
+                editorial_status: pattern.reviewed ? 'marked_reviewed' : 'pending',
+                semantic_review_required: ['evidence_scope', 'historical_accuracy', 'relationship_type',
+                    'grammar', 'distractor_plausibility', 'semantic_uniqueness',
+                    ...(pattern.slots.some(slot => slot.format === 'bank') ? ['bank_assignments'] : [])] };
+        });
+    });
+    const divergences = mapping => [...mapping].filter(([, group]) => group.size > 1)
+        .map(([key, group]) => ({ key, values: [...group].sort() }));
+    return { patterns, same_label_multiple_knowledge_ids: divergences(idsByLabel),
+        multiple_labels_per_knowledge_id: divergences(labelsById) };
 }
 
 function coverageRatio(matched, total) {
@@ -159,7 +235,7 @@ export function summarizeCoverage(input, context, publicQuestions = null) {
     const passages = validatePassages(input, context);
     const units = new Map(context.catalog.units.map(({ id }) => [id, { passages: 0, blanks: 0, patterns: 0 }]));
     const dimensions = Object.fromEntries([
-        'areas', 'periods', 'themes', 'axes', 'difficulties', 'pattern_difficulties', 'attributes',
+        'areas', 'periods', 'centuries', 'themes', 'axes', 'difficulties', 'pattern_difficulties', 'attributes',
         'relationships', 'relationships_with_assessed_endpoints',
     ].map(name => [name, Object.create(null)]));
     const increment = (table, key) => { table[key] = (table[key] ?? 0) + 1; };
@@ -172,6 +248,7 @@ export function summarizeCoverage(input, context, publicQuestions = null) {
     let assessmentSlots = 0;
     let reviewedPatterns = 0;
     let patternCount = 0;
+    const candidateAttributes = new Set();
     let blankCount = 0;
     for (const passage of passages) {
         const unit = units.get(passage.unit_id);
@@ -182,13 +259,17 @@ export function summarizeCoverage(input, context, publicQuestions = null) {
         patternCount += passage.patterns.length;
         for (const area of passage.area_codes.split(';')) increment(dimensions.areas, area);
         for (const period of passage.period_codes.split(';')) increment(dimensions.periods, period);
+        for (const century of passage.century_codes.split(';').filter(Boolean)) increment(dimensions.centuries, century);
         for (const theme of passage.themes) increment(dimensions.themes, theme);
         increment(dimensions.axes, passage.axis);
         increment(dimensions.difficulties, passage.difficulty);
         for (const relationship of passage.relationships ?? []) increment(dimensions.relationships, relationship.type);
         recordLinks(mentioned, passage);
         const blanks = new Map(passage.blanks.map(blank => [blank.id, blank]));
-        for (const blank of passage.blanks) recordLinks(mentioned, blank);
+        for (const blank of passage.blanks) {
+            candidateAttributes.add(blank.attribute);
+            recordLinks(mentioned, blank);
+        }
         const knowledgeByPattern = [];
         for (const pattern of passage.patterns) {
             if (pattern.reviewed) reviewedPatterns += 1;
@@ -227,6 +308,17 @@ export function summarizeCoverage(input, context, publicQuestions = null) {
         units: Object.fromEntries(units),
         units_without_passages: [...units].filter(([, counts]) => counts.passages === 0).map(([id]) => id),
         dimensions,
+        dimension_coverage: {
+            units: coverageRatio([...units.values()].filter(unit => unit.passages).length, units.size),
+            active_region_codes_direct: coverageRatio(
+                [...context.regions.values()].filter(region => region.active && dimensions.areas[region.code]).length,
+                [...context.regions.values()].filter(region => region.active).length),
+            periods: coverageRatio(Object.keys(HistoryClassification.PERIOD_LABELS).filter(code => dimensions.periods[code]).length,
+                Object.keys(HistoryClassification.PERIOD_LABELS).length),
+            assessed_candidate_attributes: coverageRatio(Object.keys(dimensions.attributes).length, candidateAttributes.size),
+            themes: Object.fromEntries(Object.entries(dimensions.themes)
+                .map(([theme, count]) => [theme, coverageRatio(count, passages.length)])),
+        },
         knowledge: { mentioned_ids: sorted(mentioned.knowledge), assessed_ids: sorted(assessed.knowledge) },
         linked_questions: linkedQuestions,
     };
@@ -245,28 +337,42 @@ async function main([command, ...args]) {
 
     const usage = '使用法: node scripts/history-flow-v2-authoring.mjs export-qa 公開一問一答.csv|json\n' +
         '       node scripts/history-flow-v2-authoring.mjs validate|validate-draft|to-csv|catalog 長文.json [...]\n' +
-        '       node scripts/history-flow-v2-authoring.mjs from-csv 長文.csv\n' +
+        '       node scripts/history-flow-v2-authoring.mjs from-csv|from-csv-draft 長文.csv\n' +
+        '       node scripts/history-flow-v2-authoring.mjs plan-import|review-signals [--baseline 資産ディレクトリ] 長文.json|csv [...]\n' +
         '       node scripts/history-flow-v2-authoring.mjs coverage [--qa 公開一問一答.csv|json] 長文.json [...]';
-    const fromStdin = ['validate', 'validate-draft'].includes(command) && args.length === 1 && args[0] === '-';
-    if (!args.length || !['validate', 'validate-draft', 'to-csv', 'from-csv', 'catalog', 'coverage'].includes(command)) throw new Error(usage);
+    const fromStdin = ['validate', 'validate-draft', 'catalog'].includes(command) && args.length === 1 && args[0] === '-';
+    const planning = ['plan-import', 'review-signals'].includes(command);
+    if (!args.length || (!planning && !['validate', 'validate-draft', 'to-csv', 'from-csv', 'from-csv-draft', 'catalog', 'coverage'].includes(command))) throw new Error(usage);
     const catalog = JSON.parse(await readFile(new URL('../history-flow-v2-catalog.json', import.meta.url), 'utf8'));
     const context = { regions, catalog };
-    if (command === 'from-csv') {
+    if (command === 'from-csv' || command === 'from-csv-draft') {
         if (args.length !== 1) throw new Error(usage);
-        return json(passagesFromCsv(await readLocal(args[0], /\.csv$/i), context));
+        return json(passagesFromCsv(await readLocal(args[0], /\.csv$/i), context, { drafts: command === 'from-csv-draft' }));
     }
+    const baselineDirectory = planning && args[0] === '--baseline' ? args.splice(0, 2)[1] : null;
     const publicQuestions = command === 'coverage' && args[0] === '--qa'
         ? await readPublicInput(args.splice(0, 2)[1], regions) : null;
     if (!args.length) throw new Error(usage);
     const passages = [];
     for (const file of args) {
-        const contents = fromStdin ? await readStdin() : await readLocal(file, /\.json$/i);
+        if (planning && /\.csv$/i.test(file)) {
+            passages.push(...passagesFromCsv(await readLocal(file, /\.csv$/i), context, { drafts: true }));
+            continue;
+        }
+        const contents = fromStdin ? await readStdin(command === 'catalog' ? 64 * 1024 * 1024 : INPUT_LIMIT)
+            : await readLocal(file, /\.json$/i);
         const value = JSON.parse(contents);
         if (Array.isArray(value)) {
             for (const passage of value) passages.push(passage);
         } else {
             passages.push(value);
         }
+    }
+    if (planning) {
+        const baseline = [...await readFlowV2Assets(baselineDirectory ?? fileURLToPath(new URL('..', import.meta.url)))]
+            .filter(([filename]) => filename.startsWith('history-flow-v2-content/'))
+            .map(([, bytes]) => JSON.parse(bytes.toString('utf8')));
+        return json(command === 'plan-import' ? planImport(passages, baseline, context) : reviewSignals(passages, baseline, context));
     }
     if (command === 'to-csv') return passagesToCsv(passages, context);
     if (command === 'catalog') return buildCatalog(passages, context);
@@ -281,12 +387,12 @@ async function main([command, ...args]) {
     return json(report);
 }
 
-async function readStdin() {
+async function readStdin(limit = INPUT_LIMIT) {
     const chunks = [];
     let size = 0;
     for await (const chunk of process.stdin) {
         size += chunk.length;
-        if (size > INPUT_LIMIT) throw new Error('標準入力の長文データは10 MB以内で指定してください。');
+        if (size > limit) throw new Error('標準入力の長文データが上限を超えます。');
         chunks.push(chunk);
     }
     return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));

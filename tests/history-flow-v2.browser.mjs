@@ -343,17 +343,21 @@ test('touch selects mixed blanks, moves a shared word, grades partial credit, an
     await selectBlank('commander');
     await typeAnswer(' ＺＨＥＮＧ　ＨＥ ');
     assert.match(await content('#flowV2Answered'), /3\s*\/\s*4/);
-    await selectBlank('policy_summary');
+    await click('#flowV2FindUnanswered');
+    assert.equal(await evaluate(`${node(blank('policy_summary'))}.getAttribute('aria-pressed')`), 'true');
     const passage = JSON.parse(await readFile(path.join(artifact, mingFile), 'utf8'));
     const policy = passage.blanks.find(item => item.id === 'policy_summary');
     await click(dataChoice(policy.distractors[0].text));
     assert.match(await content('#flowV2Answered'), /4\s*\/\s*4/);
+    assert.equal(await evaluate(enabled('#flowV2FindUnanswered')), false);
     assert.equal(await noOverflow(), true);
     await click('#flowV2Submit');
     await waitFor(visible('#flowV2Review'), 'The passage did not reach grading');
     assert.match(await content('#flowV2ReviewTitle'), /3\s*\/\s*4/);
     const review = await content('#flowV2ReviewBody');
     for (const value of [policy.answer, policy.explanation, passage.explanation]) assert.ok(review.includes(value));
+    assert.match(review, /年表/);
+    assert.match(review, /歴史知識のつながり/);
     assert.equal(await evaluate('document.querySelectorAll(\'#flowV2ReviewBody li[data-correct="false"]\').length'), 1);
     assert.equal(await noOverflow(), true);
     await screenshot('graded-375');
@@ -438,7 +442,10 @@ test('a 500-passage catalog opens without retrieving passage bodies', async () =
     requests.length = 0;
     const catalog = JSON.parse(await readFile(path.join(artifact, catalogFile), 'utf8'));
     const example = catalog.entries.find(entry => entry.id === 'ming_ocean_voyages');
-    catalog.entries = Array.from({ length: 500 }, (_, index) => ({ ...example, id: 'synthetic_' + index }));
+    const patterns = Array.from({ length: 5 }, (_, index) => ({
+        ...example.patterns[0], id: 'pattern_' + index
+    }));
+    catalog.entries = Array.from({ length: 500 }, (_, index) => ({ ...example, id: 'synthetic_' + index, patterns }));
     const bytes = Buffer.byteLength(JSON.stringify(catalog));
     assert.ok(bytes < 512 * 1024);
     routes.set(catalogFile, () => ({ body: catalog }));

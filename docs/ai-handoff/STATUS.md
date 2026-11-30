@@ -1,5 +1,15 @@
 # 現在の状態
 
+## C-4 配信候補・容量・弱点設計（2026-11-30 19:49 JST）
+
+`codex/history-flow-v2`、起点 `7e6145262eba2feb34441421b2a8b288f94d47b2`。main `63b0780` に先行2・遅れ0から開始。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)
+
+- `bot/flow_v2_store.py`、`scripts/prepare-history-flow-v2.py`、`scripts/build-web.mjs` で公開タブ・承認済み版・ハッシュを検証し、既存資産を上書きせずローカル候補を生成。公開15題をモックに登録して取得し、公開一問一答1,536問との照合で未知ID 0。変更・追加・削除、同一版の衝突、取得失敗、生成中の失敗、不正ハッシュ、未承認・撤回、管理情報と鍵マーカーの除外を試験した。 [配信仕様](../HISTORY_FLOW_V2_RELEASE.md)
+- `scripts/history-flow-v2-authoring.mjs` とレビュー雛形で一括計画、CSV下書き取り込み、正答露出の候補、知識ID表記の候補、属性等の網羅率を追加。15題の30パターンで検査した文字列露出の指摘は0、同じ表記に複数知識IDの指摘は0。意味上の妥当性は校閲記録に依存。 [作問手順](../HISTORY_FLOW_V2_AUTHORING.md)
+- Node 179、Bot 152、隔離Chromium 21件成功。Chromiumは375px・402px・1280px、ダーク、入力フォーカスと表示領域縮小の模擬、未解答移動、修正・解除、年表・関係一覧、既存1.0／1.1・通常モード、通信再試行を確認。局所モックで500題・2,500パターンの一覧349,206 B、設定表示まで115 ms、本文GET 0。6,000候補を含む合成500題の投影は一覧335,707 B、0.73秒。いずれもCloud上の単発結果。
+- 既存15題の全30パターンを出題・採点検証。Webビルド41ファイル `fcf3b78c369abbf4723e`、モック公開投影からのWebビルド `81c2b31c0dab3730dcc1`、iPhone確認用ビルド `3f95dfa0fa7b530560d9`。iPhone実機Safari、ホーム画面PWA、実Sheets、本番Botは未実施。実機のIME・キーボードと自動ブラウザの擬似検証を区別する。 [チェックリスト](IPHONE-CHECKLIST.md)
+- Phase 4は詳細設計を提示。Firestore・Rules・既存リセットは承認後に扱う。未整備13単元の作問と承認後の実環境確認が次の作業。 [長期履歴・復習設計](../HISTORY_FLOW_V2_HISTORY.md)
+
 ## C-4 追加12題のレビューとSheets・Bot（2026-11-30 18:04 JST）
 
 `codex/history-flow-v2`、起点 `12b8d6294d330f5625bcea16050a41a9f4698ae4`。Phase 3の試験を校閲済み15題で実施し、Phase 2の長文管理をモックで検証した。 [Draft PR #9](https://github.com/Hk0984/vocabulary-app/pull/9)

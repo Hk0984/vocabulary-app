@@ -32,7 +32,13 @@
       "bank_assignment_uniqueness": "pending",
       "answer_leakage": "pending",
       "wording_and_distractors": "pending",
-      "cross_paragraph_reasoning": "pending"
+      "cross_paragraph_reasoning": "pending",
+      "evidence_scope": null,
+      "evidence_locations": [],
+      "relationship_types": [],
+      "grammar_check": "pending",
+      "distractor_plausibility": "pending",
+      "semantic_uniqueness": "pending"
     }
   ],
   "deferred_items": []

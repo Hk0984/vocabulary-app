@@ -274,7 +274,7 @@
         const { exercise, blanks } = exerciseState;
         node('WorkTitle').textContent = exercise.passage.title;
         node('Review').hidden = true;
-        for (const id of ['Answered', 'Passage', 'Submit']) node(id).hidden = false;
+        for (const id of ['Answered', 'Passage', 'FindUnanswered', 'Submit']) node(id).hidden = false;
         resetEditor();
         const passage = node('Passage');
         let paragraph = element('p');
@@ -336,6 +336,7 @@
         if (node('Answered').textContent !== answerCount) node('Answered').textContent = answerCount;
         node('Clear').disabled = !answers[active.id];
         node('Submit').disabled = answered !== exercise.blanks.length;
+        node('FindUnanswered').disabled = answered === exercise.blanks.length;
     }
 
     function selectBlank(blank, moveFocus = false) {
@@ -372,6 +373,15 @@
         const { exercise, active } = exerciseState;
         const index = exercise.blanks.findIndex(blank => blank.id === active.id);
         selectBlank(exercise.blanks[index + offset], true);
+    }
+
+    function findUnanswered() {
+        const { exercise, active, answers } = exerciseState;
+        const blanks = exercise.blanks;
+        const index = blanks.findIndex(blank => blank.id === active.id);
+        const next = [...blanks.slice(index + 1), ...blanks.slice(0, index + 1)]
+            .find(blank => !(answers[blank.id] || '').trim());
+        if (next) selectBlank(next, true);
     }
 
     function section(title, child) {
@@ -458,7 +468,7 @@
         const related = [...new Set([...(passage.history_question_ids || []), ...grade.results.flatMap(result => result.history_question_ids || [])])];
         if (related.length) reviewBody.append(linkedQuestions(related));
 
-        for (const id of ['Answered', 'Passage', 'Submit']) node(id).hidden = true;
+        for (const id of ['Answered', 'Passage', 'FindUnanswered', 'Submit']) node(id).hidden = true;
         editor.hidden = true;
         node('Next').textContent = run.index + 1 === run.plan.length ? '演習結果を見る' : '次の長文へ';
         node('Review').hidden = false;
@@ -522,6 +532,7 @@
     node('BlankPrev').addEventListener('click', () => moveBlank(-1));
     node('BlankNext').addEventListener('click', () => moveBlank(1));
     node('Submit').addEventListener('click', submit);
+    node('FindUnanswered').addEventListener('click', findUnanswered);
     node('Next').addEventListener('click', next);
     node('Retry').addEventListener('click', () => beginRun(run.plan.map(item => item.entry), run.filters));
     node('Mistakes').addEventListener('click', () => beginRun(
