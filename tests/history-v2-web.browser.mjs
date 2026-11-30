@@ -7,7 +7,7 @@ import {existsSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import path from 'node:path';
-import {buildWeb} from '../scripts/build-web.mjs';
+import {buildWeb,webSourceFiles} from '../scripts/build-web.mjs';
 
 const root=process.cwd();let artifact;
 const listenPort=Number(process.env.UI_PORT||8765),requireLive=process.env.UI_REQUIRE_LIVE==='1';
@@ -38,7 +38,7 @@ before(async()=>{
     artifact=path.join(directory,'web');await buildWeb({outputDir:artifact,publicConfig});
     const release=JSON.parse(await readFile(path.join(artifact,'release.json'),'utf8'));
     const allowed=new Set([...release.files.map(f=>f.name),'release.json']);
-    assert.equal(allowed.size,20);
+    assert.deepEqual([...allowed].sort(), [...await webSourceFiles(root),'release.json'].sort());
     server=createServer(async(req,res)=>{
         const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname).slice(1)||'index.html';
         if(req.method!=='GET'||!allowed.has(name)){res.writeHead(404).end();return;}

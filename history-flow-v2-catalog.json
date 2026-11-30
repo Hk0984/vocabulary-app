@@ -1,0 +1,215 @@
+{
+  "schema_version": "2.0",
+  "units": [
+    {
+      "id": "prehistory",
+      "title": "先史と人類の移動",
+      "order": 10
+    },
+    {
+      "id": "ancient_orient",
+      "title": "古代オリエント・メソポタミア",
+      "order": 20
+    },
+    {
+      "id": "ancient_egypt",
+      "title": "古代エジプト・ナイル流域",
+      "order": 30
+    },
+    {
+      "id": "greece",
+      "title": "古代ギリシア・ヘレニズム",
+      "order": 40
+    },
+    {
+      "id": "rome",
+      "title": "古代ローマと地中海世界",
+      "order": 50
+    },
+    {
+      "id": "east_asia",
+      "title": "中国・東アジアの古代から近世",
+      "order": 60
+    },
+    {
+      "id": "inner_asia",
+      "title": "内陸アジア・遊牧社会",
+      "order": 70
+    },
+    {
+      "id": "south_asia",
+      "title": "南アジアの国家と宗教",
+      "order": 80
+    },
+    {
+      "id": "southeast_asia",
+      "title": "東南アジアの国家と海域交流",
+      "order": 90
+    },
+    {
+      "id": "islamic_world",
+      "title": "西アジア・イスラーム世界",
+      "order": 100
+    },
+    {
+      "id": "medieval_europe",
+      "title": "中世ヨーロッパ・ビザンツ",
+      "order": 110
+    },
+    {
+      "id": "early_modern_europe",
+      "title": "近世ヨーロッパ",
+      "order": 120
+    },
+    {
+      "id": "atlantic_world",
+      "title": "大西洋世界と植民地化",
+      "order": 130
+    },
+    {
+      "id": "modern_europe",
+      "title": "近代ヨーロッパと産業・革命",
+      "order": 140
+    },
+    {
+      "id": "modern_americas",
+      "title": "近代南北アメリカ",
+      "order": 150
+    },
+    {
+      "id": "modern_asia",
+      "title": "近現代アジア",
+      "order": 160
+    },
+    {
+      "id": "africa",
+      "title": "アフリカの国家・交易・独立",
+      "order": 170
+    },
+    {
+      "id": "oceania",
+      "title": "オセアニアと太平洋",
+      "order": 180
+    },
+    {
+      "id": "world_wars",
+      "title": "帝国主義と二つの世界大戦",
+      "order": 190
+    },
+    {
+      "id": "cold_war",
+      "title": "冷戦・脱植民地化",
+      "order": 200
+    },
+    {
+      "id": "contemporary_world",
+      "title": "現代世界と国際秩序",
+      "order": 210
+    },
+    {
+      "id": "cross_regional",
+      "title": "地域横断・同時代の比較",
+      "order": 220
+    },
+    {
+      "id": "thematic",
+      "title": "テーマ史・制度・交易・思想・文化・技術",
+      "order": 230
+    }
+  ],
+  "entries": [
+    {
+      "id": "ming_ocean_voyages",
+      "revision": 1,
+      "unit_id": "east_asia",
+      "title": "明初の宮廷と対外航海",
+      "area_codes": "geo.china",
+      "period_codes": "medieval",
+      "century_codes": "ce_15",
+      "time_ranges": "1405..1433",
+      "themes": [
+        "politics",
+        "diplomacy"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "mixed_route",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 4
+        },
+        {
+          "id": "terms",
+          "difficulty": "basic",
+          "format": "choice",
+          "blank_count": 2
+        }
+      ]
+    },
+    {
+      "id": "france_revolution_1789",
+      "revision": 1,
+      "unit_id": "early_modern_europe",
+      "title": "財政危機から憲法制定へ",
+      "area_codes": "geo.france",
+      "period_codes": "early_modern",
+      "century_codes": "ce_18",
+      "time_ranges": "1789..1791",
+      "themes": [
+        "politics",
+        "society"
+      ],
+      "axis": "chronological",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "institutions",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "principle_and_institutions",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    },
+    {
+      "id": "manila_pacific_trade",
+      "revision": 1,
+      "unit_id": "cross_regional",
+      "title": "太平洋を往復する交易",
+      "area_codes": "geo.china;geo.southeast_asia;geo.mexico",
+      "period_codes": "early_modern;modern",
+      "century_codes": "ce_16;ce_17;ce_18;ce_19",
+      "time_ranges": "1565..1815",
+      "themes": [
+        "economics",
+        "culture"
+      ],
+      "axis": "comparative",
+      "difficulty": "standard",
+      "length": "standard",
+      "patterns": [
+        {
+          "id": "ports",
+          "difficulty": "basic",
+          "format": "bank",
+          "blank_count": 2
+        },
+        {
+          "id": "exchange",
+          "difficulty": "standard",
+          "format": "mixed",
+          "blank_count": 3
+        }
+      ]
+    }
+  ]
+}

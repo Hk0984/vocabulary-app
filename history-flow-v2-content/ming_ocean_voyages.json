@@ -1,0 +1,230 @@
+{
+  "schema_version": "2.0",
+  "id": "ming_ocean_voyages",
+  "revision": 1,
+  "title": "明初の宮廷と対外航海",
+  "body": "15世紀初め、明の第3代皇帝となった{{emperor}}は、宮殿の造営を進め、王朝創設時からの都であった{{old_capital}}から、北方の{{capital}}へと宮廷を移した。新しい都には皇帝の宮殿が置かれ、政治の中心となった。\n\nこの時期の明の活動は国内にとどまらない。1405年に出発した船団を率いたのが{{commander}}である。船団は東南アジアやインド洋の諸港を訪れ、一部の遠征では東アフリカにも達した。船団とともに明の宮廷を訪れた各地の使節もおり、航海は贈り物を伴う外交の機会になった。\n\n最初の段落で宮廷の置き場所が変わったことと、次の段落で船団の訪問先から使節が来たことを合わせると、この時期の明は{{policy_summary}}といえる。全7回の遠征は次の世代にも引き継がれ、1433年に最終回の航海が終わった。",
+  "unit_id": "east_asia",
+  "area_codes": "geo.china",
+  "period_codes": "medieval",
+  "century_codes": "ce_15",
+  "time_ranges": "1405..1433",
+  "themes": [
+    "politics",
+    "diplomacy"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "standard",
+  "explanation": "宮廷の移転と海上遠征は、15世紀前半の明の二つの動きである。前者では国内の政治の中心が変わり、後者では使節と贈り物の往来が生まれた。最後の遠征は永楽帝の死後に派遣されているので、全7回を永楽帝一人の事業と捉えないようにしよう。",
+  "history_question_ids": [
+    "hv1_rebuild1_cn_history_0411",
+    "hv1_rebuild1_cn_history_0412",
+    "hv1_rebuild1_cn_history_0419",
+    "hv1_rebuild1_cn_history_0558"
+  ],
+  "timeline": [
+    {
+      "year": 1405,
+      "label": "最初の船団が出発"
+    },
+    {
+      "year": 1433,
+      "label": "第7回の遠征が終了"
+    }
+  ],
+  "knowledge_ids": [
+    "ming_yongle",
+    "ming_capital_transfer",
+    "ming_expeditions",
+    "ming_maritime_diplomacy"
+  ],
+  "relationships": [
+    {
+      "from": "ming_yongle",
+      "to": "ming_capital_transfer",
+      "type": "person_policy",
+      "label": "永楽帝は宮廷を北方へ移した"
+    },
+    {
+      "from": "ming_expeditions",
+      "to": "ming_maritime_diplomacy",
+      "type": "result",
+      "label": "船団の航海は使節と贈り物が往来する機会となった"
+    }
+  ],
+  "blanks": [
+    {
+      "id": "emperor",
+      "answer": "永楽帝",
+      "aliases": [
+        "朱棣"
+      ],
+      "distractors": [
+        {
+          "text": "洪武帝",
+          "explanation": "洪武帝は明の初代皇帝。次の都への遷都と1405年からの航海を始めたのは第3代皇帝である。"
+        },
+        {
+          "text": "建文帝",
+          "explanation": "建文帝は明の第2代皇帝。靖難の役で後の第3代皇帝に敗れた。"
+        },
+        {
+          "text": "宣徳帝",
+          "explanation": "宣徳帝のもとで最後の遠征が派遣された。第1回の出発はそれより前である。"
+        }
+      ],
+      "explanation": "洪武帝の子で、建文帝を倒して第3代皇帝となった。首都の移転と対外遠征はその治世に始まった。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "person/ruler",
+      "difficulty": "basic",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0411"
+      ],
+      "knowledge_ids": [
+        "ming_yongle"
+      ]
+    },
+    {
+      "id": "old_capital",
+      "answer": "南京",
+      "aliases": [],
+      "distractors": [],
+      "explanation": "明初の政治の中心だった。本文では皇帝が移る前の都を指す。",
+      "formats": [
+        "bank"
+      ],
+      "attribute": "geography/capital",
+      "difficulty": "basic",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0558"
+      ]
+    },
+    {
+      "id": "capital",
+      "answer": "北京",
+      "aliases": [],
+      "distractors": [],
+      "explanation": "皇帝が宮殿を置き、北方に移した新しい政治の中心である。",
+      "formats": [
+        "bank"
+      ],
+      "attribute": "geography/capital",
+      "difficulty": "basic",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0412"
+      ],
+      "knowledge_ids": [
+        "ming_capital_transfer"
+      ]
+    },
+    {
+      "id": "commander",
+      "answer": "鄭和",
+      "aliases": [
+        "ていわ",
+        "Zheng He"
+      ],
+      "distractors": [
+        {
+          "text": "張騫",
+          "explanation": "前漢の武帝期の使節で、中央アジアへの陸路と結び付く。"
+        },
+        {
+          "text": "班超",
+          "explanation": "後漢の人物で、西域で活動した。明の海上遠征からは時代も活動地域も異なる。"
+        },
+        {
+          "text": "甘英",
+          "explanation": "後漢の時代に班超の命を受けて西方へ向かった使節である。"
+        }
+      ],
+      "explanation": "明の船団を率いて東南アジアからインド洋各地を訪ねた。時代と移動経路を合わせて確認しよう。",
+      "formats": [
+        "choice",
+        "text"
+      ],
+      "attribute": "person/explorer",
+      "difficulty": "basic",
+      "history_question_ids": [
+        "hv1_rebuild1_cn_history_0419"
+      ],
+      "knowledge_ids": [
+        "ming_expeditions"
+      ]
+    },
+    {
+      "id": "policy_summary",
+      "answer": "内政の拠点を移す一方、海上では諸地域との外交関係を築いた",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "内政の拠点を保つ一方、海上では諸地域との外交関係を築いた",
+          "explanation": "船団による外交活動は説明できるが、第1段落では政治の中心が移っている。"
+        },
+        {
+          "text": "内政の拠点を移す一方、海上では諸地域との外交の往来を断った",
+          "explanation": "宮廷の移転には合うが、第2段落では使節が宮廷を訪れている。"
+        }
+      ],
+      "explanation": "第1段落は宮廷の移転を、第2段落は訪問と使節の往来を説明する。政治の中心の移動と、海上での対外関係を同時に説明できる組み合わせが当てはまる。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard",
+      "knowledge_ids": [
+        "ming_maritime_diplomacy"
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "id": "mixed_route",
+      "slots": [
+        {
+          "blank_id": "old_capital",
+          "format": "bank"
+        },
+        {
+          "blank_id": "capital",
+          "format": "bank"
+        },
+        {
+          "blank_id": "commander",
+          "format": "text"
+        },
+        {
+          "blank_id": "policy_summary",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true,
+      "bank": [
+        "南京",
+        "北京",
+        "洛陽",
+        "開封"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "terms",
+      "slots": [
+        {
+          "blank_id": "emperor",
+          "format": "choice"
+        },
+        {
+          "blank_id": "commander",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true
+    }
+  ]
+}

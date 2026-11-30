@@ -3,7 +3,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWeb, WEB_FILES } from './build-web.mjs';
+import { buildWeb, webSourceFiles } from './build-web.mjs';
 import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -71,7 +71,7 @@ function replaceRequired(text, pattern, replacement) {
 export async function buildIphonePreview(outputDir, historyQuizCsv = null) {
     const staging = await mkdtemp(path.join(tmpdir(), 'vocab-iphone-preview-'));
     try {
-        for (const name of WEB_FILES) {
+        for (const name of await webSourceFiles(project)) {
             const source = path.join(project, name);
             const stat = await lstat(source);
             if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink > 1) throw Error('Unsafe preview source.');
@@ -94,7 +94,7 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null) {
         let html = (await read('index.html')).replace(/^\s*<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^"]+"[^>]*><\/script>/gm,'');
         html = replaceRequired(html, /<head>/, '<head>\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">');
         html = replaceRequired(html, /<title>[^<]*<\/title>/, '<title>単語学習・iPhone検証用</title>');
-        const note = pilotQuestions ? '世界史の作問プレビュー・履歴保存なし' : 'iPhone検証用・架空データ・履歴保存なし';
+        const note = pilotQuestions ? '世界史の作問プレビュー・履歴保存なし' : 'iPhone検証用・長文以外は架空の教材・履歴保存なし';
         html = replaceRequired(html, /<body>/, '<body>\n<p role="note">' + note + '</p>');
         await write('index.html',html);
 

@@ -1,0 +1,180 @@
+{
+  "schema_version": "2.0",
+  "id": "france_revolution_1789",
+  "revision": 1,
+  "title": "財政危機から憲法制定へ",
+  "body": "18世紀末のフランスでは、財政改革を試みたものの王政の危機は深まった。ルイ16世は対応を協議するため、1789年5月、聖職者・貴族・第三身分の代表が集まる{{estates}}を開いた。各身分が別々に審議するなか、第三身分の代表は自分たちが国民の大部分を代表すると主張した。\n\n6月17日、第三身分の代表は一部の聖職者代表とともに{{assembly}}を結成した。数日後には、憲法が定まるまで解散しないと誓った。8月には封建的な権利や特権を廃止する方針が決まり、同月26日に、人間の自由と権利における平等を掲げる{{declaration}}が採択された。\n\n1791年の憲法は立憲君主政を定め、選挙への参加には納税額などの要件を設けた。ここまでの展開をまとめると、王政の危機をきっかけに{{transition}}のである。",
+  "unit_id": "early_modern_europe",
+  "area_codes": "geo.france",
+  "period_codes": "early_modern",
+  "century_codes": "ce_18",
+  "time_ranges": "1789..1791",
+  "themes": [
+    "politics",
+    "society"
+  ],
+  "axis": "chronological",
+  "difficulty": "standard",
+  "length": "standard",
+  "explanation": "財政などの危機への対処を求めて始まった会議が、国民を代表して憲法をつくるという政治の動きに転じた。1789年の権利の原則、1791年の立憲君主政、同じ憲法のもとでの選挙資格の制限を、一続きの変化として区別しよう。",
+  "timeline": [
+    {
+      "year": 1789,
+      "label": "身分制議会の招集から、代表機関の結成と権利宣言の採択へ"
+    },
+    {
+      "year": 1791,
+      "label": "立憲君主政を定める憲法が成立"
+    }
+  ],
+  "knowledge_ids": [
+    "france_royal_fiscal_crisis",
+    "france_estates_1789",
+    "france_national_assembly"
+  ],
+  "relationships": [
+    {
+      "from": "france_royal_fiscal_crisis",
+      "to": "france_estates_1789",
+      "type": "background",
+      "label": "財政危機は王が身分制議会を招集する背景の一つだった"
+    },
+    {
+      "from": "france_estates_1789",
+      "to": "france_national_assembly",
+      "type": "chronology",
+      "label": "5月の招集の後、6月に新しい代表機関が生まれた"
+    }
+  ],
+  "blanks": [
+    {
+      "id": "estates",
+      "answer": "三部会",
+      "aliases": [
+        "全国三部会",
+        "全国身分会議"
+      ],
+      "distractors": [],
+      "explanation": "聖職者・貴族・第三身分の代表が招集された。1789年5月の会議を指す。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "institution/assembly",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "france_estates_1789"
+      ]
+    },
+    {
+      "id": "assembly",
+      "answer": "国民議会",
+      "aliases": [
+        "国民会議"
+      ],
+      "distractors": [],
+      "explanation": "1789年6月に自ら結成した代表機関で、国民の代表として憲法の制定へ進んだ。",
+      "formats": [
+        "bank",
+        "text"
+      ],
+      "attribute": "institution/assembly",
+      "difficulty": "basic",
+      "knowledge_ids": [
+        "france_national_assembly"
+      ]
+    },
+    {
+      "id": "declaration",
+      "answer": "人権宣言",
+      "aliases": [
+        "フランス人権宣言",
+        "人間と市民の権利の宣言",
+        "人間と市民の権利宣言",
+        "人および市民の権利の宣言",
+        "人および市民の権利宣言"
+      ],
+      "distractors": [
+        {
+          "text": "アメリカ独立宣言",
+          "explanation": "1776年にイギリスからの独立を宣言した文書で、フランスの議会による採択ではない。"
+        },
+        {
+          "text": "権利の章典",
+          "explanation": "1689年のイングランドで議会と国王の関係などを定めた文書である。"
+        }
+      ],
+      "explanation": "1789年8月26日に採択され、人と市民の権利の原則を示した。",
+      "formats": [
+        "text",
+        "choice"
+      ],
+      "attribute": "document/declaration",
+      "difficulty": "basic"
+    },
+    {
+      "id": "transition",
+      "answer": "国民を代表する議会が憲法をつくり、参政には条件を設けた",
+      "aliases": [],
+      "distractors": [
+        {
+          "text": "国民を代表する議会が憲法をつくり、参政の条件をすべて撤廃した",
+          "explanation": "憲法はつくられたが、1791年の選挙には納税額などの要件があった。"
+        },
+        {
+          "text": "身分ごとの議決を保つ議会が憲法をつくり、参政には条件を設けた",
+          "explanation": "選挙制度の説明には合うが、憲法制定へ進んだのは身分ごとに分かれた議会ではない。"
+        }
+      ],
+      "explanation": "6月に結成された代表機関が憲法制定へ進み、1791年の選挙には納税額などの要件があった。権利宣言の理念と当時の選挙制度は分けて考えよう。",
+      "formats": [
+        "choice"
+      ],
+      "attribute": "relation/result",
+      "difficulty": "standard"
+    }
+  ],
+  "patterns": [
+    {
+      "id": "institutions",
+      "slots": [
+        {
+          "blank_id": "estates",
+          "format": "bank"
+        },
+        {
+          "blank_id": "assembly",
+          "format": "bank"
+        }
+      ],
+      "difficulty": "basic",
+      "reviewed": true,
+      "bank": [
+        "三部会",
+        "国民議会",
+        "国民公会",
+        "立法議会"
+      ],
+      "allow_reuse": false
+    },
+    {
+      "id": "principle_and_institutions",
+      "slots": [
+        {
+          "blank_id": "estates",
+          "format": "text"
+        },
+        {
+          "blank_id": "declaration",
+          "format": "text"
+        },
+        {
+          "blank_id": "transition",
+          "format": "choice"
+        }
+      ],
+      "difficulty": "standard",
+      "reviewed": true
+    }
+  ]
+}

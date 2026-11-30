@@ -61,6 +61,8 @@
 
 ## 世界史の流れJSON（互換仕様 1.0・1.1）
 
+通史・長文穴埋めの原文と出題パターンには専用の2.0形式を使用する。既存の同時代判定・年代順・空欄補充の1.0・1.1形式は以下を参照。 [2.0データ契約](HISTORY_FLOW_V2.md#長文教材のデータ契約)
+
 本番ファイルは `history-flow-data.json`。初期値は空の `questions` 配列です。
 専用Google Sheets・Discord Bot連携を使用する場合は [連携仕様・運用手順](HISTORY_FLOW_SHEETS_BOT.md) を参照してください。`history-flow-config.js` で静的JSONか専用公開シートを明示選択し、両方を混在させません。
 ルートは `{"schema_version":"1.0","questions":[]}`。複数空欄を含める場合は `schema_version` を `1.1` とします。

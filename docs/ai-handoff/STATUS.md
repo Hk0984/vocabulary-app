@@ -1,5 +1,23 @@
 # 現在の状態
 
+## C-4 世界史の通史学習・長文穴埋め（2026-11-30 12:53 JST）
+
+`codex/history-flow-v2`、起点 `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の調査とPhase 1のローカル実装を完了。Phase 2はオフライン作問・検証・交換・集計・一覧生成まで。全範囲の単元基準を整備し、実教材は試作3題、空欄候補13件、パターン6件、延べ出題空欄16件。 [仕様](../HISTORY_FLOW_V2.md)・[ChatGPTに依頼する作業](HANDOFF.md)
+
+| 領域 | 変更ファイルと成果 |
+| --- | --- |
+| 学習 | `index.html`、`history-flow-v2.js`、`history-flow-v2-ui.js`、`history-flow-v2.css`。通史から演習に進み、確認済みパターンで個別選択・語群・記述式・混合形式を出題。本文に解答を反映し、文章単位に採点。解説・年表・知識の関係・関連一問一答を表示。端末設定とセッション内の誤答・未演習を扱う。 |
+| 教材・配信 | `history-flow-v2-catalog.js`、`history-flow-v2-catalog.json`、`history-flow-v2-content/`、`scripts/build-web.mjs`、`scripts/build-iphone-preview.mjs`、`sw.js`。23単元の一覧、本文の遅延取得、本文3件のメモリ再利用、静的資産のハッシュ照合。 |
+| 作問 | `scripts/history-flow-v2-authoring.mjs`、`templates/history-flow-v2-review.sample.json`。公開一問一答の機械可読出力、確認待ちの構造検証、JSON・CSV往復変換、網羅性、一覧候補生成。 |
+| 検証・文書 | `package.json`、`tests/history-flow-v2*.mjs`、関連する既存ブラウザー・ビルド・Workerテスト。 `README.md`、`docs/CHANGELOG.md`、`docs/STUDY_DATA_SPEC.md`、`docs/HISTORY_FLOW_V2*.md`、`docs/ai-handoff/` を更新。 |
+
+**検証**　公開教材由来の作問用CSV 1,536件を13列に射影し、オフラインでエクスポート。試作3題のJSON・CSV往復、一覧一致、全6パターンの完全正答を確認した。20単元は原文未整備。参照IDはオフライン入力の一問一答と照合できた。合成500原文・2,500パターンの小規模な性能試験では、一覧が345,096バイト、Cloud NodeでJSONの解析・検証の中央値7.63ms。隔離Chromiumでも500原文の設定表示まで本文の取得が0件だった。
+
+- `npm test` 175件、Python 3.14.10・固定依存でBotモック136件、隔離Chromium 20件が成功。Chromiumは375px、402px・ダークモード・高さ縮小、1280pxで長文を確認し、旧形式・一問一答・通常の英語と古文もモックで回帰検証した。本番接続1件はライブモードを指定せずスキップ。起点でも発生した既存レイアウト試験の初期化失敗は、CDPでHTMLを設定する方式に変えて解消した。
+- Webビルドは29ファイル、ID `9f0ce21974099583a1c6`。既存の世界史の流れ1.0／1.1サンプルの構造検証も成功。初期CloudのPython 3.12では固定依存を導入できなかったため、仕様に記載されたPython 3.14を一時領域に用意した。
+
+**残件**　23単元の基礎教材、試作15〜30題と教材の独立レビュー、Sheets・Discord Botの長文連携と単元単位の承認・復旧、属性・知識IDによる長期復習を後続工程で扱う。iPhone実機・Safari・ホーム画面PWAおよび本番Sheets接続は未検証。Cloudには実機がなく、本番確認は今回のローカル検証に含めていない。Firestoreと認証を変更していないためデモRules試験は今回の実施対象外。 [管理・保存の提案](../HISTORY_FLOW_V2.md)
+
 ## PCの解答ショートカット（2026-11-26 JST）
 
 - `main` の `249d121` を起点に、通常学習・世界史一問一答・世界史の流れの同時代判定の回答と次問を、既存のボタンからキーボードでも操作できるようにした。

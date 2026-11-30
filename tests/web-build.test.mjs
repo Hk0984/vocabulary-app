@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { buildWeb, WEB_FILES } from '../scripts/build-web.mjs';
+import { buildWeb, WEB_FILES, webSourceFiles } from '../scripts/build-web.mjs';
 import { checkPagesSource } from '../scripts/check-pages-release.mjs';
 import { buildIphonePreview } from '../scripts/build-iphone-preview.mjs';
 import { loadHistoryQuizCsv } from '../scripts/history-quiz-details.mjs';
@@ -76,7 +76,7 @@ async function fixture(t) {
         await rm(dir, { recursive: true, force: true });
     });
     const sourceDir = path.join(dir, 'source');
-    for (const name of WEB_FILES) {
+    for (const name of await webSourceFiles(root)) {
         await mkdir(path.dirname(path.join(sourceDir, name)), { recursive: true });
         await copyFile(path.join(root, name), path.join(sourceDir, name));
     }
@@ -96,15 +96,19 @@ async function filesIn(dir, prefix = '') {
 test('artifact contains exactly the reviewed web assets and excludes operational directories', async t => {
     const options = await fixture(t);
     for (const name of ['bot/operations.txt', 'docs/ai-handoff/HANDOFF.md',
-        'scripts/print-ai-handoff.mjs', 'tests/private-fixture.txt', 'node_modules/example.txt', 'local-config.txt']) {
+        'scripts/print-ai-handoff.mjs', 'tests/private-fixture.txt', 'node_modules/example.txt', 'local-config.txt',
+        'history-flow-v2-content/unlisted.json']) {
         await mkdir(path.dirname(path.join(options.sourceDir, name)), {recursive:true});
         await writeFile(path.join(options.sourceDir, name), 'not for publication');
     }
     const result = await buildWeb(options);
+    const catalog = JSON.parse(await readFile(path.join(root, 'history-flow-v2-catalog.json'), 'utf8'));
     const expected = ['index.html','style.css','script.js','history-config.js','history_questions.js',
         'history-classification.js','history-regions.json',
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',
+        'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
+        ...catalog.entries.map(entry => `history-flow-v2-content/${entry.id}.json`),
         'pwa.js','sw.js','manifest.json','icons/icon-192.png','icons/icon-512.png','release.json'].sort();
     assert.deepEqual(await filesIn(options.outputDir), expected);
     assert.deepEqual(result.files.sort(), expected);
@@ -119,6 +123,18 @@ test('artifact contains exactly the reviewed web assets and excludes operational
         assert.equal(hashes['./'+item.name],item.sha256);
     }
     assert.equal(hashes['./'],hashes['./index.html']);
+});
+
+test('public passage metadata must match, and management fields cannot enter a web release', async t => {
+    const options = await fixture(t);
+    const catalog = JSON.parse(await readFile(path.join(root, 'history-flow-v2-catalog.json'), 'utf8'));
+    const name = path.join(options.sourceDir, 'history-flow-v2-content', catalog.entries[0].id + '.json');
+    const passage = JSON.parse(await readFile(name, 'utf8'));
+    await writeFile(name, JSON.stringify({ ...passage, review_notes: 'Management only' }));
+    await assert.rejects(buildWeb(options), /未定義/);
+    await writeFile(name, JSON.stringify({ ...passage, revision: passage.revision + 1 }));
+    await assert.rejects(buildWeb(options), /一覧と本文が一致しません/);
+    await assert.rejects(readdir(options.outputDir), { code: 'ENOENT' });
 });
 
 test('artifact preserves application data connections byte for byte', async t => {
@@ -222,7 +238,7 @@ test('new public environment build changes only public connection and retains th
     assert.equal(context.window.HISTORY_QUESTIONS_CONFIG.expectedIdPrefix,'hv1_rebuild1_');
     assert.equal(context.window.HISTORY_QUESTIONS_CONFIG.apiKey,'test-public-key');
     assert.equal(await readFile(path.join(options.sourceDir,'history-config.js'),'utf8'),config);
-    assert.equal((await filesIn(options.outputDir)).length,20);
+    assert.deepEqual(await filesIn(options.outputDir), [...await webSourceFiles(options.sourceDir), 'release.json'].sort());
     await buildWeb({...options,outputDir:path.join(options.dir,'rollback')});
     assert.equal(await readFile(path.join(options.dir,'rollback/history-config.js'),'utf8'),config);
 });
@@ -245,7 +261,7 @@ test('environment choice remains manual, legacy by default, with a fixed public-
     assert.equal(build.env.HISTORY_ENVIRONMENT,'${{ inputs.history_environment }}');
 });
 
-test('iPhone artifact is distinct and contains only synthetic data and same-origin connections', async t => {
+test('iPhone artifact has synthetic legacy data, public-only pilot passages, and same-origin connections', async t => {
     const {outputDir,sourceDir} = await fixture(t);
     const preview = await buildIphonePreview(outputDir);
     const production = await buildWeb({sourceDir,outputDir:path.join(outputDir,'../production')});
@@ -253,7 +269,7 @@ test('iPhone artifact is distinct and contains only synthetic data and same-orig
     assert.deepEqual(preview.files.sort(),production.files.sort());
     const read = name => readFile(path.join(outputDir,name),'utf8');
     const html = await read('index.html');
-    assert.match(html,/iPhone検証用・架空データ・履歴保存なし/);
+    assert.match(html,/iPhone検証用・長文以外は架空の教材・履歴保存なし/);
     assert.match(html,/connect-src 'self'/);
     assert.doesNotMatch(html,/gstatic|<script src="https?:/);
     const code = [await read('script.js'), await read('history-config.js'), await read('history-flow-config.js')].join('\n');

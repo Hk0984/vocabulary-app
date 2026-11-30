@@ -4,13 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import '../attribute-tags.js';
+import '../history-classification.js';
+import '../history-flow-v2.js';
+import '../history-flow-v2-catalog.js';
 import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.mjs';
 
+const flowV2 = globalThis.HistoryFlowV2Catalog;
 export const WEB_FILES = Object.freeze([
     'index.html', 'style.css', 'script.js', 'history-config.js', 'history_questions.js',
     'history-classification.js', 'history-regions.json',
     'attribute-tags.js', 'choice-dictionary.json', 'history-flow.js', 'history-flow-ui.js', 'history-flow-data.json',
     'history-flow-config.js', 'history-flow-source.js',
+    'history-flow-v2.js', 'history-flow-v2-catalog.js', 'history-flow-v2-ui.js', 'history-flow-v2.css', flowV2.catalogFile,
     'pwa.js', 'sw.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'
 ]);
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -24,17 +29,57 @@ const secretPatterns = [
     /\bAKIA[0-9A-Z]{16}\b/
 ];
 
+async function readPublicAsset(sourceDir, name, maxBytes = Infinity) {
+    const source = path.join(sourceDir, name);
+    const stat = await lstat(source);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink > 1 || stat.size > maxBytes) {
+        throw new Error(`Unsafe source asset: ${name}`);
+    }
+    const content = await readFile(source);
+    if (secretPatterns.some(pattern => pattern.test(content.toString('utf8')))) {
+        throw new Error(`Possible credential in asset: ${name}; contents withheld`);
+    }
+    return content;
+}
+
+function parsePublicJson(content, name) {
+    try {
+        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
+    } catch {
+        throw new Error(`Invalid public JSON asset: ${name}; contents withheld`);
+    }
+}
+
+async function readFlowV2Catalog(sourceDir) {
+    const bytes = await readPublicAsset(sourceDir, flowV2.catalogFile, flowV2.maxCatalogBytes);
+    const rawRegions = await readPublicAsset(sourceDir, 'history-regions.json', 512 * 1024);
+    const regions = globalThis.HistoryClassification.validateMaster(parsePublicJson(rawRegions, 'history-regions.json'));
+    const catalog = flowV2.validateCatalog(parsePublicJson(bytes, flowV2.catalogFile), regions);
+    if (catalog.entries.length) {
+        const directory = await lstat(path.join(sourceDir, 'history-flow-v2-content'));
+        if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error('Unsafe passage source directory');
+    }
+    return { bytes, rawRegions, catalog, regions };
+}
+
+export async function webSourceFiles(sourceDir) {
+    const { catalog } = await readFlowV2Catalog(sourceDir);
+    return [...WEB_FILES, ...catalog.entries.map(entry => flowV2.pathFor(entry.id))];
+}
+
 export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(projectRoot, 'dist/web'), publicConfig = null, historyQuizCsv = null } = {}) {
     const files = new Map();
-    // Explicit filenames only: never traverse bot/, credentials, logs or dependencies.
+    const { bytes, rawRegions, catalog, regions } = await readFlowV2Catalog(sourceDir);
+    const parsedAssets = new Map([[flowV2.catalogFile, bytes], ['history-regions.json', rawRegions]]);
+    // Fixed shell files plus strictly named passages listed in the validated public catalog.
     for (const name of WEB_FILES) {
-        const source = path.join(sourceDir, name);
-        const stat = await lstat(source);
-        if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink > 1) throw new Error(`Unsafe source asset: ${name}`);
-        const content = await readFile(source);
-        if (secretPatterns.some(pattern => pattern.test(content.toString('utf8')))) {
-            throw new Error(`Possible credential in asset: ${name}; contents withheld`);
-        }
+        files.set(name, parsedAssets.get(name) ?? await readPublicAsset(sourceDir, name));
+    }
+    const units = new Set(catalog.units.map(unit => unit.id));
+    for (const entry of catalog.entries) {
+        const name = flowV2.pathFor(entry.id);
+        const content = await readPublicAsset(sourceDir, name, flowV2.maxPassageBytes);
+        flowV2.validateListedPassage(parsePublicJson(content, name), entry, { regions, units });
         files.set(name, content);
     }
     try {

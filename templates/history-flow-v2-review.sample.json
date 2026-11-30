@@ -1,0 +1,39 @@
+{
+  "passage_id": "replace_with_passage_id",
+  "passage_revision": 1,
+  "status": "pending",
+  "sources": [
+    {
+      "id": "source_example",
+      "title": "資料名を記入",
+      "url": null,
+      "publisher": null,
+      "kind": null,
+      "accessed_on": null,
+      "rights": null,
+      "status": "pending"
+    }
+  ],
+  "claims": [
+    {
+      "id": "claim_example",
+      "statement": "確認対象の史実を記入",
+      "source_refs": [
+        { "source_id": "source_example", "location": null }
+      ],
+      "status": "pending"
+    }
+  ],
+  "knowledge_mappings": [],
+  "pattern_reviews": [
+    {
+      "pattern_id": "replace_with_pattern_id",
+      "answer_uniqueness": "pending",
+      "bank_assignment_uniqueness": "pending",
+      "answer_leakage": "pending",
+      "wording_and_distractors": "pending",
+      "cross_paragraph_reasoning": "pending"
+    }
+  ],
+  "deferred_items": []
+}
