@@ -119,7 +119,7 @@ test('up to 500 passages preserve knowledge transfer and prioritize the missed r
     }
 });
 
-test('pilot transport observes only its own grant and disables capture on revocation or account switch', async () => {
+test('production transport waits for the server switch and preserves UID-scoped pending results across a stop', async () => {
     const calls = [], watches = [], storage = new Map();
     const document = { getElementById: () => ({ style: { display: '' } }) };
     const window = { isSecureContext: true, HistoryFlowV2History: core, document, addEventListener() {},
@@ -146,48 +146,69 @@ test('pilot transport observes only its own grant and disables capture on revoca
     } });
     const db = { app, collection(name) {
         if (name === 'users') return { doc: userPath };
-        assert.equal(name, 'historyFlowPilot');
-        return { doc(uid) { return { onSnapshot(options, accept) {
+        assert.equal(name, 'historyFlowSettings');
+        return { doc(id) { return { onSnapshot(options, accept) {
             assert.equal(options.includeMetadataChanges, true);
-            const watch = { uid, accept, closed: false };
+            const watch = { id, accept, closed: false };
             watches.push(watch);
             return () => { watch.closed = true; };
         } }; } };
     } };
-    const { productionPilot } = window.HistoryFlowV2Client;
-    assert.equal(productionPilot(auth, db, () => null, 'wrong-project'), undefined);
-    const pilot = productionPilot(auth, db, () => null, app.options.projectId);
+    const { productionHistory } = window.HistoryFlowV2Client;
+    assert.equal(productionHistory(auth, db, () => null, 'wrong-project'), undefined);
+    const history = productionHistory(auth, db, () => null, app.options.projectId);
     const reports = [];
-    pilot.observe(status => reports.push(status));
+    history.observe(status => reports.push(status));
     authChanged();
-    assert.equal(watches.length, 0, 'ordinary application screens make no grant reads');
-    pilot.open();
-    assert.equal(watches[0].uid, 'ordinary');
-    const permit = { enabled: true, expiresAt: { toMillis: () => Date.now() + 60000 } };
-    const snapshot = (data, fromCache = false) => ({ metadata: { fromCache }, data: () => data });
-    watches[0].accept(snapshot(permit, true));
-    assert.equal(pilot.capture(), null);
-    watches[0].accept(snapshot(undefined));
-    assert.equal(watches[0].closed, true);
+    assert.equal(watches.length, 0, 'ordinary application screens make no settings reads');
+    history.open();
+    assert.equal(watches[0].id, 'global');
+    const on = { enabled: true };
+    const snapshot = (data, metadata = {}) => ({ metadata, data: () => data });
+    for (const state of [snapshot(on, { fromCache: true }), snapshot(on, { hasPendingWrites: true }),
+        snapshot(undefined), snapshot({ enabled: 'true' }), snapshot({ enabled: true, extra: true })]) {
+        watches[0].accept(state);
+        assert.equal(history.capture(), null);
+    }
     assert.deepEqual(calls, []);
-    auth.currentUser = user('designated');
-    authChanged();
-    assert.equal(watches[1].uid, 'designated');
-    watches[1].accept(snapshot(permit));
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(pilot.capture().uid, 'designated');
-    assert.deepEqual(calls[0], ['designated', 'historyFlowControl', 'state', 'get', 'server']);
-    const ticket = pilot.capture();
-    await pilot.save(ticket, { attemptId: ticket.attemptId, generation: 0, correctCount: 1, totalSlots: 2 });
-    assert.equal(storage.has('history-flow-v2-pilot-pending:designated:pilot_attempt'), true);
-    watches[1].accept(snapshot({ ...permit, enabled: false }));
-    assert.equal(watches[1].closed, true);
-    assert.equal(pilot.capture(), null);
+    assert.equal(watches[0].closed, false);
+
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    watches[0].accept(snapshot(on));
+    await flush();
+    assert.equal(history.capture().uid, 'ordinary');
+    assert.deepEqual(calls[0], ['ordinary', 'historyFlowControl', 'state', 'get', 'server']);
+    const ticket = history.capture();
+    await history.save(ticket, { attemptId: ticket.attemptId, generation: 0, correctCount: 1, totalSlots: 2 });
+    const pendingKey = 'history-flow-v2-pilot-pending:ordinary:pilot_attempt';
+    assert.equal(storage.has(pendingKey), true);
+
+    watches[0].accept(snapshot({ enabled: false }));
+    assert.equal(watches[0].closed, false);
+    assert.equal(history.capture(), null);
     assert.equal(reports.at(-1).uid, null);
     assert.equal(reports.at(-1).pending, 0);
+    assert.equal(storage.has(pendingKey), true);
+
+    watches[0].accept(snapshot(on));
+    await flush();
+    assert.equal(history.capture().uid, 'ordinary');
+    assert.equal(reports.at(-1).pending, 1);
+
+    auth.currentUser = user('new_user');
+    authChanged();
+    assert.equal(watches[0].closed, true);
+    watches[0].accept(snapshot(on));
+    assert.equal(history.capture(), null);
+    watches[1].accept(snapshot(on));
+    await flush();
+    assert.equal(history.capture().uid, 'new_user');
+    assert.equal(reports.at(-1).pending, 0);
+    assert.equal(calls.filter(([uid, , , action]) => uid === 'new_user' && action === 'create').length, 0);
+
     auth.currentUser = { ...user('guest'), isAnonymous: true };
     authChanged();
     assert.equal(watches.length, 2);
-    watches[1].accept(snapshot(permit));
-    assert.equal(pilot.capture(), null);
+    watches[1].accept(snapshot(on));
+    assert.equal(history.capture(), null);
 });

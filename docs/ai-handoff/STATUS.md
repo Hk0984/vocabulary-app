@@ -1,5 +1,15 @@
 # 現在の状態
 
+## C-4 長期履歴の正式版（2026-12-01 JST）
+
+- 基準main `29065f92e07205166bc71c46571b5e40bf2b1c9d`、作業ブランチ `codex/history-flow-v2-general-release`。変更は履歴クライアント・表示、候補Rulesと生成器、関連試験・運用資料。教材データと既存履歴の保存形式は共通。
+- 公開前の退避対象は `87058cb8e4aa2a8db41c`。旧Rulesは利用者が保管済み。学習履歴の追加バックアップは利用者指定で省略。
+- Node 24で既存回帰189件、Firestoreエミュレータの長文8件・通常進捗10件・基準Rules6件、通信遮断したChromiumの正式版1件が成功。各スイートで失敗・スキップ0件。新規登録、匿名・別UIDの拒否、古い個別許可の拒否、共通設定の異常値・停止・再開、二重保存と世代の保持を検証。
+- ローカルの本番候補 `cf67eac9dabe110e11dd` は44ファイル。旧Webとの差分は履歴クライアント・表示・接続の3ファイル、リリース情報、Service Worker。教材と接続設定の維持ガード成功。Pages公開と照合の実行は [既存の配信ワークフロー](https://github.com/Hk0984/vocabulary-app/actions/workflows/web-release.yml) を参照。
+- 本番Rulesの公開・共通設定の有効化・本人の保存と再読み込みは、検証が記録されるまで未確認。教材・Bot／Sheetsは今回の変更対象外。 [試験と引き渡し](HANDOFF.md)・[Rulesの手順](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#正式版rulesと全体停止)
+
+以下は前段階の記録。
+
 ## C-4 本番導入に向けた読み取り照合（2026-12-01 JST）
 
 リモートで起点 `25df739ab6af072dec0267714acfe43158875930` とmain `605751138df006f0d404e678e6a4dd48d2f97321` を照合。PR #12はDraftで競合なし。Pages公開元はGitHub Actions。現行公開のビルド・デプロイ成功と、差分に自動デプロイ用の変更がないことを確認。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
@@ -26,7 +36,7 @@
 | GitHub Actions | 候補SHA `5a06053b1d4ef206ecbb98cef39c03d22ee27b49` で `deploy=false`。成果物44ファイルがローカルと全バイト一致。デプロイと公開後照合は2件ともスキップ。 [レビュー用実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46580468962) |
 | 未実施 | 実際の教材操作、本番Rulesの変更、UIDの許可、本番での長文保存・停止、Safari／PWAは個別承認後。管理・公開教材、対象アカウントの学習履歴、実際の公開済みRulesの管理者による退避も本番実行前の手順。 |
 
-本番候補RulesのSHA-256は `2a17900f5d7e03be4e41e56d655e22de9b8b3d48732cffc3d1e91f456bb0996b`。停止用・既存 `firestore.improved.rules` は `710bc34ab4a1cf96c715dea67cdf321c3fd84f81ac98b744b6c360ec70eee9ef`。許可は1UID・短い期限を基本とする。初回の長文画面で許可確認の読取が1回加わり、指定UIDの履歴操作はRulesの依存読取も発生するため、本番の使用量を確認する。 [Rulesと停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#限定導入用rulesと即時停止)
+本番候補RulesのSHA-256は `2a17900f5d7e03be4e41e56d655e22de9b8b3d48732cffc3d1e91f456bb0996b`。停止用・既存 `firestore.improved.rules` は `710bc34ab4a1cf96c715dea67cdf321c3fd84f81ac98b744b6c360ec70eee9ef`。許可は1UID・短い期限を基本とする。初回の長文画面で許可確認の読取が1回加わり、指定UIDの履歴操作はRulesの依存読取も発生するため、本番の使用量を確認する。 [Rulesと停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#正式版rulesと全体停止)
 
 ## C-4 最終検証と導入準備（2026-12-01 JST）
 

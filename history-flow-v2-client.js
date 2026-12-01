@@ -2,7 +2,7 @@
     'use strict';
 
     const history = root.HistoryFlowV2History;
-    function create(backend, { pilot = false } = {}) {
+    function create(backend, { production = false } = {}) {
         if (!backend) return;
         const queue = history.outbox({
             get length() { return root.localStorage.length; },
@@ -10,7 +10,7 @@
             getItem: key => root.localStorage.getItem(key),
             setItem: (key, value) => root.localStorage.setItem(key, value),
             removeItem: key => root.localStorage.removeItem(key)
-        }, pilot ? 'history-flow-v2-pilot-pending:' : undefined);
+        }, production ? 'history-flow-v2-pilot-pending:' : undefined);
         const snapshots = new Set(), inFlight = new Map();
         let current, state, message = '', accountVersion = 0;
         let ready = Promise.resolve();
@@ -81,7 +81,7 @@
         root.addEventListener('online', () => void (backend.connectionLost?.() ? backend.reconnect() : sync(true)));
 
         return Object.freeze({
-            pilot,
+            production,
             observe(handler) { snapshots.add(handler); send(); },
             ownerOnly: backend.ownerOnly === true,
             login: backend.login,
@@ -126,7 +126,7 @@
                 }
                 if (version !== accountVersion) return;
                 await sync(true);
-                send(pilot ? '長文履歴を消去しました。' : 'デモ履歴を消去しました。');
+                send(production ? '長文履歴を消去しました。' : 'デモ履歴を消去しました。');
             }
         });
     }
@@ -203,26 +203,28 @@
         };
     }
 
-    function productionPilot(auth, db, serverTimestamp, project) {
+    function productionHistory(auth, db, serverTimestamp, project) {
         if (!root.isSecureContext || !project || auth.app?.options?.projectId !== project || db.app?.options?.projectId !== project ||
             typeof serverTimestamp !== 'function') return;
 
-        let notify, active, unsubscribe, expiry, generation = 0, opened = false;
-        const allowed = uid => active?.uid === uid && auth.currentUser?.uid === uid && active.until > Date.now();
+        let notify, activeUid, unsubscribe, generation = 0, opened = false;
+        const allowed = uid => activeUid === uid && auth.currentUser?.uid === uid;
         const controller = create({
             ...firestore(db, serverTimestamp, allowed),
             observe(handler) { notify = handler; }
-        }, { pilot: true });
+        }, { production: true });
+
+        function deactivate() {
+            if (!activeUid) return;
+            activeUid = undefined;
+            notify(null);
+        }
 
         function stop() {
             generation += 1;
             unsubscribe?.();
             unsubscribe = undefined;
-            clearTimeout(expiry);
-            if (active) {
-                active = undefined;
-                notify(null);
-            }
+            deactivate();
         }
 
         function check() {
@@ -230,21 +232,19 @@
             if (!user || user.isAnonymous || !user.providerData?.some(provider => provider.providerId === 'password') ||
                 unsubscribe) return;
             const version = generation;
-            unsubscribe = db.collection('historyFlowPilot').doc(user.uid).onSnapshot(
+            unsubscribe = db.collection('historyFlowSettings').doc('global').onSnapshot(
                 { includeMetadataChanges: true }, snapshot => {
-                    if (version !== generation || auth.currentUser?.uid !== user.uid || snapshot.metadata.fromCache) return;
-                    const permit = snapshot.data();
-                    const until = permit?.expiresAt?.toMillis?.();
-                    if (permit?.enabled !== true || Object.keys(permit).length !== 2 ||
-                        !Number.isFinite(until) || until <= Date.now()) {
-                        stop();
+                    if (version !== generation || auth.currentUser?.uid !== user.uid ||
+                        snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+                    const settings = snapshot.data();
+                    if (settings?.enabled !== true || Object.keys(settings).length !== 1) {
+                        deactivate();
                         return;
                     }
-                    clearTimeout(expiry);
-                    expiry = setTimeout(stop, Math.min(until - Date.now(), 2147483647));
-                    const first = !active;
-                    active = { uid: user.uid, until };
-                    if (first) notify(user);
+                    if (!activeUid) {
+                        activeUid = user.uid;
+                        notify(user);
+                    }
                 }, () => {
                     if (version === generation) stop();
                 });
@@ -257,5 +257,5 @@
         return Object.freeze({ ...controller, open() { opened = true; check(); } });
     }
 
-    root.HistoryFlowV2Client = Object.freeze({ create, firestore, deadline, productionPilot });
+    root.HistoryFlowV2Client = Object.freeze({ create, firestore, deadline, productionHistory });
 })(window);

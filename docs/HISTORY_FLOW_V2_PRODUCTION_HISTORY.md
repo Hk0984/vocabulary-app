@@ -4,9 +4,9 @@
 
 ## Rulesと認証
 
-利用者が確認した本番Rulesは [firestore.improved.rules](../firestore.improved.rules) と一致する。リポジトリに残る旧 `firestore.rules` は `users/{userId}/{document=**}` に本人の広い読み書きを許可する。Firestoreは一致した規則のいずれかによる許可でアクセスが成立するので、旧ファイルを候補や切り戻しに使うと長文側の制限が無効になる。 [Firebaseの規則](https://firebase.google.com/docs/firestore/security/rules-structure#overlapping_match_statements)
+限定導入以前の本番Rulesとして利用者が確認したのは [firestore.improved.rules](../firestore.improved.rules)。限定導入用Rulesは利用者が適用済み。リポジトリに残る旧 `firestore.rules` は `users/{userId}/{document=**}` に本人の広い読み書きを許可する。Firestoreは一致した規則のいずれかによる許可でアクセスが成立するので、旧ファイルを候補や切り戻しに使うと長文側の制限が無効になる。 [Firebaseの規則](https://firebase.google.com/docs/firestore/security/rules-structure#overlapping_match_statements)
 
-本番案は既存学習の `/users/{uid}/progress/{sheetId}` と現行の本人条件・キーを保持する。長文用は `firestore.history-demo.rules` の `historyFlowControl/state` と `historyFlowAttempts/{attemptId}` の構造に、指定UID・期限付きの許可を加える。試行の新規作成のみ、正しい世代、サーバー時刻、フィールド・型・12空欄上限、消去中の書込停止、本人の取得と上限付きクエリを維持する。匿名利用者は既存進捗の扱いのまま長文の長期保存対象から外す。現行の認証アカウントと進捗スキーマを使用する。
+本番案は既存学習の `/users/{uid}/progress/{sheetId}` と現行の本人条件・キーを保持する。長文用は `firestore.history-demo.rules` の `historyFlowControl/state` と `historyFlowAttempts/{attemptId}` の構造に、全体共通の有効化条件を加える。試行の新規作成のみ、正しい世代、サーバー時刻、フィールド・型・12空欄上限、消去中の書込停止、本人の取得と上限付きクエリを維持する。匿名利用者は既存進捗の扱いのまま長文の長期保存対象から外す。現行の認証アカウントと進捗スキーマを使用する。
 
 Webの候補は既存Authの現在UIDとFirestoreを利用し、デモの保留・再送・結果照合・世代管理を共有する。本番とデモの端末内保留データは分離する。通常学習のジャンル別リセットと長文消去を別に扱う。アカウント削除を管理手順に組み込む場合、本人が認証済みのうちに専用長文消去を完了し、運用担当者が長文残存件数を確認してからアカウントを処理する。消去の世代情報は古い端末からの再送を拒否するために維持する。アカウントを先に削除した場合の残存は、別途承認した管理者手順でUIDを指定して処理する。
 
@@ -21,23 +21,28 @@ Eの順序問題は現行どおりセッション内。将来の記録には専�
 
 前節のRulesはリポジトリにある候補。本番への反映を審査する際に、実際の公開済みRulesと棚卸し結果との照合を添える。管理者による閲覧を行う段階で、Rulesの公開、Firebase CLIのデプロイ、実ユーザーの履歴削除は必要ない。
 
-## 限定導入用Rulesと即時停止
+## 正式版Rulesと全体停止
 
-以下は候補と切り戻し用のローカル出力。生成器は次の内容に限定され、Firebaseへの通信や適用を行わない。
+対象は既存・新規のメール／パスワード認証利用者。認証トークンのログイン方式とアクセス先のUIDをRulesで照合する。登録後の個別許可は不要。サービスアカウント等のIAM管理経路から、既定データベースの `historyFlowSettings/global` を管理する。フィールドは `enabled`（Firestoreのboolean）1つだけ。存在しない、false、型や項目が違う場合、長文履歴・制御文書の読み取り・作成・消去を拒否する。パスワード認証のアプリからはこの文書の直接取得だけを許可する。一般利用者は一覧取得・作成・更新・削除ができない。
+
+候補の全文は [firestore.history-release.rules](firestore.history-release.rules)。リポジトリの本番用自動デプロイ設定には接続していない。生成とバイト一致の確認は次のとおり。
 
 ```sh
-mkdir -p dist/c4-pilot-rules
-node scripts/build-history-pilot-rules.mjs > dist/c4-pilot-rules/active.rules
-cp firestore.improved.rules dist/c4-pilot-rules/rollback.rules
-sha256sum dist/c4-pilot-rules/{active,rollback}.rules
+node scripts/build-history-release-rules.mjs | cmp - docs/firestore.history-release.rules
+sha256sum docs/firestore.history-release.rules firestore.improved.rules
 npm run test:rules:history
 ```
 
-候補は、メール・パスワードで認証された本人の `historyFlowPilot/{uid}` に管理者が設定した `enabled`（真偽値）と `expiresAt`（Firestoreのtimestamp）を照合する。許可なし、無効、期限切れ、項目違いでは長文履歴と制御文書への読み取り・書込み・消去を拒否する。クライアントは同じ認証UIDの許可だけを直接取得でき、一覧や変更はできない。選んだUIDも認証情報もビルドには入れない。
+- 正式版候補のSHA-256は `07f2054948c7cf74d14fb125412e2945445bc7841e7d6dc544556a3b456c13b9`。
+- 通常進捗だけを許可する停止用RulesのSHA-256は `710bc34ab4a1cf96c715dea67cdf321c3fd84f81ac98b744b6c360ec70eee9ef`。旧版の広い許可を持つ `firestore.rules` は切り戻しに使用しない。
 
-個別承認後にRulesを適用し、許可なしの状態で通常進捗と長文拒否を確認する。続いてFirebase Consoleで既存の指定アカウントのUIDを確認し、`historyFlowPilot` コレクションの文書IDをそのUIDにして、`enabled=true` と短い期限を設定する。日時は設定時にタイムゾーンを確認する。利用者は普段のログインで長文画面を開く。許可前に開いていた場合は長文画面を開き直し、履歴欄が出てから試行を開始する。
+1. 既存のFirebaseプロジェクト `vocab-app-f6f57` と既定データベースを照合する。移行中の許可が残らないよう、管理者が旧 `historyFlowPilot` に有効な個別許可がないことを確認する。有効な許可があれば先に停止する。学習履歴や制御文書はそのまま保管する。
+2. Firebase Consoleの **Firestore Database → Data** で `historyFlowSettings` コレクションの文書 `global` を作成する。 `enabled` を型 **boolean**、値 **false** に設定する。
+3. **Firestore Database → Rules** で、ハッシュが一致する候補全文を公開する。通常学習で既存の進捗が表示され、正式版Webで長文履歴欄が出ないことを確認する。公開 [Pages](https://hk0984.github.io/vocabulary-app/) のビルドとService Workerが更新され、Rulesの反映を確認するまで値はfalseのままにする。既存のリスナーまでの伝播に最大約10分かかり得る。
+4. 同じ文書の `enabled` を **true** にする。普段のメール／パスワードでログインし、長文を1件採点する。「長文履歴・弱点分析」で保存を確認し、再読み込み後にも同じ試行が表示されることを確認する。
+5. 異常時は同じフィールドを直ちに **false** に戻す。必要に応じて停止用Rulesを適用し、通常学習を確認する。Webの切り戻しが必要な場合は公開前に退避したビルド `87058cb8e4aa2a8db41c` を復元する。保存済みの試行・制御文書・端末内の保留データを削除しない。 [公開資産の復旧](HISTORY_FLOW_V2_ROLLOUT.md)
 
-停止は同じ文書を `enabled=false` に変更する。サーバーは各履歴操作のときに許可を再評価し、オンライン画面は許可変更を受け取ると履歴欄を閉じる。停止前に確定した試行と消去世代を保持する。必要なら停止用Rulesに戻す。候補Rulesを再適用する前に、古い許可がすべて無効であることを確認する。Rulesファイルの更新・Pages切り戻し・切り戻し後の再有効化は、承認表に記録する。 [実施・停止の順序](HISTORY_FLOW_V2_ROLLOUT.md)
+旧Webが読む個別許可のパスは正式版Rulesで閉じる。正式版Webは旧Rulesの下で共通設定を確認できないため、履歴を表示しない。移行中の書き込みを止める境界はサーバーの共通設定であり、履歴の試行スキーマやIDは以前と共通。オンラインの正式版Webは停止を受けて履歴欄を閉じ、同じ画面で有効化を受け取れる。オフラインの画面には停止通知がすぐに届かない場合があるが、サーバー上の長文操作はRulesで拒否する。既存の端末保留キーはそのまま使い、再有効化時にUID・消去世代を確認して再送する。
 
 ## 保存済み履歴を保護した切り戻し
 

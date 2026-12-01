@@ -7,41 +7,41 @@ const owner = "    function owner(uid) {\n" +
     "        && request.auth.token.firebase.sign_in_provider == 'password';\n" +
     "    }";
 
-const pilot = `    function passwordOwner(uid) {
-      return request.auth != null && request.auth.uid == uid
+const release = `    function passwordSignedIn() {
+      return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password';
     }
 
     function owner(uid) {
-      return passwordOwner(uid) && pilotIsEnabled(uid);
+      return passwordSignedIn() && request.auth.uid == uid && historyEnabled();
     }
 
-    function pilotIsEnabled(uid) {
-      let grant = get(/databases/$(database)/documents/historyFlowPilot/$(uid)).data;
-      return grant.keys().hasOnly(['enabled', 'expiresAt']) && grant.enabled == true
-        && grant.expiresAt is timestamp && request.time < grant.expiresAt;
+    function historyEnabled() {
+      let settings = get(/databases/$(database)/documents/historyFlowSettings/global).data;
+      return settings.keys().hasOnly(['enabled']) && settings.enabled is bool
+        && settings.enabled == true;
     }
 
-    // The administrator manages eligibility. Clients can discover only their own grant.
-    match /historyFlowPilot/{uid} {
-      allow get: if passwordOwner(uid);
+    // Only administrators using IAM can change the switch. Application SDK users can only get it.
+    match /historyFlowSettings/global {
+      allow get: if passwordSignedIn();
     }`;
 
-export async function buildHistoryPilotRules() {
+export async function buildHistoryReleaseRules() {
     const [demo, baseline] = await Promise.all(['firestore.history-demo.rules', 'firestore.improved.rules']
         .map(name => readFile(new URL('../' + name, import.meta.url), 'utf8')));
     const progress = /^    match \/users\/\{uid\}\/progress\/\{sheetId\} \{[\s\S]*?^    \}/m;
     const exactProgress = rules => rules.match(progress)?.[0].replace(/\s+/g, '');
     if (!exactProgress(baseline) || exactProgress(demo) !== exactProgress(baseline)) {
-        throw new Error('The pilot must preserve the confirmed progress grant.');
+        throw new Error('The release must preserve the confirmed progress grant.');
     }
-    if (demo.split(owner).length !== 2) throw new Error('The history Rules ownership predicate changed; review the pilot gate.');
+    if (demo.split(owner).length !== 2) throw new Error('The history Rules ownership predicate changed; review the release gate.');
     return demo
         .replace('// Emulator only. No production deployment config refers to this file.',
-            '// Account-limited history Rules candidate. Requires separate deployment approval.')
-        .replace(owner, pilot);
+            '// Production history Rules candidate. Keep the global switch off during rollout.')
+        .replace(owner, release);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    process.stdout.write(await buildHistoryPilotRules());
+    process.stdout.write(await buildHistoryReleaseRules());
 }
