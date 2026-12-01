@@ -1,5 +1,14 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 Phase 2・4・5 最終検証と導入準備（2026-12-01 JST）
+
+対象ブランチ `codex/history-flow-v2-completion`、起点 `275a31415479c88ffbe191a5e1ba37e601f89d2f`、main `605751138df006f0d404e678e6a4dd48d2f97321`。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+- **本番確認と切り戻し。** 公開済みRulesと使用中パスの確認、停止用Rules、教材配信・Rules・履歴有効化の承認を分けた。エミュレータでは通常進捗を維持しながら長文を閉じ、保存済み試行と中断した消去の世代が再開後も残ることを確認。 [Rules確認・復旧](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md)・[利用者の準備と承認](../HISTORY_FLOW_V2_ROLLOUT.md)
+- **教材。** モックの回帰まで。テスト専用SheetsとDiscordアプリの接続・権限を確認できないため、実環境の一連試験は保留。公開行の入れ替えによる一問一答訂正は設計案。2冊をまたぐ中断をジャーナルで復旧できる場合に導入を検討し、現行は旧行を退避したうえで撤回・再承認する。 [訂正方式](../HISTORY_FLOW_OPERATIONS.md#一問一答の公開欠落を避ける案)
+- **外部HTTPS・実機。** ローカルHTTPSとChromiumで保存・同期・弱点分析・ログアウト・消去を再確認した。Cloudのポータル401は外側の未認証拒否。外部の履歴APIとiPhoneは、所有者側のWindows／Tailscaleで起動して4項目を確認する。 [最小チェック](IPHONE-CHECKLIST.md#最終検証の必須4項目)・[証跡](STATUS.md)
+- **次の作業。** テストホストで接続の分離を確認して実試験。並行して運用担当者が本番の適用中Rulesを閲覧し、使用経路を棚卸しする。本番のSheets・Bot・Rules・マージ・デプロイ・課金は個別承認待ち。追加教材の作成は並行扱い。Phase 6は対象外。
+
 ## C-4 Phase 2・4・5／B・C系統（2026-12-01 JST）
 
 作業ブランチ `codex/history-flow-v2-completion`。起点・着手時の最新main `605751138df006f0d404e678e6a4dd48d2f97321`、PR #11反映済み。実装 `1f1b3d8546ae688e82d0f452afad048787455498`。利用者の「公開UIの使い勝手に大きな問題なし」と、Safari・ホーム画面PWAの詳細試験は区別する。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)

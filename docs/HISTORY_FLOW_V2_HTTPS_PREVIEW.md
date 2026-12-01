@@ -4,7 +4,7 @@
 
 | 構成 | 条件・費用 | 検証状況 |
 | --- | --- | --- |
-| Codex Cloud HTTP Preview | プラットフォームが所有者だけに開ける別オリジンのHTTPS URLを発行し、iPhone Safariでそのアクセス制御を通過できる場合。転送先はアプリの1ポートだけ。 | ポート3000は登録済み。HTTPS URLと所有者制御を確認できず、外部公開なし。 |
+| Codex Cloud HTTP Preview | プラットフォームが所有者だけに開ける別オリジンのHTTPS URLを発行し、iPhone Safariでそのアクセス制御を通過できる場合。転送先はアプリの1ポートだけ。 | ポート3000のURLがあり、未認証は401。静的確認版の配信事績がある。現行の履歴ゲートウェイはCloudのポータルで稼働していない。 |
 | 所有者のWindows PCとiPhoneでTailscale Serve | 両方を所有者のtailnetに参加させ、プレビューのHTTPSへの権限を所有者だけに与える。Personalの無償枠は個人・非商用利用で条件を満たす場合のみ。ホストは稼働中に限り利用可能。 | 起動・停止手順あり。Windows実機とtailnetの実接続は未検証。 |
 | 所有者のMac／PCと同じLAN内のHTTPS | ホストとiPhoneを同一の信頼済みLANへ接続し、ホストのファイアウォールで試験端末に限定する。使用するホスト名の証明書を用意し、私設CAならiPhoneでその証明書を明示的に信頼する。サービス契約は不要。 | ローカルLANの代替。証明書の配布・撤去とネットワーク設定を所有者が管理する。実環境は未確認。 |
 
@@ -53,7 +53,7 @@ HTTPS終端 → 127.0.0.1:3000 の静的資産と履歴ゲートウェイ
 
 1. **認証とUID。** HTTPS終端のアクセス制御に加え、プレビューでは登録した所有者だけに短命のセッションを発行する。Cookieは `__Host-`、`HttpOnly`、`Secure`、`SameSite=Strict`、`Path=/` とし失効・ログアウトを扱う。クラウドのアクセス制御が信頼できる所有者IDをアプリに渡せない場合は、ゲートウェイで所有者を再認証する。認証済みセッションにテストUIDを対応付け、匿名アクセスとクライアントからのUID・プロジェクト・接続先の指定を拒否する。
 2. **保存とRules。** 採点確定・再送時はセッションが選んだUIDの試行だけに対し、サーバー側でFirebaseのクライアントSDKとデモRulesを使う。Firestore Admin SDKは使用しない。許可する操作は試行登録、IDでの保存結果確認、件数を制限した履歴取得、明示的な履歴消去に限定する。消去は既存の世代管理を使う。結果不明時は試行IDで確認し、同じ採点メタデータの重複とID衝突を区別する。生答案は送らず、本文・認証トークンをログに含めない。
-3. **CSPとリクエスト。** `connect-src 'self'`、`frame-ancestors 'none'`、`base-uri 'none'`、`form-action 'self'` を配信ヘッダーで設定する。必要なアプリ資産の `script-src` を明示する。変更系は既知のHTTPSオリジンとJSONの型・サイズを検査し、CORSを許可しない。履歴APIと認証は `Cache-Control: private, no-store` とし、Service Workerのキャッシュ対象を版管理された静的資産に絞る。
+3. **CSPとリクエスト。** `connect-src 'self'`、`frame-ancestors 'none'`、`base-uri 'none'`、`form-action 'none'` を配信ヘッダーで設定する。ログイン操作は同一オリジンAPIへの送信で行う。必要なアプリ資産の `script-src` を明示する。変更系は既知のHTTPSオリジンとJSONの型・サイズを検査し、CORSを許可しない。履歴APIと認証は `Cache-Control: private, no-store` とし、Service Workerのキャッシュ対象を版管理された静的資産に絞る。
 4. **接続先の固定。** プレビューではテスト設定だけをバンドルし、ブラウザーからFirebase・Sheets・CDNへの通信をCSPで止める。ゲートウェイは固定のループバック先のみを使い、稼働機のネットワーク制御でも本番Firebase・Sheetsへの送信を止める。クライアントが指定したURLへの転送は設けない。Auth・Firestore・ハブ・UIなどのエミュレータポートはHTTPS終端とネットワークに公開しない。教材を更新する場合は検証済みの静的資産だけを持ち込み、テストBotと接続権限を共有しない。
 5. **リリースと停止。** 別オリジンと独立したService Workerの範囲を使い、試験版であることを表示する。許可した端末でビルドIDとハッシュを照合する。停止時はHTTPS転送とゲートウェイを停止し、セッションを失効させ、必要に応じてテスト履歴、端末のサイトデータとPWAを消去する。
 
@@ -67,4 +67,4 @@ HTTPS終端 → 127.0.0.1:3000 の静的資産と履歴ゲートウェイ
 npm run test:history:browser
 ```
 
-Windowsのスクリプト構文はPowerShellで検査した。Cloudに所有者限定HTTPS URLはなく、Windows上の起動・撤去、実tailnetでの許可／不許可端末、iPhone Safari／PWAは未検証。実機ではオリジン、ビルドID、拒否した端末、保存と再起動後の取得を記録する。 [検証結果](ai-handoff/STATUS.md)・[実機チェックリスト](ai-handoff/IPHONE-CHECKLIST.md)
+Windowsのスクリプト構文はPowerShellで検査した。CloudのHTTPSポータルが返す401は外側の未認証拒否だけを示す。現行ゲートウェイはServeの所有者IDを検証するため、外部履歴試験には所有者側で起動したServe経路を使う。Windows上の起動・撤去、実tailnetでの許可／不許可端末、iPhone Safari／PWAは未検証。実機ではオリジン、ビルドID、拒否した端末、保存と再起動後の取得を記録する。 [検証結果](ai-handoff/STATUS.md)・[実機チェックリスト](ai-handoff/IPHONE-CHECKLIST.md)

@@ -164,3 +164,54 @@ test('a recursive owner grant bypasses a protected collection; the candidate pre
     await assertSucceeds(deleteDoc(progress));
     assert.equal((await assertSucceeds(getDocFromServer(path(db, uid, value.attemptId)))).exists(), true);
 });
+
+test('progress-only rollback freezes stored history and an interrupted reset until the candidate is restored', async () => {
+    const uid = 'rollback_boundary';
+    const db = owner(uid);
+    const item = attempt();
+    const interrupted = { generation: 1, resetting: true };
+    const history = query(collection(db, 'users', uid, 'historyFlowAttempts'), limit(90));
+    await fresh(db, uid);
+    await create(db, uid, item);
+    const original = (await getDocFromServer(path(db, uid, item.attemptId))).data();
+    await setDoc(state(db, uid), interrupted);
+
+    const options = { host: '127.0.0.1', port: 18080 };
+    const rollbackRules = readFileSync(new URL('../firestore.improved.rules', import.meta.url), 'utf8');
+    const rollback = await initializeTestEnvironment({ projectId, firestore: { ...options, rules: rollbackRules } });
+    try {
+        for (const client of [db, owner('other_rollback'), env.unauthenticatedContext().firestore()]) {
+            await assertFails(getDocFromServer(path(client, uid, item.attemptId)));
+            await assertFails(getDocs(query(collection(client, 'users', uid, 'historyFlowAttempts'), limit(90))));
+            await assertFails(getDocFromServer(state(client, uid)));
+        }
+        await assertFails(create(db, uid, attempt({ generation: 1 })));
+        await assertFails(updateDoc(path(db, uid, item.attemptId), { correctCount: 0 }));
+        await assertFails(deleteDoc(path(db, uid, item.attemptId)));
+        await assertFails(updateDoc(state(db, uid), { resetting: false }));
+        await assertFails(deleteDoc(state(db, uid)));
+        for (const [sheetId, key] of [['English', 'id_7'], ['history_questions', 'history_sample']]) {
+            const progress = doc(db, 'users', uid, 'progress', sheetId);
+            await assertSucceeds(setDoc(progress, { [key]: { total: 1 } }));
+            await assertSucceeds(updateDoc(progress, { [key + '.total']: 2 }));
+            assert.equal((await getDocFromServer(progress)).data()[key].total, 2);
+            await assertFails(getDocFromServer(doc(owner('other_rollback'), 'users', uid, 'progress', sheetId)));
+            await assertSucceeds(deleteDoc(progress));
+        }
+        await assertSucceeds(getDocs(collection(db, 'users', uid, 'progress')));
+    } finally {
+        await rollback.cleanup();
+        const reloaded = await initializeTestEnvironment({ projectId, firestore: { ...options, rules } });
+        await reloaded.cleanup();
+    }
+
+    assert.deepEqual((await getDocFromServer(state(db, uid))).data(), interrupted);
+    assert.deepEqual((await getDocFromServer(path(db, uid, item.attemptId))).data(), original);
+    assert.equal((await getDocs(history)).size, 1);
+    await assertFails(create(db, uid, attempt()));
+    await assertFails(create(db, uid, attempt({ generation: 1 })));
+    await assertSucceeds(deleteDoc(path(db, uid, item.attemptId)));
+    await assertSucceeds(setDoc(state(db, uid), { ...interrupted, resetting: false }));
+    await assertFails(create(db, uid, item));
+    await assertSucceeds(create(db, uid, attempt({ generation: 1 })));
+});
