@@ -37,6 +37,7 @@
 | DEC-031・2026-12-01 | 一問一答の公開欠落を避ける改訂は設計候補に留める。承認された新旧ハッシュ、単一の書込み経路、管理・公開の読み戻しと復旧ジャーナルで整合を検証したうえで導入を検討する。教材管理・配信、Rules、長期履歴有効化は個別承認とする。 | [訂正方式](../HISTORY_FLOW_OPERATIONS.md#一問一答の公開欠落を避ける案)・[承認と検証](../HISTORY_FLOW_V2_ROLLOUT.md) |
 | DEC-032・2026-12-01 | C-4 Phase 2・4・5は専用Sheets・Bot・Google認証・Tailscaleを新設せず、モック・エミュレータの証跡に続き、準備したバックアップと既存の本番接続で対象を限定して検証する。実操作・Rules・mainマージ・デプロイは個別承認、課金変更は範囲外。 | 利用者の方針変更・[限定導入と承認](../HISTORY_FLOW_V2_ROLLOUT.md) |
 | DEC-033・2026-12-01 | 利用者確認済みの `firestore.improved.rules` の通常進捗許可を維持する。長文は管理者の期限付き許可とパスワード認証UIDをRulesで照合する。異常時は許可を無効化し、必要なら同じ既存Rulesへ戻して保存済み履歴・世代を保持する。本番のiPhone確認は指定アカウントで行う。 | [Rulesと停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#限定導入用rulesと即時停止) |
+| DEC-034・2026-12-01 | 本番の限定試験は公開済み `ming_ocean_voyages` 第2版・`mixed_route` の1件。公開内容の更新を要しないWeb／履歴試験を先行し、Bot、既存タブ・教材の変更は稼働設定と退避を確認してから別件で承認する。 | [試験対象と今回の承認](../HISTORY_FLOW_V2_ROLLOUT.md) |
 
 `codex/history-flow-v2` の起点は `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の確認に基づく決定を上表に記録した。今回の指示で承認された作業ブランチへの共有とDraft PRを使用する。管理用の履歴・出典を含む教材の登録、公開接続、Firestoreの変更、実機確認用の外部配信は個別の結果と承認に従う。 [STATUS.md](STATUS.md)
 

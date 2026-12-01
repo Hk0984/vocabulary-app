@@ -1,5 +1,18 @@
 # 現在の状態
 
+## C-4 本番導入に向けた読み取り照合（2026-12-01 JST）
+
+リモートで起点 `25df739ab6af072dec0267714acfe43158875930` とmain `605751138df006f0d404e678e6a4dd48d2f97321` を照合。PR #12はDraftで競合なし。Pages公開元はGitHub Actions。現行公開のビルド・デプロイ成功と、差分に自動デプロイ用の変更がないことを確認。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+| 論点 | 確認結果 |
+| --- | --- |
+| 公開資産 | 現行 `597b62db07562b3eb4f5` の42ファイルを再取得して照合しZIPで保存。manifestのSHA-256は `5e22b745ae85ad54e8fc5051f2a5e1b63ba4693744415de154da0a61f56396fc`。現在の正常公開実行と成果物を確認。 |
+| 公開Sheets | `history_questions` 1,551件／13列、`history_flow_public` 61件／21列。XLSXのCRCとデータ形式が正常。管理用2冊はタブ名の確認まで。管理用2冊をCloudへダウンロードする操作は自動承認レビューの拒否で未実行。 |
+| 試験教材 | `ming_ocean_voyages` 第2版。Pages本文とリポジトリが一致。 `validate-draft` は1件・未承認パターン0件、関連一問一答4件は公開列で解決。 |
+| Web候補 | 起点SHAから `rebuild_v1` で `87058cb8e4aa2a8db41c`／44ファイルを再生成。公開中の教材・接続設定・補足データの維持ガード成功。先行のActions実行は `deploy=false`。 |
+| Rules | 候補・停止用ともハッシュが前回と一致し、エミュレータ8件成功（失敗・スキップなし）。適用中ファイルの退避・対象UIDの履歴の退避は管理端末で行う。 |
+| 次の承認 | PR #12のmainマージ。その後、Web公開、Rules、期限付きUID許可は各段階で照合と承認。Bot・Sheetsの変更はこの教材でのSafari／PWA試験から分離し、稼働設定を確認してから提示する。 |
+
 ## C-4 本番限定導入の事前検証（2026-12-01 JST）
 
 起点 `5f41dcba56d6c4b2bf6a5cb84177657e9c79d4ac`、main `605751138df006f0d404e678e6a4dd48d2f97321`。利用者側で実際の本番Rulesが `firestore.improved.rules` と一致することを確認済み。専用Sheets、テストBot、テストGoogle認証、Tailscaleの新設を省略し、承認ごとに対象を限定して本番で検証する方針に変更した。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)・[導入・承認表](../HISTORY_FLOW_V2_ROLLOUT.md)

@@ -1,5 +1,13 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 本番限定導入の対象確定（2026-12-01 JST）
+
+起点 `25df739ab6af072dec0267714acfe43158875930`、main `605751138df006f0d404e678e6a4dd48d2f97321`。公開資産はビルド `597b62db07562b3eb4f5` の42ファイル、公開Sheetsは一問一答1,551件・旧の流れ61件を読み取りで退避・照合した。正常版の公開実行は [46475679058](https://github.com/Hk0984/vocabulary-app/actions/runs/46475679058)。候補 `87058cb8e4aa2a8db41c` の現行教材・接続先維持を検査した。
+
+- 試験の原文1件は「明初の宮廷と対外航海」第2版 `ming_ocean_voyages`、混合パターン `mixed_route`。現行Pagesとリポジトリの原文が一致し、関連する公開一問一答4件を確認。Safari／PWA試験は既存公開版を使うのでBot・Sheetsの更新は前提にしない。 [対象・個別承認](../HISTORY_FLOW_V2_ROLLOUT.md#今回の本番候補と読み取り結果2026-12-01-jst)
+- 既存管理・公開ブックで旧形式のタブを確認。稼働中Botの長文設定と承認記録はホスト側で確認する。自動承認レビューが管理用2冊をCloudのローカルへ保存する操作を拒否したため、非公開の管理データ・承認記録、指定UIDの履歴、適用済みRulesの退避は管理端末で行う。秘密値や履歴本文は共有しない。
+- PR #12のmainマージを次に個別承認する。PagesはActionsの手動公開。マージ後はmainのレビュー成果物を照合し、公開、Rules、期限付きUID許可を順に個別承認する。長文Rulesのエミュレータ再試験8件成功。iPhone実機は許可後。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)・[検証記録](STATUS.md)
+
 ## C-4 方針変更：本番で対象を絞って導入（2026-12-01 JST）
 
 起点 `5f41dcba56d6c4b2bf6a5cb84177657e9c79d4ac`、main `605751138df006f0d404e678e6a4dd48d2f97321`。利用者は公開適用中のRulesが `firestore.improved.rules` と一致することを確認済み。専用Sheets・Discord Bot・Google認証・Tailscaleの新設を今回の前提から外した。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
