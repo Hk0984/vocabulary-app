@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import '../history-flow-v2-history.js';
 
 const core = HistoryFlowV2History;
@@ -66,4 +68,126 @@ test('history tracks recent current revisions and favors a different passage and
     ];
     assert.deepEqual(core.recommendation(report, index), { passageId: 'b', patternId: 'written', tier: 0, text: true });
     assert.equal(core.recommendation(report, index.slice(0, 1)).patternId, 'second');
+});
+
+test('current-revision analysis separates registered classifications, observation kinds and skill from format', () => {
+    const slot = { blankId: 'cause', knowledgeIds: ['policy', 'policy'], attribute: 'relation/cause',
+        format: 'choice', difficulty: 'standard', hintUsed: false, correct: false };
+    const a = { attemptId: 'a1', at: 10, passageId: 'a', unitId: 'asia', patternId: 'first',
+        revision: 2, slots: [slot, { ...slot, blankId: 'result', attribute: 'relation/result', correct: true }],
+        perfect: false, totalSlots: 2, correctCount: 1 };
+    const a2 = { ...a, attemptId: 'a2', at: 20, slots: [{ ...slot, hintUsed: true, correct: true }],
+        perfect: true, totalSlots: 1, correctCount: 1 };
+    const entries = [{ id: 'a', revision: 2, area_codes: 'geo.east;geo.east;geo.south', period_codes: 'early_modern' },
+        { id: 'b', revision: 1 }];
+    const r = core.summarize([a2, a, { ...a, revision: 1 }], entries);
+    assert.equal(r.knowledge.get('policy').correct, 1.5);
+    assert.equal(r.knowledge.get('policy').total, 2);
+    assert.deepEqual([...r.regions].map(([id, score]) => [id, score.correct, score.total]),
+        [['geo.east', 2, 3], ['geo.south', 2, 3]]);
+    assert.equal(r.periods.get('early_modern').last, 20);
+    assert.equal(r.difficulty.get('standard').total, 3);
+    assert.equal(r.attemptKinds.get('first_observed').total, 2);
+    assert.equal(r.attemptKinds.get('retry').total, 1);
+    assert.equal(r.hints.get('used').total, 1);
+    assert.equal(r.attributes.get('relation/result').total, 1);
+    assert.equal(r.formats.get('choice').total, 3);
+    assert.deepEqual(r.status.reviewed.map(entry => entry.id), ['a']);
+    assert.deepEqual(r.status.untouched.map(entry => entry.id), ['b']);
+    assert.deepEqual(core.assess(r.knowledge.get('policy')), { state: 'insufficient', estimate: null });
+    assert.deepEqual(core.assess({ correct: 2, total: 3 }), { state: 'weak', estimate: 4 / 7 });
+    assert.equal(core.assess({ correct: 3, total: 3 }).state, 'observed');
+    assert.equal(core.assess({ correct: 3, total: 3 }, { minimum: 4 }).state, 'insufficient');
+});
+
+test('up to 500 passages preserve knowledge transfer and prioritize the missed relation', () => {
+    const miss = { blankId: 'purpose', knowledgeIds: ['reform'], attribute: 'relation/purpose', format: 'choice', correct: false };
+    const trial = { attemptId: 'last', at: 1, passageId: 'p0', revision: 1, patternId: 'original',
+        totalSlots: 1, correctCount: 0, perfect: false, unitId: 'unit', slots: [miss] };
+    const sizes = [15, 50, 100, 300, 500];
+    for (const size of sizes) {
+        const entries = Array.from({ length: size }, (_, i) => ({ id: 'p' + i, revision: 1 }));
+        const index = entries.map(entry => ({ ...entry, patterns: Array.from({ length: 5 }, (_, i) => ({
+            id: 'p' + i, slots: [{ ...miss, format: 'text', attribute: 'concept/term',
+                knowledgeIds: entry.id === 'p0' || entry.id === 'p1' ? ['reform'] : ['unrelated'] }]
+        })) }));
+        index.at(-1).patterns[4].slots = [{ ...miss, format: 'text' }];
+        const report = core.summarize([trial], entries);
+        const start = performance.now();
+        assert.deepEqual(core.recommendation(report, index), { passageId: entries.at(-1).id, patternId: 'p4', tier: 0, text: true });
+        assert.ok(performance.now() - start < 1000);
+    }
+});
+
+test('pilot transport observes only its own grant and disables capture on revocation or account switch', async () => {
+    const calls = [], watches = [], storage = new Map();
+    const document = { getElementById: () => ({ style: { display: '' } }) };
+    const window = { isSecureContext: true, HistoryFlowV2History: core, document, addEventListener() {},
+        crypto: { randomUUID: () => 'pilot_attempt' },
+        localStorage: { get length() { return storage.size; }, key: i => [...storage.keys()][i],
+            getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+            removeItem: key => storage.delete(key) } };
+    vm.runInNewContext(await readFile(new URL('../history-flow-v2-client.js', import.meta.url), 'utf8'),
+        { window, setTimeout, clearTimeout });
+    let authChanged;
+    const app = { options: { projectId: 'emulator-test-fixture' } };
+    const user = uid => ({ uid, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
+    const auth = { app, currentUser: user('ordinary'), onAuthStateChanged(handler) { authChanged = handler; } };
+    const userPath = uid => ({ collection(name) {
+        return { doc(id) {
+            return {
+                async get(options) {
+                    calls.push([uid, name, id, 'get', options.source]);
+                    return { exists: true, data: () => ({ generation: 0, resetting: false }) };
+                },
+                async set() { calls.push([uid, name, id, 'create']); throw new Error('offline'); }
+            };
+        } };
+    } });
+    const db = { app, collection(name) {
+        if (name === 'users') return { doc: userPath };
+        assert.equal(name, 'historyFlowPilot');
+        return { doc(uid) { return { onSnapshot(options, accept) {
+            assert.equal(options.includeMetadataChanges, true);
+            const watch = { uid, accept, closed: false };
+            watches.push(watch);
+            return () => { watch.closed = true; };
+        } }; } };
+    } };
+    const { productionPilot } = window.HistoryFlowV2Client;
+    assert.equal(productionPilot(auth, db, () => null, 'wrong-project'), undefined);
+    const pilot = productionPilot(auth, db, () => null, app.options.projectId);
+    const reports = [];
+    pilot.observe(status => reports.push(status));
+    authChanged();
+    assert.equal(watches.length, 0, 'ordinary application screens make no grant reads');
+    pilot.open();
+    assert.equal(watches[0].uid, 'ordinary');
+    const permit = { enabled: true, expiresAt: { toMillis: () => Date.now() + 60000 } };
+    const snapshot = (data, fromCache = false) => ({ metadata: { fromCache }, data: () => data });
+    watches[0].accept(snapshot(permit, true));
+    assert.equal(pilot.capture(), null);
+    watches[0].accept(snapshot(undefined));
+    assert.equal(watches[0].closed, true);
+    assert.deepEqual(calls, []);
+    auth.currentUser = user('designated');
+    authChanged();
+    assert.equal(watches[1].uid, 'designated');
+    watches[1].accept(snapshot(permit));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pilot.capture().uid, 'designated');
+    assert.deepEqual(calls[0], ['designated', 'historyFlowControl', 'state', 'get', 'server']);
+    const ticket = pilot.capture();
+    await pilot.save(ticket, { attemptId: ticket.attemptId, generation: 0, correctCount: 1, totalSlots: 2 });
+    assert.equal(storage.has('history-flow-v2-pilot-pending:designated:pilot_attempt'), true);
+    watches[1].accept(snapshot({ ...permit, enabled: false }));
+    assert.equal(watches[1].closed, true);
+    assert.equal(pilot.capture(), null);
+    assert.equal(reports.at(-1).uid, null);
+    assert.equal(reports.at(-1).pending, 0);
+    auth.currentUser = { ...user('guest'), isAnonymous: true };
+    authChanged();
+    assert.equal(watches.length, 2);
+    watches[1].accept(snapshot(permit));
+    assert.equal(pilot.capture(), null);
 });

@@ -4,6 +4,7 @@
     const demoProject = 'demo-vocab-app-security';
     const syncError = '履歴を保存できませんでした。採点結果を表示したまま再試行できます。';
     const idOrder = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    const weaknessDefaults = Object.freeze({ minimum: 3, threshold: 0.7 });
 
     function attempt(exercise, grade, { attemptId, generation, mode }) {
         const { passage, pattern, blanks } = exercise;
@@ -55,9 +56,9 @@
         }
     }
 
-    function outbox(storage) {
+    function outbox(storage, namespace = 'history-flow-v2-demo-pending:') {
         const memory = new Map();
-        const prefix = uid => 'history-flow-v2-demo-pending:' + uid + ':';
+        const prefix = uid => namespace + uid + ':';
         return {
             put(uid, data) {
                 const key = prefix(uid) + data.attemptId;
@@ -101,60 +102,89 @@
     }
 
     function summarize(attempts, entries) {
-        const versions = new Map(entries.map(item => [item.id, item.revision]));
-        const result = Object.fromEntries(['passages', 'units', 'blanks', 'knowledge', 'attributes', 'formats']
+        const catalog = new Map(entries.map(item => [item.id, item]));
+        const result = Object.fromEntries(['passages', 'units', 'regions', 'periods', 'blanks', 'knowledge',
+            'attributes', 'formats', 'difficulty', 'attemptKinds', 'hints']
             .map(key => [key, new Map()]));
         const latest = new Map();
+        const priorMisses = new Set();
         const perfect = { correct: 0, total: 0 };
         let archived = 0;
-        for (const item of [...attempts].sort((a, b) => b.at - a.at || idOrder(a.attemptId, b.attemptId))) {
-            if (versions.get(item.passageId) !== item.revision) {
+        for (const item of [...attempts].sort((a, b) => a.at - b.at || idOrder(b.attemptId, a.attemptId))) {
+            const entry = catalog.get(item.passageId);
+            if (entry?.revision !== item.revision) {
                 archived += 1;
                 continue;
             }
-            if (!latest.has(item.passageId)) latest.set(item.passageId, item);
+            const kind = latest.has(item.passageId) ? 'retry' : 'first_observed';
+            latest.set(item.passageId, item);
+            if (!item.perfect) priorMisses.add(item.passageId);
             perfect.correct += Number(item.perfect);
             perfect.total += 1;
             const passage = observe(result.passages, item.passageId, item.correctCount, item.totalSlots, item.at);
             passage.perfect = (passage.perfect ?? 0) + Number(item.perfect);
             passage.attempts = (passage.attempts ?? 0) + 1;
             observe(result.units, item.unitId, item.correctCount, item.totalSlots, item.at);
+            for (const [group, field] of [['regions', 'area_codes'], ['periods', 'period_codes']]) {
+                for (const code of new Set((entry[field] || '').split(';').filter(Boolean))) {
+                    observe(result[group], code, item.correctCount, item.totalSlots, item.at);
+                }
+            }
+            observe(result.attemptKinds, kind, item.correctCount, item.totalSlots, item.at);
             const knowledge = new Map();
             for (const slot of item.slots) {
                 const correct = Number(slot.correct);
                 observe(result.blanks, item.passageId + '/' + slot.blankId, correct, 1, item.at);
                 observe(result.attributes, slot.attribute, correct, 1, item.at);
                 observe(result.formats, slot.format, correct, 1, item.at);
+                if (slot.difficulty) observe(result.difficulty, slot.difficulty, correct, 1, item.at);
+                if (typeof slot.hintUsed === 'boolean') observe(result.hints, slot.hintUsed ? 'used' : 'unused', correct, 1, item.at);
                 for (const id of new Set(slot.knowledgeIds)) observe(knowledge, id, correct, 1, item.at);
             }
             for (const group of knowledge.values()) observe(result.knowledge, group.id, group.correct / group.total, 1, item.at);
         }
-        return { ...result, latest, archived, perfect, untouched: entries.filter(item => !latest.has(item.id)) };
+        const status = Object.fromEntries(['untouched', 'incorrect', 'reviewed', 'correct'].map(key => [key, []]));
+        for (const entry of entries) {
+            const attempt = latest.get(entry.id);
+            const key = !attempt ? 'untouched' : !attempt.perfect ? 'incorrect' : priorMisses.has(entry.id) ? 'reviewed' : 'correct';
+            status[key].push(entry);
+        }
+        return { ...result, latest, archived, perfect, status, untouched: status.untouched };
     }
 
-    function recommendation(summary, candidates) {
-        const recentFailures = [...summary.latest.values()].filter(item => !item.perfect)
-            .sort((a, b) => {
-                const priority = item => Math.min(1, ...item.slots.filter(slot => !slot.correct).flatMap(slot =>
-                    slot.knowledgeIds.map(id => summary.knowledge.get(id)).filter(score => score?.total >= 3)
-                        .map(score => (score.correct + 2) / (score.total + 4))));
-                return priority(a) - priority(b) || b.at - a.at || idOrder(a.passageId, b.passageId);
-            });
-        const input = recentFailures[0];
+    function assess(score, { minimum = weaknessDefaults.minimum, threshold = weaknessDefaults.threshold } = {}) {
+        if (!score || score.total < minimum) return { state: 'insufficient', estimate: null };
+        const estimate = (score.correct + 2) / (score.total + 4);
+        return { state: estimate < threshold ? 'weak' : 'observed', estimate };
+    }
+
+    function recommendation(summary, candidates, settings) {
+        const priority = item => Math.min(1, ...item.slots.filter(slot => !slot.correct).flatMap(slot =>
+            [summary.attributes.get(slot.attribute), ...slot.knowledgeIds.map(id => summary.knowledge.get(id))]
+                .map(score => assess(score, settings)).filter(score => score.state === 'weak').map(score => score.estimate)));
+        const input = [...summary.latest.values()].filter(item => !item.perfect)
+            .map(item => ({ item, value: priority(item) }))
+            .sort((a, b) => a.value - b.value || b.item.at - a.item.at || idOrder(a.item.passageId, b.item.passageId))[0]?.item;
         if (!input) return null;
         const misses = input.slots.filter(slot => !slot.correct);
         const ids = new Set(misses.flatMap(slot => slot.knowledgeIds));
-        const transferToText = misses.some(slot => slot.format !== 'text');
+        const needsTransfer = (slot, miss) => slot.format !== miss.format && miss.knowledgeIds.some(id => slot.knowledgeIds.includes(id));
+        const sameContext = (slot, miss) => slot.attribute === miss.attribute && miss.knowledgeIds.some(id => slot.knowledgeIds.includes(id));
         const choices = candidates.flatMap(entry => entry.patterns.map(pattern => {
             const matches = pattern.slots.filter(slot => slot.knowledgeIds.some(id => ids.has(id)));
             if (entry.id !== input.passageId && !matches.length) return null;
-            const text = transferToText && (matches.length ? matches : pattern.slots).some(slot => slot.format === 'text');
+            const context = matches.some(slot => misses.some(miss => sameContext(slot, miss)));
+            const transfer = matches.some(slot => misses.some(miss => needsTransfer(slot, miss)));
+            const text = matches.some(slot => slot.format === 'text' && misses.some(miss => needsTransfer(slot, miss)));
             const tier = entry.id !== input.passageId ? 0 : pattern.id !== input.patternId ? 1 : 2;
-            return { passageId: entry.id, patternId: pattern.id, tier, text };
+            return { passageId: entry.id, patternId: pattern.id, tier, text, context, transfer };
         })).filter(Boolean);
-        return choices.sort((a, b) => a.tier - b.tier || Number(b.text) - Number(a.text) ||
-            idOrder(a.passageId, b.passageId) || idOrder(a.patternId, b.patternId))[0] || null;
+        const best = choices.sort((a, b) => a.tier - b.tier || Number(b.context) - Number(a.context) ||
+            Number(b.transfer) - Number(a.transfer) || Number(b.text) - Number(a.text) ||
+            idOrder(a.passageId, b.passageId) || idOrder(a.patternId, b.patternId))[0];
+        return best ? { passageId: best.passageId, patternId: best.patternId, tier: best.tier, text: best.text } : null;
     }
 
-    root.HistoryFlowV2History = Object.freeze({ demoProject, syncError, attempt, decodeSlots, sameAttempt, persist, outbox, summarize, recommendation });
+    root.HistoryFlowV2History = Object.freeze({ demoProject, syncError, attempt, decodeSlots, sameAttempt, persist, outbox,
+        summarize, assess, recommendation });
 })(globalThis);

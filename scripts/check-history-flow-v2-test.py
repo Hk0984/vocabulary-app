@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 PROJECT = 'demo-vocab-app-security'
 FIELDS = {'sheets', 'discord', 'firebase_project', 'preview_origin'}
+OPTIONAL_SHEETS = {'qa_sheets', 'legacy_flow_sheets'}
+SHEET_ID = r'[A-Za-z0-9_-]{10,128}'
 
 
 def identifiers(value, pattern, count=None):
@@ -34,11 +36,17 @@ def check(profile):
     if not isinstance(profile, dict) or set(profile) != {'test', 'production'}:
         raise ValueError('テスト先と運用側インベントリの両方が必要です。')
     test, production = profile['test'], profile['production']
-    if (not isinstance(test, dict) or not isinstance(production, dict) or set(test) != FIELDS
+    if (not isinstance(test, dict) or not isinstance(production, dict)
+            or not FIELDS <= test.keys() <= FIELDS | OPTIONAL_SHEETS
             or set(production) != {'sheets', 'discord', 'firebase_projects', 'preview_origins'}):
         raise ValueError('既知の接続先を全項目指定してください。')
-    sheets = identifiers(test['sheets'], r'[A-Za-z0-9_-]{10,128}', 2)
-    live_sheets = identifiers(production['sheets'], r'[A-Za-z0-9_-]{10,128}')
+    sheets = identifiers(test['sheets'], SHEET_ID, 2)
+    for key in OPTIONAL_SHEETS & test.keys():
+        extra = identifiers(test[key], SHEET_ID, 2)
+        if sheets & extra:
+            raise ValueError('テストの教材種別ごとにSheetsを分離してください。')
+        sheets.update(extra)
+    live_sheets = identifiers(production['sheets'], SHEET_ID)
     if sheets & live_sheets:
         raise ValueError('テストSheetsと本番Sheetsが重複しています。')
     if not isinstance(test['discord'], dict) or set(test['discord']) != {'bot_id', 'guild_id'}:
@@ -59,17 +67,35 @@ def check(profile):
 def check_bot_targets(profile, variables):
     """Check only non-secret routing variables in a clean, test-only shell."""
     test, production = profile['test'], profile['production']
-    if (variables.get('HISTORY_ENVIRONMENT_FILE') or variables.get('HISTORY_ENVIRONMENT')
-            or variables.get('FLOW_V2_ENABLED') != '1'):
-        raise ValueError('テスト専用シェルで直接設定し、環境プロファイルの自動選択を解除してください。')
+    if variables.get('FLOW_V2_ENABLED') != '1':
+        raise ValueError('テスト専用シェルで長文機能を有効にしてください。')
     long = [variables.get('FLOW_V2_ADMIN_SPREADSHEET_ID'), variables.get('FLOW_V2_PUBLIC_SPREADSHEET_ID')]
     if long != test['sheets'] or variables.get('DISCORD_GUILD_ID') != test['discord']['guild_id']:
         raise ValueError('Botの長文管理先・公開先またはDiscordサーバーがテスト先と一致しません。')
     regular = [variables.get('GOOGLE_SHEETS_SPREADSHEET_ID'), variables.get('PUBLIC_QUESTIONS_SPREADSHEET_ID')]
     old = [variables.get('FLOW_ADMIN_SPREADSHEET_ID'), variables.get('FLOW_PUBLIC_SPREADSHEET_ID')]
-    if any(old) or variables.get('FLOW_ADMIN_SHEET_NAME') or variables.get('FLOW_PUBLIC_SHEET_NAME'):
-        raise ValueError('今回のテスト用Botでは旧FLOWの接続指定を解除してください。')
-    targets = identifiers(regular + long, r'[A-Za-z0-9_-]{10,128}', 4)
+    old_titles = [variables.get('FLOW_ADMIN_SHEET_NAME'), variables.get('FLOW_PUBLIC_SHEET_NAME')]
+    if 'legacy_flow_sheets' in test:
+        if old != test['legacy_flow_sheets'] or old_titles != ['history_flow_admin', 'history_flow_public']:
+            raise ValueError('旧FLOWのテスト専用IDとタブ名が一致しません。')
+    elif any(old + old_titles):
+        raise ValueError('指定されていない旧FLOW接続先を解除してください。')
+    config, name = variables.get('HISTORY_ENVIRONMENT_FILE'), variables.get('HISTORY_ENVIRONMENT')
+    if config or name:
+        if not config or not name or 'qa_sheets' not in test or any(regular):
+            raise ValueError('一問一答の分離プロファイルとテストID明記が必要です。直接設定は解除してください。')
+        bot_dir = Path(__file__).resolve().parents[1] / 'bot'
+        if str(bot_dir) not in sys.path:
+            sys.path.insert(0, str(bot_dir))
+        from history_environment import load_profile, repository_path
+        try:
+            selected = load_profile(repository_path(config), name)
+        except (OSError, ValueError, TypeError, KeyError):
+            raise ValueError('一問一答の分離プロファイルが不正です。') from None
+        regular = [selected['management_spreadsheet_id'], selected['public_spreadsheet_id']]
+    if 'qa_sheets' in test and regular != test['qa_sheets']:
+        raise ValueError('一問一答の管理・公開IDがテスト先と一致しません。')
+    targets = identifiers(regular + long + (old if 'legacy_flow_sheets' in test else []), SHEET_ID)
     if targets.intersection(production['sheets']):
         raise ValueError('BotのSheets接続先と本番のインベントリが重複しています。')
     if not re.fullmatch(r'[1-9][0-9]{15,19}(\s*,\s*[1-9][0-9]{15,19})*', variables.get('ADMIN_USER_IDS', '')):

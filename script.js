@@ -100,6 +100,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         );
 
         auth.onAuthStateChanged(handleAuthStateChanged);
+        const pilot = window.HistoryFlowV2Client?.productionPilot(auth, db, firebase.firestore.FieldValue?.serverTimestamp,
+            FIREBASE_CONFIG.projectId);
+        if (pilot) {
+            window.HistoryFlowV2Pilot = pilot;
+            window.dispatchEvent(new Event("history-flow-pilot-ready"));
+        }
 
     } catch (error) {
 

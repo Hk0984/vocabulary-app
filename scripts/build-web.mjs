@@ -10,6 +10,7 @@ import '../history-flow-v2-catalog.js';
 import { loadHistoryQuizCsv, readHistoryQuizCsv } from './history-quiz-details.mjs';
 
 const flowV2 = globalThis.HistoryFlowV2Catalog;
+export const HISTORY_REVIEW_INDEX = flowV2.reviewIndexFile;
 export const HISTORY_DEMO_SDK = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
 export const WEB_FILES = Object.freeze([
     'index.html', 'style.css', 'script.js', 'history-config.js', 'history_questions.js',
@@ -17,6 +18,7 @@ export const WEB_FILES = Object.freeze([
     'attribute-tags.js', 'choice-dictionary.json', 'history-flow.js', 'history-flow-ui.js', 'history-flow-data.json',
     'history-flow-config.js', 'history-flow-source.js',
     'history-flow-v2.js', 'history-flow-v2-catalog.js', 'history-flow-v2-ui.js', 'history-flow-v2-history.js',
+    'history-flow-v2-client.js',
     'history-flow-v2.css', flowV2.catalogFile,
     'pwa.js', 'sw.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'
 ]);
@@ -104,6 +106,11 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
         assets.delete(name);
     }
     for (const [name, bytes] of assets) files.set(name, bytes);
+    const { entries } = parsePublicJson(files.get(flowV2.catalogFile), flowV2.catalogFile);
+    const reviewIndex = Buffer.from(JSON.stringify(entries.map(({ id }) =>
+        flowV2.describeReview(parsePublicJson(files.get(flowV2.pathFor(id)), id)))) + '\n');
+    if (reviewIndex.length > flowV2.maxReviewIndexBytes) throw new Error('Public review index exceeds its size limit');
+    files.set(HISTORY_REVIEW_INDEX, reviewIndex);
     if (emulatorPreview) {
         if (publicConfig !== null || sourceDir === projectRoot) throw new Error('Use the isolated demo preview builder');
         for (const name of HISTORY_DEMO_SDK) files.set(name, await readPublicAsset(sourceDir, name, 1024 * 1024));

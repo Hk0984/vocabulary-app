@@ -5,7 +5,13 @@
       "inputs": {
         "deploy": { "description": "Replace the existing production Pages site", "type": "boolean", "default": false },
         "history_environment": { "description": "History data environment (rebuild requires reviewed public config)", "type": "choice", "options": ["legacy", "rebuild_v1"], "default": "legacy" },
-        "confirmation": { "description": "For deployment only: type REPLACE_PRODUCTION", "type": "string", "default": "" }
+        "confirmation": { "description": "For deployment only: type REPLACE_PRODUCTION", "type": "string", "default": "" },
+        "material_commit": { "description": "Optional immutable commit with the two release-input files", "type": "string", "default": "" },
+        "material_sha256": { "description": "Discord-verified SHA-256 of the public passage snapshot", "type": "string", "default": "" },
+        "material_qa_sha256": { "description": "Discord-verified SHA-256 of the public 13-column quiz export", "type": "string", "default": "" },
+        "material_quiz_sha256": { "description": "Optional administrator-approved SHA-256 of the reviewed 22-column quiz additions", "type": "string", "default": "" },
+        "material_base": { "description": "Current production build ID when reviewing changes", "type": "string", "default": "" },
+        "material_review_build": { "description": "For material deployment: build ID from the reviewed candidate run", "type": "string", "default": "" }
       }
     }
   },
@@ -21,8 +27,15 @@
         { "uses": "actions/setup-node@v6", "with": { "node-version": "24" } },
         { "name": "Install pinned test dependencies", "run": "npm ci --ignore-scripts" },
         { "name": "Verify Pages source before approved deployment", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION'", "env": { "GITHUB_TOKEN": "${{ github.token }}" }, "run": "node scripts/check-pages-release.mjs" },
-        { "name": "Verify packaging and cache behavior", "run": "node --test tests/web-build.test.mjs tests/service-worker.test.mjs" },
-        { "name": "Build allowlisted web assets", "env": { "HISTORY_ENVIRONMENT": "${{ inputs.history_environment }}" }, "run": "case \"$HISTORY_ENVIRONMENT\" in rebuild_v1) node scripts/build-web.mjs --history-public-config config/history-public-rebuild.json ;; legacy) node scripts/build-web.mjs ;; *) echo 'Unknown history environment'; exit 1 ;; esac" },
+        { "name": "Verify packaging, cache behavior and study regressions", "run": "npm test" },
+        {"name": "Stage confirmed materials", "if": "inputs.material_commit != '' || inputs.material_sha256 != '' || inputs.material_qa_sha256 != '' || inputs.material_quiz_sha256 != '' || inputs.material_base != '' || inputs.material_review_build != ''", "env": {"GH_TOKEN": "${{ github.token }}", "MATERIAL_COMMIT": "${{ inputs.material_commit }}", "MATERIAL_SHA256": "${{ inputs.material_sha256 }}", "MATERIAL_QA_SHA256": "${{ inputs.material_qa_sha256 }}", "MATERIAL_QUIZ_SHA256": "${{ inputs.material_quiz_sha256 }}", "MATERIAL_BASE": "${{ inputs.material_base }}"}, "run": "mkdir -p dist && python3 scripts/stage-history-material-release.py stage --base \"$MATERIAL_BASE\" --out dist/material"},
+        {"name": "Back up the current public build", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION' && inputs.material_commit == ''", "run": "mkdir -p dist && python3 scripts/stage-history-material-release.py backup --out dist/material"},
+        {"name": "Build allowlisted web assets", "env": {"HISTORY_ENVIRONMENT": "${{ inputs.history_environment }}"}, "run": "extra=(); if test -d dist/material/review; then extra+=(--history-flow-v2-review-assets dist/material/review); fi\nif test -f dist/material/history-quiz-reviewed.csv; then extra+=(--history-quiz-csv dist/material/history-quiz-reviewed.csv); fi\ncase \"$HISTORY_ENVIRONMENT\" in rebuild_v1) node scripts/build-web.mjs --history-public-config config/history-public-rebuild.json \"${extra[@]}\" ;; legacy) node scripts/build-web.mjs \"${extra[@]}\" ;; *) echo 'Unknown history environment'; exit 1 ;; esac"},
+        {"name": "Prevent accidental material rollback", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION' && inputs.material_commit == ''", "run": "python3 scripts/stage-history-material-release.py guard --out dist/material --web dist/web"},
+        {"name": "Keep existing connections and static materials", "if": "inputs.material_commit != ''", "run": "python3 scripts/stage-history-material-release.py guard-material --out dist/material --web dist/web"},
+        {"name": "Require the reviewed material build ID", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION' && inputs.material_commit != ''", "env": {"REVIEW_BUILD": "${{ inputs.material_review_build }}"}, "run": "python3 scripts/stage-history-material-release.py review-build --out dist/material --web dist/web --base \"$REVIEW_BUILD\""},
+        {"name": "Recheck the production baseline", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION'", "run": "python3 scripts/stage-history-material-release.py check --out dist/material"},
+        {"name": "Save the previous public assets", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION'", "uses": "actions/upload-artifact@v4", "with": {"name": "web-backup-${{ github.run_id }}-${{ github.run_attempt }}", "path": "dist/material/backup", "if-no-files-found": "error", "retention-days": 7}},
         { "name": "Upload review artifact (no deployment)", "uses": "actions/upload-artifact@v4", "with": { "name": "web-review-${{ github.run_id }}-${{ github.run_attempt }}", "path": "dist/web", "if-no-files-found": "error", "retention-days": 7 } },
         { "name": "Prepare approved production artifact", "if": "github.ref == 'refs/heads/main' && inputs.deploy == true && inputs.confirmation == 'REPLACE_PRODUCTION'", "uses": "actions/upload-pages-artifact@v4", "with": { "name": "github-pages-${{ github.run_id }}-${{ github.run_attempt }}", "path": "dist/web" } }
       ]
@@ -34,6 +47,17 @@
       "permissions": { "pages": "write", "id-token": "write" },
       "environment": { "name": "github-pages", "url": "${{ steps.deployment.outputs.page_url }}" },
       "steps": [{ "name": "Replace production Pages (explicit approval required)", "id": "deployment", "uses": "actions/deploy-pages@v4", "with": { "artifact_name": "github-pages-${{ github.run_id }}-${{ github.run_attempt }}" } }]
+    },
+    "verify": {
+      "needs": "deploy",
+      "runs-on": "ubuntu-latest",
+      "permissions": { "contents": "read" },
+      "steps": [
+        { "uses": "actions/checkout@v6", "with": { "persist-credentials": false } },
+        { "uses": "actions/setup-node@v6", "with": { "node-version": "24" } },
+        { "uses": "actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0", "with": { "name": "web-review-${{ github.run_id }}-${{ github.run_attempt }}", "path": "dist/expected" } },
+        { "name": "Verify the deployed hashes", "run": "python3 scripts/stage-history-material-release.py verify --out dist/material --web dist/expected" }
+      ]
     }
   }
 }

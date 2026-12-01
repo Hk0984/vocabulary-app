@@ -817,8 +817,8 @@
     <div id="flowV2Settings" class="flow-v2-card" hidden>
         <p id="flowV2SessionNote" class="flow-v2-note">試験版です。学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
         <details id="flowV2Demo" class="flow-v2-details" hidden>
-            <summary>長文履歴・弱点分析（デモ）</summary>
-            <p>デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
+            <summary id="flowV2DemoTitle">長文履歴・弱点分析（デモ）</summary>
+            <p id="flowV2DemoNote">デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
             <form id="flowV2DemoLogin" class="flow-v2-fields" autocomplete="off">
                 <label>テスト用メール <input id="flowV2DemoEmail" type="email" placeholder="name@example.test" required></label>
                 <label>テスト用パスワード <input id="flowV2DemoPassword" type="password" minlength="8" maxlength="128" required></label>
@@ -971,6 +971,7 @@
 <script src="history-flow-config.js"></script>
 <script src="history-flow-source.js"></script>
 <script src="history-flow-v2-history.js"></script>
+<script src="history-flow-v2-client.js"></script>
 <script src="script.js"></script>
 <script src="history-flow-ui.js"></script>
 <script src="history-flow-v2.js"></script>

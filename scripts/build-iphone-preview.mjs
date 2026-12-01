@@ -101,17 +101,12 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emu
         if (emulatorPreview || gatewayPreview) {
             const { entries } = JSON.parse(await read('history-flow-v2-catalog.json'));
             const related = new Set();
-            const index = await Promise.all(entries.map(async ({ id, revision }) => {
+            const index = await Promise.all(entries.map(async ({ id }) => {
                 const passage = JSON.parse(await read(`history-flow-v2-content/${id}.json`));
                 for (const subject of [passage, ...passage.blanks]) {
                     for (const linkedId of subject.history_question_ids || []) related.add(linkedId);
                 }
-                const byId = new Map(passage.blanks.map(blank => [blank.id, blank]));
-                return { id, revision, patterns: passage.patterns.map(pattern => ({
-                    id: pattern.id, slots: pattern.slots.map(slot => ({
-                        format: slot.format, knowledgeIds: byId.get(slot.blank_id).knowledge_ids || []
-                    }))
-                })) };
+                return globalThis.HistoryFlowV2Catalog.describeReview(passage);
             }));
             if (pilotQuestions === null) {
                 const csv = await readHistoryQuizCsv(path.join(project, 'config/history-quiz-reviewed.csv'));
@@ -121,7 +116,7 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emu
             demoCode = 'window.HISTORY_FLOW_DEMO_INDEX = ' + JSON.stringify(index) + ';\n' +
                 await readFile(path.join(project, 'scripts', gatewayPreview ? 'history-flow-preview-transport.js' :
                     'history-flow-demo-bootstrap.js'), 'utf8') + '\n' +
-                await readFile(path.join(project, 'scripts/history-flow-demo-client.js'), 'utf8') + '\n';
+                'window.HistoryFlowDemo = window.HistoryFlowV2Client.create(historyFlowDemoTransport);\n';
         }
         const emulatorOrigins = emulatorPreview ? ['http://127.0.0.1:18080', 'http://127.0.0.1:19099'] : [];
         await write('script.js', demoCode + '(' + previewServices.toString() + ')(' +

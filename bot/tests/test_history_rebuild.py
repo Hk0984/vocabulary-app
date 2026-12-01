@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'bot'))
 from history_classification import BASE_HEADERS,HEADERS,MANAGEMENT_HEADERS
 from history_data import validate_table,reconcile_tables,question_digest
-from history_environment import load_profile,active_profile,require_approved,read_local_json
+from history_environment import ApprovalRequiredError, approve_batch, load_profile,active_profile,require_approved,read_local_json
 from public_questions import publish_drafts_safely,repair_published_rows
 import history_bot
 spec=importlib.util.spec_from_file_location('history_rebuild',ROOT/'scripts/history-rebuild.py')
@@ -30,6 +30,23 @@ class RebuildTests(unittest.TestCase):
         self.reviews.write_text(json.dumps({'schema_version':'1.0','id_prefix':PREFIX,'questions':{self.row['id']:entry}}),encoding='utf-8')
     def config(self):
         return {'schema_version':'1.0','legacy_spreadsheet_ids':['old-private','old-public'],'environments':{'rebuild_v1':{'management_spreadsheet_id':'new-private','management_sheet_name':'sheet','public_spreadsheet_id':'new-public','public_sheet_name':'sheet','id_prefix':PREFIX,'review_file':'reviews.json'}}}
+    def test_admin_attestation_binds_qa_approval_to_version_and_actor(self):
+        self.write_manifest(False)
+        plan, ids = approve_batch(self.profile, [self.private], 'b', 'admin')
+        self.assertEqual(ids, [self.row['id']])
+        with self.assertRaises(ApprovalRequiredError):
+            require_approved([self.row], self.profile)
+        for actor, rows in [
+            ('other', [self.private]), ('admin', [{**self.private, 'explanation': '訂正'}]),
+            ('admin', [self.private, {**self.private, 'batch_id': 'other'}]),
+            ('admin', [{**self.private, 'status': 'published'}]),
+        ]:
+            with self.subTest(actor=actor, rows=rows), self.assertRaises(ApprovalRequiredError):
+                approve_batch(self.profile, rows, 'b', actor, plan)
+        approve_batch(self.profile, [self.private], 'b', 'admin', plan)
+        require_approved([self.row], self.profile)
+        with self.assertRaises(ApprovalRequiredError):
+            approve_batch(self.profile, [self.private], 'b', 'admin', plan)
     def csv_file(self,name,headers,rows):
         path=self.root/name
         with path.open('w',encoding='utf-8',newline='')as f:w=csv.writer(f);w.writerow(headers);w.writerows(rows)

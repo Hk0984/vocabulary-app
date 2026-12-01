@@ -1,5 +1,8 @@
 import copy
+import csv
+import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,11 +15,15 @@ from flow_schema import FlowError
 from flow_store import digest
 from flow_v2_sheets import FlowV2Sheets, FlowV2Targets
 from flow_v2_store import FlowV2Store
+from history_classification import HEADERS
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('prepare_flow_v2', ROOT / 'scripts/prepare-history-flow-v2.py')
 release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
+STAGE_SPEC = importlib.util.spec_from_file_location('stage_history_material', ROOT / 'scripts/stage-history-material-release.py')
+stage = importlib.util.module_from_spec(STAGE_SPEC)
+STAGE_SPEC.loader.exec_module(stage)
 
 
 class FlowV2ReleaseTests(unittest.TestCase):
@@ -124,6 +131,68 @@ class FlowV2ReleaseTests(unittest.TestCase):
         with patch.object(self.sheets, 'read', side_effect=FlowError('network')):
             with self.assertRaisesRegex(FlowError, 'network'):
                 self.store.export_release_snapshot(actor='84')
+
+    def test_manual_release_uses_fixed_commit_bytes_and_preserves_verified_backup(self):
+        baseline = self.root / 'previous'
+        release.run_node(['--input-type=module', '-e', """
+            import { readFile } from 'node:fs/promises';
+            import { buildWeb } from './scripts/build-web.mjs';
+            const publicConfig = JSON.parse(await readFile('config/history-public-rebuild.json', 'utf8'));
+            const historyQuizCsv = await readFile('config/history-quiz-reviewed.csv', 'utf8');
+            await buildWeb({ outputDir: process.argv[1], publicConfig, historyQuizCsv });
+        """, str(baseline)])
+        expected = json.loads((baseline / 'release.json').read_bytes())['buildId']
+        previous = release.baseline_passages(baseline)
+        item = passage()
+        previous[item['id']] = {**item, 'revision': item['revision'] + 1, 'title': '合成の差分確認'}
+        old = next(key for key in previous if key != item['id'])
+        del previous[old]
+        previous['new_fixture'] = {**item, 'id': 'new_fixture'}
+        data = release.encode(self.from_passages(*previous.values()))
+        stream = io.StringIO(newline='')
+        writer = csv.DictWriter(stream, HEADERS, extrasaction='ignore')
+        writer.writeheader()
+        with (ROOT / 'config/history-quiz-reviewed.csv').open(encoding='utf-8-sig', newline='') as source:
+            writer.writerows(csv.DictReader(source))
+        qa = stream.getvalue().encode()
+        commit = 'f' * 40
+        inputs = {'history-flow-v2.json': data, 'public-qa.csv': qa}
+        sha = lambda contents: hashlib.sha256(contents).hexdigest()
+
+        def mock_fetch(url, limit, *, token=None):
+            if url.startswith(stage.PAGES):
+                self.assertIsNone(token)
+                payload = (baseline / url.removeprefix(stage.PAGES)).read_bytes()
+            else:
+                self.assertEqual(token, 'fixture-token')
+                self.assertTrue(url.endswith('?ref=' + commit))
+                payload = inputs[url.removeprefix(stage.CONTENTS).split('?')[0]]
+            self.assertLessEqual(len(payload), limit)
+            return payload
+
+        self.output.mkdir()
+        diff = stage.build_candidate(commit, sha(data), sha(qa), expected, self.output, fetcher=mock_fetch, token='fixture-token')
+        self.assertEqual([row['id'] for row in diff['changed']], [item['id']])
+        self.assertEqual([row['id'] for row in diff['added']], ['new_fixture'])
+        self.assertEqual([row['id'] for row in diff['removed']], [old])
+        backup = self.output / 'backup'
+        self.assertEqual((backup / 'release.json').read_bytes(), (baseline / 'release.json').read_bytes())
+        stage.guard_standard_build(backup, baseline)
+        with self.assertRaisesRegex(ValueError, '上書き'):
+            stage.guard_standard_build(backup, self.output / 'review')
+        with self.assertRaisesRegex(ValueError, '承認値'):
+            stage.approved_input('qa', commit, '0' * 64, 'fixture-token', fetcher=mock_fetch)
+        with self.assertRaisesRegex(ValueError, '一致しません'):
+            stage.snapshot_live(self.output / 'bad', '0' * 20, fetcher=mock_fetch)
+        self.assertFalse((self.output / 'bad').exists())
+        invalid = json.loads((baseline / 'release.json').read_bytes())
+        invalid['files'][0]['name'] = 'private.json'
+        with self.assertRaisesRegex(ValueError, '不明'):
+            stage.manifest(release.encode(invalid))
+        quiz = (ROOT / 'config/history-quiz-reviewed.csv').read_bytes()
+        stage.stage_quiz_details(qa, quiz, backup / 'history-quiz-details.json')
+        with self.assertRaisesRegex(ValueError, '公開13列'):
+            stage.stage_quiz_details(qa, quiz.replace(b'hv1_rebuild1_', b'invalid_', 1), backup / 'history-quiz-details.json')
 
     def test_500_passages_6000_candidates_and_2500_patterns_fit_full_projection(self):
         template = passage()

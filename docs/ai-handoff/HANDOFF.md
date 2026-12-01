@@ -1,5 +1,41 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 本番限定導入の対象確定（2026-12-01 JST）
+
+起点 `25df739ab6af072dec0267714acfe43158875930`、main `605751138df006f0d404e678e6a4dd48d2f97321`。公開資産はビルド `597b62db07562b3eb4f5` の42ファイル、公開Sheetsは一問一答1,551件・旧の流れ61件を読み取りで退避・照合した。正常版の公開実行は [46475679058](https://github.com/Hk0984/vocabulary-app/actions/runs/46475679058)。候補 `87058cb8e4aa2a8db41c` の現行教材・接続先維持を検査した。
+
+- 試験の原文1件は「明初の宮廷と対外航海」第2版 `ming_ocean_voyages`、混合パターン `mixed_route`。現行Pagesとリポジトリの原文が一致し、関連する公開一問一答4件を確認。Safari／PWA試験は既存公開版を使うのでBot・Sheetsの更新は前提にしない。 [対象・個別承認](../HISTORY_FLOW_V2_ROLLOUT.md#今回の本番候補と読み取り結果2026-12-01-jst)
+- 既存管理・公開ブックで旧形式のタブを確認。稼働中Botの長文設定と承認記録はホスト側で確認する。自動承認レビューが管理用2冊をCloudのローカルへ保存する操作を拒否したため、非公開の管理データ・承認記録、指定UIDの履歴、適用済みRulesの退避は管理端末で行う。秘密値や履歴本文は共有しない。
+- PR #12のmainマージを次に個別承認する。PagesはActionsの手動公開。マージ後はmainのレビュー成果物を照合し、公開、Rules、期限付きUID許可を順に個別承認する。長文Rulesのエミュレータ再試験8件成功。iPhone実機は許可後。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)・[検証記録](STATUS.md)
+
+## C-4 方針変更：本番で対象を絞って導入（2026-12-01 JST）
+
+起点 `5f41dcba56d6c4b2bf6a5cb84177657e9c79d4ac`、main `605751138df006f0d404e678e6a4dd48d2f97321`。利用者は公開適用中のRulesが `firestore.improved.rules` と一致することを確認済み。専用Sheets・Discord Bot・Google認証・Tailscaleの新設を今回の前提から外した。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+- **実装。** 既存AuthとFirestoreに接続する長文履歴候補を追加。管理者が `historyFlowPilot/{uid}` に有効期限付きの許可を与えたパスワード認証の本人に、Rulesで操作を絞る。ブラウザーは許可を受けた時だけ履歴欄を表示。無効化で読み書き・消去を停止し、保存済み試行と消去世代を保持する。通常進捗の許可は現行と同じ。 [Rules候補と停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#限定導入用rulesと即時停止)
+- **本番準備。** 既存の単一BotとSheetsを再利用。識別できる承認済み原文1件から開始し、一問一答も試す場合は指定した1件。教材、管理記録、対象の既存進捗、公開済みRules、Web前版のバックアップを確認する。Web公開資産の現行版は読み取りで退避・照合済み。本番の教材・学習履歴・適用済みRulesの実退避は管理者が実施する。 [導入・承認一覧](../HISTORY_FLOW_V2_ROLLOUT.md)
+- **次の操作。** 利用者が試験UID・教材を決定し、対象の退避を確認する。Sheets／Botの変更、mainマージ、Web公開、Rules変更、試験UIDの有効化はそれぞれ実施内容を示した上で個別承認。Safari／PWAと実接続は限定導入後に確認。課金プランは変更しない。 [実機必須4項目](IPHONE-CHECKLIST.md#最終検証の必須4項目)・[証跡](STATUS.md)
+
+## C-4 Phase 2・4・5 最終検証と導入準備（2026-12-01 JST）
+
+対象ブランチ `codex/history-flow-v2-completion`、起点 `275a31415479c88ffbe191a5e1ba37e601f89d2f`、main `605751138df006f0d404e678e6a4dd48d2f97321`。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+- **本番確認と切り戻し。** 公開済みRulesと使用中パスの確認、停止用Rules、教材配信・Rules・履歴有効化の承認を分けた。エミュレータでは通常進捗を維持しながら長文を閉じ、保存済み試行と中断した消去の世代が再開後も残ることを確認。 [Rules確認・復旧](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md)・[利用者の準備と承認](../HISTORY_FLOW_V2_ROLLOUT.md)
+- **教材。** モックの回帰まで。テスト専用SheetsとDiscordアプリの接続・権限を確認できないため、実環境の一連試験は保留。公開行の入れ替えによる一問一答訂正は設計案。2冊をまたぐ中断をジャーナルで復旧できる場合に導入を検討し、現行は旧行を退避したうえで撤回・再承認する。 [訂正方式](../HISTORY_FLOW_OPERATIONS.md#一問一答の公開欠落を避ける案)
+- **外部HTTPS・実機。** ローカルHTTPSとChromiumで保存・同期・弱点分析・ログアウト・消去を再確認した。Cloudのポータル401は外側の未認証拒否。外部の履歴APIとiPhoneは、所有者側のWindows／Tailscaleで起動して4項目を確認する。 [最小チェック](IPHONE-CHECKLIST.md#最終検証の必須4項目)・[証跡](STATUS.md)
+- **次の作業。** テストホストで接続の分離を確認して実試験。並行して運用担当者が本番の適用中Rulesを閲覧し、使用経路を棚卸しする。本番のSheets・Bot・Rules・マージ・デプロイ・課金は個別承認待ち。追加教材の作成は並行扱い。Phase 6は対象外。
+
+## C-4 Phase 2・4・5／B・C系統（2026-12-01 JST）
+
+作業ブランチ `codex/history-flow-v2-completion`。起点・着手時の最新main `605751138df006f0d404e678e6a4dd48d2f97321`、PR #11反映済み。実装 `1f1b3d8546ae688e82d0f452afad048787455498`。利用者の「公開UIの使い勝手に大きな問題なし」と、Safari・ホーム画面PWAの詳細試験は区別する。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+1. **教材B**　既存の2.0管理でJSON・CSVを同じ検証経路に通し、承認済みスナップショットをBotで出力。一問一答の版照合・管理者承認と公開CSVを追加。旧形式の管理経路を再利用。固定コミットとハッシュで公開候補を生成し、比較元・候補ビルド・配信バイトを照合する。 [日常操作](../HISTORY_FLOW_OPERATIONS.md)・[配信仕様](../HISTORY_FLOW_V2_RELEASE.md)
+2. **履歴C**　デモの保存形式を使い、現行版・取得範囲を明示して単元／地域／時代／知識／属性／形式／難易度などを集計。別原文の同じ知識・関係への復習を優先し、ログアウト時に結果と復習候補を分離。Rulesの再帰的な許可が専用制限を無効にすることをエミュレータで確認した。 [履歴の本番案](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md)・[検証結果](STATUS.md)
+3. **運用で残る点**　実Sheets・テストBotの接続、公開スナップショット入力付きActionsの実配信練習、外部HTTPSでの履歴保存、iPhone Safari／PWAの詳細は要確認。今回のCloud所有者用HTTPSは静的UI確認版。接続先未提供の本番代替は行わない。一問一答の訂正は旧行を保管して撤回・再承認するため、公開タブで一時的に欠落する。地図等の確定解説の変更は既存の再校閲手順へ。 [テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[iPhone手順](IPHONE-CHECKLIST.md)
+4. **次回Codex**　分離済みのテストSheetsとBotを確認し、追加・訂正・撤回・復旧を実試験。Windows／Tailscaleで所有者認証と履歴保存を確認。実際に配備されたRulesとパス、既存進捗との境界を管理者と照合する。
+5. **次回ChatGPT**　未整備13単元の基礎、Cの段落間因果、Eの順序の一意性を確認した教材、新規プリント差分・訂正データの作成。現行15題・30パターン基準。追加教材は今回未受領。 [作問・校閲ハンドオフ](../HISTORY_AUTHORING_HANDOFF.md)
+6. **承認**　既存のテスト環境操作・作業ブランチ共有の範囲を使用。本番Sheets、Bot、Firestore／Rules、mainへのマージ、本番デプロイ、課金は個別承認待ち。過去のUI試験公開の承認は今回の本番導入に適用しない。
+
 ## C-4 学習画面と操作性（2026-12-01 JST）
 
 `codex/history-flow-v2-ui-refinement`、起点は最新main `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285`。着手時に既存Pagesの配信ビルド `da224260520a6adb5cee` を確認した。利用者指示をDEC-026に記録した。 [仕様](../HISTORY_FLOW_V2_UI.md)
