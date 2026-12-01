@@ -1,5 +1,16 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 Phase 2・4・5／B・C系統（2026-12-01 JST）
+
+作業ブランチ `codex/history-flow-v2-completion`。起点・着手時の最新main `605751138df006f0d404e678e6a4dd48d2f97321`、PR #11反映済み。実装 `1f1b3d8546ae688e82d0f452afad048787455498`。利用者の「公開UIの使い勝手に大きな問題なし」と、Safari・ホーム画面PWAの詳細試験は区別する。
+
+1. **教材B**　既存の2.0管理でJSON・CSVを同じ検証経路に通し、承認済みスナップショットをBotで出力。一問一答の版照合・管理者承認と公開CSVを追加。旧形式の管理経路を再利用。固定コミットとハッシュで公開候補を生成し、比較元・候補ビルド・配信バイトを照合する。 [日常操作](../HISTORY_FLOW_OPERATIONS.md)・[配信仕様](../HISTORY_FLOW_V2_RELEASE.md)
+2. **履歴C**　デモの保存形式を使い、現行版・取得範囲を明示して単元／地域／時代／知識／属性／形式／難易度などを集計。別原文の同じ知識・関係への復習を優先し、ログアウト時に結果と復習候補を分離。Rulesの再帰的な許可が専用制限を無効にすることをエミュレータで確認した。 [履歴の本番案](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md)・[検証結果](STATUS.md)
+3. **運用で残る点**　実Sheets・テストBotの接続、Actions上での実配信練習、外部HTTPSでの履歴保存、iPhone Safari／PWAの詳細は要確認。今回のCloud所有者用HTTPSは静的UI確認版。接続先未提供の本番代替は行わない。一問一答の訂正は旧行を保管して撤回・再承認するため、公開タブで一時的に欠落する。地図等の確定解説の変更は既存の再校閲手順へ。 [テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[iPhone手順](IPHONE-CHECKLIST.md)
+4. **次回Codex**　分離済みのテストSheetsとBotを確認し、追加・訂正・撤回・復旧を実試験。Windows／Tailscaleで所有者認証と履歴保存を確認。実際に配備されたRulesとパス、既存進捗との境界を管理者と照合する。
+5. **次回ChatGPT**　未整備13単元の基礎、Cの段落間因果、Eの順序の一意性を確認した教材、新規プリント差分・訂正データの作成。現行15題・30パターン基準。追加教材は今回未受領。 [作問・校閲ハンドオフ](../HISTORY_AUTHORING_HANDOFF.md)
+6. **承認**　既存のテスト環境操作・作業ブランチ共有の範囲を使用。本番Sheets、Bot、Firestore／Rules、mainへのマージ、本番デプロイ、課金は個別承認待ち。過去のUI試験公開の承認は今回の本番導入に適用しない。
+
 ## C-4 学習画面と操作性（2026-12-01 JST）
 
 `codex/history-flow-v2-ui-refinement`、起点は最新main `e4f17a271dfa9b62bc2eecc6c476bd13fc2f9285`。着手時に既存Pagesの配信ビルド `da224260520a6adb5cee` を確認した。利用者指示をDEC-026に記録した。 [仕様](../HISTORY_FLOW_V2_UI.md)
