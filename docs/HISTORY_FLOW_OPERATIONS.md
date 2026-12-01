@@ -5,7 +5,7 @@
 | 教材 | 取り込み・校閲 | 公開・撤回 |
 | --- | --- | --- |
 | 長文 2.0（A〜D） | 単元ごとのJSONまたは長文CSVを `/flow long validate`、`import` または `edit` に添付。`list`・`show` で内容を確認し、`review`、`approve`。 | `publish`・`unpublish`・`recover`。Web候補は `/flow long snapshot` から作る。 |
-| 同時代・年代順・複数空欄・文章並べ替えE | 既存の1.0／1.1 JSON・CSVを `/flow import` で取り込む。訂正は `update:true`。計画の差分と条件を確認して `approve`。 | 既存の `/flow publish`・`unpublish`・`recover`。Webは専用公開タブを取得する。 |
+| 同時代・年代順・複数空欄・文章並べ替えE | 既存の1.0／1.1管理用CSVを `/flow import` で取り込む。訂正は `update:true`。計画の差分と条件を確認して `approve`。 | 既存の `/flow publish`・`unpublish`・`recover`。Webは専用公開タブを取得する。 |
 | 世界史一問一答 | 新環境の13列CSVを `/import`。 `/check` 後に `/qa-approve reviewed:true` で計画を表示し、同じ管理者がその `plan_hash` で承認。 | `/publish`。配信照合に `/qa-public` の公開13列CSVを使う。公開用Sheetsを閲覧する既存クイズは公開タブ更新後に新しい行を読む。 |
 | 選択肢別解説・地図 | 22列の作問データを校閲。13列側の問題、正答、選択肢、解説、分類と照合する。 | 完全な22列データを別ハッシュで承認し、教材専用Web候補に組み込む。既存の確定解説を変更する場合はカバーしている独立の解説配信手順で再校閲。 |
 
