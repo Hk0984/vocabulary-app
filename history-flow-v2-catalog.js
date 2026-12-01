@@ -3,6 +3,8 @@
     'use strict';
 
     const catalogFile = 'history-flow-v2-catalog.json';
+    const reviewIndexFile = 'history-flow-v2-review-index.json';
+    const maxReviewIndexBytes = 16 * 1024 * 1024;
     const maxCatalogBytes = 512 * 1024;
     const maxPassageBytes = 120 * 1024;
     const idFormat = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -129,6 +131,25 @@
         return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     }
 
+    function describeReview(passage) {
+        const blanks = new Map(passage.blanks.map(blank => [blank.id, blank]));
+        return { id: passage.id, revision: passage.revision, patterns: passage.patterns.map(pattern => ({
+            id: pattern.id, slots: pattern.slots.map(({ blank_id, format }) => {
+                const { knowledge_ids, attribute } = blanks.get(blank_id);
+                return { format, knowledgeIds: knowledge_ids || [], attribute };
+            })
+        })) };
+    }
+
+    let reviewIndex;
+    async function loadReviewIndex() {
+        reviewIndex ??= getJson(reviewIndexFile, maxReviewIndexBytes).catch(error => {
+            reviewIndex = undefined;
+            throw error;
+        });
+        return reviewIndex;
+    }
+
     let catalogPromise;
     function load() {
         catalogPromise ??= Promise.all([
@@ -174,6 +195,7 @@
 
     root.HistoryFlowV2Catalog = Object.freeze({
         load, loadPassage, validateCatalog, describePassage, validateListedPassage, pathFor,
-        catalogFile, maxCatalogBytes, maxPassageBytes, contentFlags, isCausalAttribute
+        catalogFile, maxCatalogBytes, maxPassageBytes, contentFlags, isCausalAttribute,
+        describeReview, loadReviewIndex, reviewIndexFile, maxReviewIndexBytes
     });
 })(globalThis);

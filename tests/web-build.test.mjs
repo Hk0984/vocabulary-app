@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { buildWeb, WEB_FILES, webSourceFiles } from '../scripts/build-web.mjs';
+import { buildWeb, WEB_FILES, webSourceFiles, HISTORY_REVIEW_INDEX } from '../scripts/build-web.mjs';
 import { checkPagesSource } from '../scripts/check-pages-release.mjs';
 import { buildIphonePreview } from '../scripts/build-iphone-preview.mjs';
 import { loadHistoryQuizCsv } from '../scripts/history-quiz-details.mjs';
@@ -112,6 +112,7 @@ test('artifact contains exactly the reviewed web assets and excludes operational
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',
         'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2-history.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
+        'history-flow-v2-client.js', HISTORY_REVIEW_INDEX,
         ...catalog.entries.map(entry => `history-flow-v2-content/${entry.id}.json`),
         'pwa.js','sw.js','manifest.json','icons/icon-192.png','icons/icon-512.png','release.json'].sort();
     assert.deepEqual(await filesIn(options.outputDir), expected);
@@ -244,7 +245,7 @@ test('new public environment build changes only public connection and retains th
     assert.equal(context.window.HISTORY_QUESTIONS_CONFIG.expectedIdPrefix,'hv1_rebuild1_');
     assert.equal(context.window.HISTORY_QUESTIONS_CONFIG.apiKey,'test-public-key');
     assert.equal(await readFile(path.join(options.sourceDir,'history-config.js'),'utf8'),config);
-    assert.deepEqual(await filesIn(options.outputDir), [...await webSourceFiles(options.sourceDir), 'release.json'].sort());
+    assert.deepEqual(await filesIn(options.outputDir), [...await webSourceFiles(options.sourceDir), HISTORY_REVIEW_INDEX, 'release.json'].sort());
     await buildWeb({...options,outputDir:path.join(options.dir,'rollback')});
     assert.equal(await readFile(path.join(options.dir,'rollback/history-config.js'),'utf8'),config);
 });

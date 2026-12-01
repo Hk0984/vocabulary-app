@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import '../history-flow-v2-history.js';
 
 const core = HistoryFlowV2History;
@@ -115,4 +117,77 @@ test('up to 500 passages preserve knowledge transfer and prioritize the missed r
         assert.deepEqual(core.recommendation(report, index), { passageId: entries.at(-1).id, patternId: 'p4', tier: 0, text: true });
         assert.ok(performance.now() - start < 1000);
     }
+});
+
+test('pilot transport observes only its own grant and disables capture on revocation or account switch', async () => {
+    const calls = [], watches = [], storage = new Map();
+    const document = { getElementById: () => ({ style: { display: '' } }) };
+    const window = { isSecureContext: true, HistoryFlowV2History: core, document, addEventListener() {},
+        crypto: { randomUUID: () => 'pilot_attempt' },
+        localStorage: { get length() { return storage.size; }, key: i => [...storage.keys()][i],
+            getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+            removeItem: key => storage.delete(key) } };
+    vm.runInNewContext(await readFile(new URL('../history-flow-v2-client.js', import.meta.url), 'utf8'),
+        { window, setTimeout, clearTimeout });
+    let authChanged;
+    const app = { options: { projectId: 'emulator-test-fixture' } };
+    const user = uid => ({ uid, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
+    const auth = { app, currentUser: user('ordinary'), onAuthStateChanged(handler) { authChanged = handler; } };
+    const userPath = uid => ({ collection(name) {
+        return { doc(id) {
+            return {
+                async get(options) {
+                    calls.push([uid, name, id, 'get', options.source]);
+                    return { exists: true, data: () => ({ generation: 0, resetting: false }) };
+                },
+                async set() { calls.push([uid, name, id, 'create']); throw new Error('offline'); }
+            };
+        } };
+    } });
+    const db = { app, collection(name) {
+        if (name === 'users') return { doc: userPath };
+        assert.equal(name, 'historyFlowPilot');
+        return { doc(uid) { return { onSnapshot(options, accept) {
+            assert.equal(options.includeMetadataChanges, true);
+            const watch = { uid, accept, closed: false };
+            watches.push(watch);
+            return () => { watch.closed = true; };
+        } }; } };
+    } };
+    const { productionPilot } = window.HistoryFlowV2Client;
+    assert.equal(productionPilot(auth, db, () => null, 'wrong-project'), undefined);
+    const pilot = productionPilot(auth, db, () => null, app.options.projectId);
+    const reports = [];
+    pilot.observe(status => reports.push(status));
+    authChanged();
+    assert.equal(watches.length, 0, 'ordinary application screens make no grant reads');
+    pilot.open();
+    assert.equal(watches[0].uid, 'ordinary');
+    const permit = { enabled: true, expiresAt: { toMillis: () => Date.now() + 60000 } };
+    const snapshot = (data, fromCache = false) => ({ metadata: { fromCache }, data: () => data });
+    watches[0].accept(snapshot(permit, true));
+    assert.equal(pilot.capture(), null);
+    watches[0].accept(snapshot(undefined));
+    assert.equal(watches[0].closed, true);
+    assert.deepEqual(calls, []);
+    auth.currentUser = user('designated');
+    authChanged();
+    assert.equal(watches[1].uid, 'designated');
+    watches[1].accept(snapshot(permit));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pilot.capture().uid, 'designated');
+    assert.deepEqual(calls[0], ['designated', 'historyFlowControl', 'state', 'get', 'server']);
+    const ticket = pilot.capture();
+    await pilot.save(ticket, { attemptId: ticket.attemptId, generation: 0, correctCount: 1, totalSlots: 2 });
+    assert.equal(storage.has('history-flow-v2-pilot-pending:designated:pilot_attempt'), true);
+    watches[1].accept(snapshot({ ...permit, enabled: false }));
+    assert.equal(watches[1].closed, true);
+    assert.equal(pilot.capture(), null);
+    assert.equal(reports.at(-1).uid, null);
+    assert.equal(reports.at(-1).pending, 0);
+    auth.currentUser = { ...user('guest'), isAnonymous: true };
+    authChanged();
+    assert.equal(watches.length, 2);
+    watches[1].accept(snapshot(permit));
+    assert.equal(pilot.capture(), null);
 });

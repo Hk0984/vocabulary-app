@@ -1,5 +1,19 @@
 # 現在の状態
 
+## C-4 本番限定導入の事前検証（2026-12-01 JST）
+
+起点 `5f41dcba56d6c4b2bf6a5cb84177657e9c79d4ac`、main `605751138df006f0d404e678e6a4dd48d2f97321`。利用者側で実際の本番Rulesが `firestore.improved.rules` と一致することを確認済み。専用Sheets、テストBot、テストGoogle認証、Tailscaleの新設を省略し、承認ごとに対象を限定して本番で検証する方針に変更した。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)・[導入・承認表](../HISTORY_FLOW_V2_ROLLOUT.md)
+
+| 検証 | 結果 |
+| --- | --- |
+| Node・Botモック | Node 189件・Bot 159件成功、失敗・スキップなし。既存教材管理・復旧とWeb／Workerを確認。 |
+| Firebaseエミュレータ | 既存6、通常進捗10、長文8件成功。指定UID、期限切れ、無効、変形許可、自己許可の変更拒否・未許可の通常進捗・停止後の試行保持を確認。 |
+| Chromium | 隔離ブラウザーで26成功、0失敗、実Sheetsの1件をスキップ。既存認証経路で指定UIDが保存・分析でき、無効化で履歴欄が消えて保存済み試行は残ることをモックで確認。追加のループバックSDK／HTTPS履歴回帰2件も成功。 |
+| Web候補・退避 | 候補 `87058cb8e4aa2a8db41c` は44ファイル。公開中の `597b62db07562b3eb4f5` は読み取りで42ファイルを退避し、全ファイルのハッシュと既存教材資産を照合。 |
+| 未実施 | 実際の教材操作、本番Rulesの変更、UIDの許可、本番での長文保存・停止、Safari／PWAは個別承認後。管理・公開教材、対象アカウントの学習履歴、実際の公開済みRulesの管理者による退避も本番実行前の手順。 |
+
+本番候補RulesのSHA-256は `2a17900f5d7e03be4e41e56d655e22de9b8b3d48732cffc3d1e91f456bb0996b`。停止用・既存 `firestore.improved.rules` は `710bc34ab4a1cf96c715dea67cdf321c3fd84f81ac98b744b6c360ec70eee9ef`。許可は1UID・短い期限を基本とする。初回の長文画面で許可確認の読取が1回加わり、指定UIDの履歴操作はRulesの依存読取も発生するため、本番の使用量を確認する。 [Rulesと停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#限定導入用rulesと即時停止)
+
 ## C-4 最終検証と導入準備（2026-12-01 JST）
 
 起点は `275a31415479c88ffbe191a5e1ba37e601f89d2f`。作業ツリーは着手時クリーン。リモートの対象ブランチと main `605751138df006f0d404e678e6a4dd48d2f97321` を確認した。変更は導入文書とエミュレータテスト。クライアント、配信ワークフロー、現行Rulesのコードは変更対象外。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)

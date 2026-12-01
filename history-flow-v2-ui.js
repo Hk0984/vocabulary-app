@@ -24,7 +24,7 @@
     const studyKey = entry => entry.type === 'ordering' ? 'ordering:' + entry.id : entry.id;
     const lastAttempt = entry => attempts.get(studyKey(entry)) || savedAttempts.get(studyKey(entry));
     const editor = node('Editor');
-    const demo = root.HistoryFlowDemo;
+    let demo = root.HistoryFlowDemo;
     let recommended, demoIdentity, historyLoaded = false, demoRequest = 0;
 
     function element(tag, text, className) {
@@ -240,6 +240,7 @@
         lastPattern.clear();
         lastPassageId = undefined;
         catalog = undefined;
+        demo?.open?.();
         loadCatalog();
     }
 
@@ -715,7 +716,7 @@
         }
     }
 
-    function showHistory(items) {
+    function showHistory(items, index) {
         const report = node('DemoReport');
         const analysis = root.HistoryFlowV2History.summarize(items, catalog.entries);
         const titles = new Map(catalog.entries.map(entry => [entry.id, entry.title]));
@@ -805,18 +806,28 @@
         report.append(untouched);
         report.append(element('p', `最新試行に誤答あり ${analysis.status.incorrect.length}題 · 誤答後に完全正答 ${analysis.status.reviewed.length}題`));
         const allowed = new Map(catalog.entries.map(entry => [entry.id, entry.revision]));
-        recommended = root.HistoryFlowV2History.recommendation(analysis, (root.HISTORY_FLOW_DEMO_INDEX || [])
+        recommended = root.HistoryFlowV2History.recommendation(analysis, index
             .filter(entry => allowed.get(entry.id) === entry.revision));
         node('DemoReview').hidden = !recommended;
         if (recommended) node('DemoReview').textContent = `優先復習 · ${titles.get(recommended.passageId)}`;
     }
 
-    if (demo) {
-        node('Demo').hidden = false;
-        node('DemoStatus').hidden = false;
-        node('SessionNote').textContent = 'デモにログインすると、長文の採点結果をデモ環境に保存します。';
+    function configureHistory() {
+        const sessionNote = node('SessionNote').textContent;
+        if (demo.pilot) {
+            node('DemoTitle').textContent = '長文履歴・弱点分析（限定試験）';
+            node('DemoNote').textContent = '現在のアカウントに長文の採点結果を保存します。記述の答案本文は保存しません。';
+            node('DemoReset').textContent = '長文履歴を消去';
+            node('DemoLogout').hidden = true;
+        }
         demo.observe(info => {
-            const accountChanged = Boolean(demoIdentity || info.email) && demoIdentity !== info.email;
+            const visible = !demo.pilot || Boolean(info.uid);
+            node('Demo').hidden = !visible;
+            node('DemoStatus').hidden = !visible;
+            node('SessionNote').textContent = demo.pilot ? (info.ready ? '長文の採点結果を現在のアカウントに保存します。' : sessionNote) :
+                'デモにログインすると、長文の採点結果をデモ環境に保存します。';
+            const identity = demo.pilot ? info.uid : info.email;
+            const accountChanged = Boolean(demoIdentity || identity) && demoIdentity !== identity;
             if (accountChanged || info.resetting) {
                 demoRequest += 1;
                 recommended = undefined;
@@ -824,7 +835,7 @@
                 savedAttempts.clear();
                 attempts.clear();
                 lastPattern.clear();
-                if (accountChanged && catalog && node('Settings').hidden) {
+                if (accountChanged && (!demo.pilot || demoIdentity) && catalog && node('Settings').hidden) {
                     clearStudyView();
                     view('Settings');
                 }
@@ -832,13 +843,13 @@
                 node('DemoReport').replaceChildren();
                 node('DemoReview').hidden = true;
             }
-            demoIdentity = info.email;
-            node('DemoLogin').hidden = Boolean(info.email);
-            node('DemoAccount').hidden = !info.email;
+            demoIdentity = identity;
+            node('DemoLogin').hidden = demo.pilot || Boolean(identity);
+            node('DemoAccount').hidden = !identity;
             node('DemoLoad').disabled = !info.ready;
-            node('DemoRetry').disabled = !info.email;
+            node('DemoRetry').disabled = !identity;
             node('DemoReset').disabled = !info.ready && !info.resetting;
-            node('DemoIdentity').textContent = info.email || '';
+            node('DemoIdentity').textContent = demo.pilot ? '' : info.email || '';
             const pending = info.pending ? `未同期 ${info.pending}件 · 空欄 ${info.pendingResults.correct}/${info.pendingResults.total}正解` : '';
             node('DemoStatus').textContent = [info.message, pending].filter(Boolean).join(' ');
         });
@@ -863,13 +874,14 @@
             const request = ++demoRequest;
             try {
                 const items = await demo.load();
-                if (request === demoRequest && catalog) showHistory(items);
+                const index = demo.pilot ? await catalogSource.loadReviewIndex().catch(() => []) : root.HISTORY_FLOW_DEMO_INDEX || [];
+                if (request === demoRequest && catalog) showHistory(items, index);
             } catch (_) {
                 if (request === demoRequest) node('DemoStatus').textContent = '履歴を取得できませんでした。再試行してください。';
             }
         });
         node('DemoReset').addEventListener('click', async () => {
-            if (!root.confirm('デモの長文履歴をすべて消去しますか？')) return;
+            if (!root.confirm(demo.pilot ? 'このアカウントの長文履歴をすべて消去しますか？' : 'デモの長文履歴をすべて消去しますか？')) return;
             try { await demo.reset(); }
             catch (_) { node('DemoStatus').textContent = '消去を完了できませんでした。再開できます。'; }
         });
@@ -878,6 +890,13 @@
             if (entry) beginRun([entry], { ...defaultSettings, count: '1' }, { mode: 'long_review', patternId: recommended.patternId });
         });
     }
+    if (demo) configureHistory();
+    root.addEventListener('history-flow-pilot-ready', () => {
+        if (demo) return;
+        demo = root.HistoryFlowV2Pilot;
+        configureHistory();
+        if (currentPage === pageGeneration) demo.open();
+    });
 
     function next() {
         if (!exerciseState?.grade) return;

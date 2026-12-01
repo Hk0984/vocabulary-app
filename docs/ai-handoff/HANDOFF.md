@@ -1,5 +1,13 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-4 方針変更：本番で対象を絞って導入（2026-12-01 JST）
+
+起点 `5f41dcba56d6c4b2bf6a5cb84177657e9c79d4ac`、main `605751138df006f0d404e678e6a4dd48d2f97321`。利用者は公開適用中のRulesが `firestore.improved.rules` と一致することを確認済み。専用Sheets・Discord Bot・Google認証・Tailscaleの新設を今回の前提から外した。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)
+
+- **実装。** 既存AuthとFirestoreに接続する長文履歴候補を追加。管理者が `historyFlowPilot/{uid}` に有効期限付きの許可を与えたパスワード認証の本人に、Rulesで操作を絞る。ブラウザーは許可を受けた時だけ履歴欄を表示。無効化で読み書き・消去を停止し、保存済み試行と消去世代を保持する。通常進捗の許可は現行と同じ。 [Rules候補と停止](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#限定導入用rulesと即時停止)
+- **本番準備。** 既存の単一BotとSheetsを再利用。識別できる承認済み原文1件から開始し、一問一答も試す場合は指定した1件。教材、管理記録、対象の既存進捗、公開済みRules、Web前版のバックアップを確認する。Web公開資産の現行版は読み取りで退避・照合済み。本番の教材・学習履歴・適用済みRulesの実退避は管理者が実施する。 [導入・承認一覧](../HISTORY_FLOW_V2_ROLLOUT.md)
+- **次の操作。** 利用者が試験UID・教材を決定し、対象の退避を確認する。Sheets／Botの変更、mainマージ、Web公開、Rules変更、試験UIDの有効化はそれぞれ実施内容を示した上で個別承認。Safari／PWAと実接続は限定導入後に確認。課金プランは変更しない。 [実機必須4項目](IPHONE-CHECKLIST.md#最終検証の必須4項目)・[証跡](STATUS.md)
+
 ## C-4 Phase 2・4・5 最終検証と導入準備（2026-12-01 JST）
 
 対象ブランチ `codex/history-flow-v2-completion`、起点 `275a31415479c88ffbe191a5e1ba37e601f89d2f`、main `605751138df006f0d404e678e6a4dd48d2f97321`。 [Draft PR #12](https://github.com/Hk0984/vocabulary-app/pull/12)

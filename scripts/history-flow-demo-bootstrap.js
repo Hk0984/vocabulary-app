@@ -11,40 +11,11 @@ const historyFlowDemoTransport = (function (root) {
     auth.useEmulator('http://127.0.0.1:19099', { disableWarnings: true });
     const db = app.firestore();
     db.useEmulator('127.0.0.1', 18080);
-    const serverTimestamp = sdk.firestore.FieldValue.serverTimestamp;
-    const attempts = uid => db.collection('users').doc(uid).collection('historyFlowAttempts');
-    const control = uid => db.collection('users').doc(uid).collection('historyFlowControl').doc('state');
+    const client = root.HistoryFlowV2Client;
     const allowedEmail = /^[a-z0-9._+-]{1,48}@example\.test$/i;
-    function deadline(promise) {
-        let timeout;
-        return Promise.race([promise, new Promise((_, reject) => {
-            timeout = setTimeout(() => reject(new Error(history.syncError)), 6500);
-        })]).finally(() => clearTimeout(timeout));
-    }
-
-    async function loadState(uid) {
-        const reference = control(uid);
-        const prior = await deadline(reference.get({ source: 'server' }));
-        if (prior.exists) return prior.data();
-        return deadline(db.runTransaction(async transaction => {
-            const latest = await transaction.get(reference);
-            if (latest.exists) return latest.data();
-            const next = { generation: 0, resetting: false };
-            transaction.set(reference, next);
-            return next;
-        }));
-    }
-
+    const allowed = uid => uid === auth.currentUser?.uid;
     return {
-        create: (uid, attempt) => {
-            if (uid !== auth.currentUser?.uid) throw new Error(history.syncError);
-            return deadline(attempts(uid).doc(attempt.attemptId).set({ ...attempt, createdAt: serverTimestamp() }));
-        },
-        read: async (uid, attemptId) => {
-            if (uid !== auth.currentUser?.uid) throw new Error(history.syncError);
-            return (await deadline(attempts(uid).doc(attemptId).get({ source: 'server' }))).data();
-        },
-        state: loadState,
+        ...client.firestore(db, sdk.firestore.FieldValue.serverTimestamp, allowed),
         observe(handler) {
             auth.onAuthStateChanged(user => handler(user && allowedEmail.test(user.email || '') && !user.isAnonymous ? user : null));
         },
@@ -52,42 +23,9 @@ const historyFlowDemoTransport = (function (root) {
             if (!allowedEmail.test(email) || password.length < 8 || password.length > 128) {
                 throw new Error('テスト専用の @example.test と8文字以上の専用パスワードを使ってください。');
             }
-            if (create) await deadline(auth.createUserWithEmailAndPassword(email, password));
-            else await deadline(auth.signInWithEmailAndPassword(email, password));
+            if (create) await client.deadline(auth.createUserWithEmailAndPassword(email, password));
+            else await client.deadline(auth.signInWithEmailAndPassword(email, password));
         },
-        logout: () => auth.signOut(),
-        async list(uid) {
-            const since = new Date(Date.now() - 90 * 86400000);
-            const snapshot = await deadline(attempts(uid).where('createdAt', '>=', since)
-                .orderBy('createdAt', 'desc').limit(90).get({ source: 'server' }));
-            return snapshot.docs.map(doc => {
-                const value = doc.data();
-                return { ...value, createdAt: value.createdAt.toMillis() };
-            });
-        },
-        async reset(uid, stillCurrent) {
-            const reference = control(uid);
-            const started = await deadline(db.runTransaction(async tx => {
-                const snapshot = await tx.get(reference);
-                const record = snapshot.data();
-                if (record.resetting) return record;
-                const next = { generation: record.generation + 1, resetting: true };
-                tx.set(reference, next);
-                return next;
-            }));
-            while (stillCurrent()) {
-                const page = await deadline(attempts(uid).limit(20).get({ source: 'server' }));
-                if (page.empty) break;
-                const batch = db.batch();
-                for (const item of page.docs) batch.delete(item.ref);
-                await deadline(batch.commit());
-            }
-            if (!stillCurrent()) return;
-            await deadline(db.runTransaction(async tx => {
-                const record = (await tx.get(reference)).data();
-                if (record.generation !== started.generation) throw new Error(history.syncError);
-                if (record.resetting) tx.set(reference, { generation: started.generation, resetting: false });
-            }));
-        }
+        logout: () => auth.signOut()
     };
 })(window);

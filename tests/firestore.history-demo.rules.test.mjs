@@ -8,6 +8,7 @@ import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAno
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getDocs, getFirestore,
     limit, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import '../history-flow-v2-history.js';
+import { buildHistoryPilotRules } from '../scripts/build-history-pilot-rules.mjs';
 
 const projectId = HistoryFlowV2History.demoProject;
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:18080' ||
@@ -214,4 +215,65 @@ test('progress-only rollback freezes stored history and an interrupted reset unt
     await assertSucceeds(setDoc(state(db, uid), { ...interrupted, resetting: false }));
     await assertFails(create(db, uid, item));
     await assertSucceeds(create(db, uid, attempt({ generation: 1 })));
+});
+
+test('production pilot Rules restrict history to an unexpired administrator grant and preserve normal progress', async () => {
+    const options = { host: '127.0.0.1', port: 18080 };
+    const pilot = await initializeTestEnvironment({ projectId, firestore: { ...options, rules: await buildHistoryPilotRules() } });
+    try {
+        const tester = 'pilot_designated', other = 'pilot_unlisted';
+        const password = uid => pilot.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' } }).firestore();
+        const db = password(tester), outside = password(other);
+        const grant = (client, uid) => doc(client, 'historyFlowPilot', uid);
+        const expiresAt = new Date(Date.now() + 86400000);
+        const permit = { enabled: true, expiresAt };
+        const publishGrant = (uid, data) => pilot.withSecurityRulesDisabled(context => setDoc(grant(context.firestore(), uid), data));
+        await assertSucceeds(getDocFromServer(grant(db, tester)));
+        await assertFails(getDocFromServer(grant(outside, tester)));
+        await assertFails(getDocs(collection(db, 'historyFlowPilot')));
+        await assertFails(setDoc(grant(outside, other), permit));
+        await assertFails(fresh(db, tester));
+        await publishGrant(tester, permit);
+        await assertFails(updateDoc(grant(db, tester), { expiresAt: new Date(Date.now() + 2 * 86400000) }));
+        await assertFails(deleteDoc(grant(db, tester)));
+        const anon = pilot.authenticatedContext(tester, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+        await assertFails(getDocFromServer(grant(anon, tester)));
+        await assertFails(fresh(anon, tester));
+        await assertFails(fresh(outside, other));
+
+        await assertSucceeds(fresh(db, tester));
+        const trial = attempt();
+        await assertSucceeds(create(db, tester, trial));
+        const ref = path(db, tester, trial.attemptId);
+        const original = (await assertSucceeds(getDocFromServer(ref))).data();
+        await assertFails(getDocFromServer(path(outside, tester, trial.attemptId)));
+        await assertFails(deleteDoc(path(outside, tester, trial.attemptId)));
+        await assertFails(updateDoc(ref, { correctCount: 0 }));
+
+        for (const invalid of [{ ...permit, enabled: false }, { ...permit, expiresAt: new Date(0) },
+            { ...permit, expiresAt: 'invalid' }, { ...permit, extra: true }]) {
+            await publishGrant(tester, invalid);
+            await assertFails(getDocFromServer(state(db, tester)));
+            await assertFails(getDocFromServer(ref));
+            await assertFails(getDocs(query(collection(db, 'users', tester, 'historyFlowAttempts'), limit(90))));
+            await assertFails(create(db, tester, attempt()));
+            await assertFails(deleteDoc(ref));
+            await assertFails(updateDoc(state(db, tester), { resetting: true, generation: 1 }));
+        }
+        const progress = doc(outside, 'users', other, 'progress', 'history_questions');
+        await assertSucceeds(setDoc(progress, { history_example: { total: 1 } }));
+        await assertSucceeds(getDocs(collection(outside, 'users', other, 'progress')));
+        await assertSucceeds(deleteDoc(progress));
+
+        await publishGrant(tester, permit);
+        assert.deepEqual((await assertSucceeds(getDocFromServer(ref))).data(), original);
+        await assertSucceeds(setDoc(state(db, tester), { generation: 1, resetting: true }));
+        await assertSucceeds(deleteDoc(ref));
+        await assertSucceeds(setDoc(state(db, tester), { generation: 1, resetting: false }));
+        await assertFails(create(db, tester, trial));
+    } finally {
+        await pilot.cleanup();
+        const reloaded = await initializeTestEnvironment({ projectId, firestore: { ...options, rules } });
+        await reloaded.cleanup();
+    }
 });

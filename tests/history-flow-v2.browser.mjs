@@ -142,6 +142,46 @@ before(async () => {
         } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
+        if (location.search === '?history-pilot') {
+            const app = { options: { projectId: 'vocab-app-f6f57' } };
+            const callbacks = [], attempts = new Map(), watches = new Map(), readUsers = [];
+            const auth = { app, currentUser: null, setPersistence: async () => {}, onAuthStateChanged(fn) {
+                callbacks.push(fn);
+                queueMicrotask(() => fn(auth.currentUser));
+            } };
+            globalThis.pilotUser = uid => {
+                auth.currentUser = uid && { uid, email: uid + '@example.test', providerData: [{ providerId: 'password' }] };
+                for (const fn of callbacks) fn(auth.currentUser);
+            };
+            globalThis.pilotGrant = enabled => watches.get(auth.currentUser.uid)?.({
+                metadata: { fromCache: false }, data: () => ({ enabled, expiresAt: { toMillis: () => Date.now() + 60000 } })
+            });
+            globalThis.pilotSaved = () => attempts.size;
+            globalThis.pilotStateReads = () => readUsers.slice();
+            const collection = name => name === 'historyFlowPilot' ? {
+                doc: uid => ({ onSnapshot(options, receive) {
+                    watches.set(uid, receive);
+                    queueMicrotask(() => { if (uid !== 'pilot-a') globalThis.pilotGrant(false); });
+                    return () => watches.delete(uid);
+                } })
+            } : { doc: uid => ({ collection: path => ({
+                doc(id) {
+                    return { async get() {
+                        readUsers.push(uid);
+                        return { exists: true, data: () => ({ generation: 0, resetting: false }) };
+                    }, async set(payload) { attempts.set(id, payload); } };
+                },
+                async get() { return { docs: [] }; },
+                where() { return this; }, orderBy() { return this; }, limit() { return {
+                    async get() { return { docs: [...attempts.values()].map(data => ({ data: () => data })) }; }
+                }; }
+            }) }) };
+            const firestore = () => ({ app, collection });
+            firestore.FieldValue = { serverTimestamp: () => ({ toMillis: () => Date.now() }) };
+            const selectAuth = () => auth;
+            selectAuth.Auth = mockAuth.Auth;
+            globalThis.firebase = { initializeApp: () => app, auth: selectAuth, firestore };
+        }
         Object.defineProperty(navigator, 'serviceWorker', {
             value: { register: async () => ({ addEventListener() {} }) }
         });
@@ -294,6 +334,47 @@ test('the mobile preview opens from the menu and remains open after initial auth
     await waitFor(enabled('#flowV2Start'), 'The preview could not open from the menu');
     assert.equal(await evaluate(visible('#flowV2Open')), false);
     assert.match(await content('#flowV2SessionNote'), /試験版/);
+});
+
+test('limited production client uses existing auth for save and analysis, and hides immediately on revocation', async () => {
+    requests.length = 0;
+    await open(402, 874, 'light', '?history-pilot');
+    await evaluate("pilotUser('outside')");
+    await openFlow();
+    await click('#flowV2Open');
+    await waitFor(enabled('#flowV2Start'), 'Ordinary user could not open a study session');
+    assert.equal(await evaluate(visible('#flowV2Demo')), false);
+    assert.deepEqual(await evaluate('pilotStateReads()'), []);
+
+    await evaluate("pilotUser('pilot-a')");
+    await openFlow();
+    await click('#flowV2Open');
+    await waitFor(enabled('#flowV2Start'), 'Pilot settings did not load');
+    await evaluate('pilotGrant(true)');
+    await waitFor(visible('#flowV2Demo'), 'Designated account was not enabled');
+    assert.equal(await evaluate(visible('#flowV2DemoLogin')), false);
+    await filterMing();
+    await click('#flowV2Start');
+    await waitFor(visible(blank('old_capital')), 'Pilot exercise did not open');
+    await selectBlank('old_capital');
+    await click(dataChoice('南京'));
+    await selectBlank('capital');
+    await click(dataChoice('北京'));
+    await selectBlank('commander');
+    await typeAnswer('架空の誤答');
+    await selectBlank('policy_summary');
+    await click(answer);
+    await click('#flowV2Submit');
+    await waitFor('pilotSaved() === 1', 'Pilot attempt was not saved exactly once');
+    await click('#flowV2Change');
+    await click('#flowV2DemoTitle');
+    await click('#flowV2DemoLoad');
+    await waitFor(`${node('#flowV2DemoReport')}.textContent.includes('長文演習数')`, 'Pilot analysis did not load');
+    assert.ok(requests.includes('history-flow-v2-review-index.json'));
+    await evaluate('pilotGrant(false)');
+    await waitFor('!' + visible('#flowV2Demo'), 'Revoked pilot still saw history');
+    assert.equal(await content('#flowV2DemoReport'), '');
+    assert.equal(await evaluate('pilotSaved()'), 1, 'Revoking access must not erase attempts');
 });
 
 test('the catalog and selected passage load lazily and each can be retried after a failure', async () => {

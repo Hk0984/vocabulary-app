@@ -50,7 +50,7 @@ def fetch(url, limit, *, token=None):
 @lru_cache(maxsize=1)
 def known_assets():
     data = release.run_node(['--input-type=module', '-e',
-        "import {WEB_FILES} from './scripts/build-web.mjs'; console.log(JSON.stringify(WEB_FILES));"])
+        "import {WEB_FILES,HISTORY_REVIEW_INDEX} from './scripts/build-web.mjs'; console.log(JSON.stringify([...WEB_FILES,HISTORY_REVIEW_INDEX]));"])
     return set(json.loads(data)) | {'history-quiz-details.json'}
 
 

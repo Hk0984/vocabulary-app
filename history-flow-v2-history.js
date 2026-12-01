@@ -56,9 +56,9 @@
         }
     }
 
-    function outbox(storage) {
+    function outbox(storage, namespace = 'history-flow-v2-demo-pending:') {
         const memory = new Map();
-        const prefix = uid => 'history-flow-v2-demo-pending:' + uid + ':';
+        const prefix = uid => namespace + uid + ':';
         return {
             put(uid, data) {
                 const key = prefix(uid) + data.attemptId;
