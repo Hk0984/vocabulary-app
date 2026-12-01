@@ -1,5 +1,11 @@
 # iPhone Safari・PWA実機チェックリスト
 
+## 長文履歴の正式版で行う最小確認
+
+正式版WebとRulesを照合し、管理者が共通設定を有効にしてから行う。iPhoneのSafariまたは普段使うホーム画面PWAで、メール／パスワードでログインし、「通史学習・長文穴埋め」で1件だけ採点する。再読み込みして「長文履歴・弱点分析」でその結果が1件だけ確認できれば完了。保存エラーや通常学習の異常があれば管理者が共通設定をfalseに戻す。 [適用・復旧手順](../HISTORY_FLOW_V2_PRODUCTION_HISTORY.md#正式版rulesと全体停止)
+
+以下は過去のUI・限定導入向けの確認項目。
+
 利用者は公開UIの使い勝手に大きな問題がないと報告した。以下の端末・OS別の詳細確認は**実機未実施**。隔離Chromiumの402px相当と横向き、44pxの操作領域、色テーマ切り替えを確認済み。iOS実機では以下の結果を確認ビルドID・機種・iOSバージョン・実行日時別に記録する。
 
 ローカルHTTPSのChromiumでは所有者認証、保存・再送・再読み込み・優先復習・消去、Service Workerによる制御を確認した。Windows／Tailscale経由の外部HTTPS認証、履歴保存、PWA起動は未検証。iPhoneで試すときはオリジン、ビルドID、機種、iOS版を控える。 [専用テスト環境](../HISTORY_FLOW_V2_TEST_ENVIRONMENT.md)・[Windows起動手順](../HISTORY_FLOW_V2_HTTPS_PREVIEW.md)

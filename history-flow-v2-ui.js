@@ -814,19 +814,19 @@
 
     function configureHistory() {
         const sessionNote = node('SessionNote').textContent;
-        if (demo.pilot) {
-            node('DemoTitle').textContent = '長文履歴・弱点分析（限定試験）';
+        if (demo.production) {
+            node('DemoTitle').textContent = '長文履歴・弱点分析';
             node('DemoNote').textContent = '現在のアカウントに長文の採点結果を保存します。記述の答案本文は保存しません。';
             node('DemoReset').textContent = '長文履歴を消去';
             node('DemoLogout').hidden = true;
         }
         demo.observe(info => {
-            const visible = !demo.pilot || Boolean(info.uid);
+            const visible = !demo.production || Boolean(info.uid);
             node('Demo').hidden = !visible;
             node('DemoStatus').hidden = !visible;
-            node('SessionNote').textContent = demo.pilot ? (info.ready ? '長文の採点結果を現在のアカウントに保存します。' : sessionNote) :
+            node('SessionNote').textContent = demo.production ? (info.ready ? '長文の採点結果を現在のアカウントに保存します。' : sessionNote) :
                 'デモにログインすると、長文の採点結果をデモ環境に保存します。';
-            const identity = demo.pilot ? info.uid : info.email;
+            const identity = demo.production ? info.uid : info.email;
             const accountChanged = Boolean(demoIdentity || identity) && demoIdentity !== identity;
             if (accountChanged || info.resetting) {
                 demoRequest += 1;
@@ -835,7 +835,7 @@
                 savedAttempts.clear();
                 attempts.clear();
                 lastPattern.clear();
-                if (accountChanged && (!demo.pilot || demoIdentity) && catalog && node('Settings').hidden) {
+                if (accountChanged && (!demo.production || demoIdentity) && catalog && node('Settings').hidden) {
                     clearStudyView();
                     view('Settings');
                 }
@@ -844,12 +844,12 @@
                 node('DemoReview').hidden = true;
             }
             demoIdentity = identity;
-            node('DemoLogin').hidden = demo.pilot || Boolean(identity);
+            node('DemoLogin').hidden = demo.production || Boolean(identity);
             node('DemoAccount').hidden = !identity;
             node('DemoLoad').disabled = !info.ready;
             node('DemoRetry').disabled = !identity;
             node('DemoReset').disabled = !info.ready && !info.resetting;
-            node('DemoIdentity').textContent = demo.pilot ? '' : info.email || '';
+            node('DemoIdentity').textContent = demo.production ? '' : info.email || '';
             const pending = info.pending ? `未同期 ${info.pending}件 · 空欄 ${info.pendingResults.correct}/${info.pendingResults.total}正解` : '';
             node('DemoStatus').textContent = [info.message, pending].filter(Boolean).join(' ');
         });
@@ -874,14 +874,14 @@
             const request = ++demoRequest;
             try {
                 const items = await demo.load();
-                const index = demo.pilot ? await catalogSource.loadReviewIndex().catch(() => []) : root.HISTORY_FLOW_DEMO_INDEX || [];
+                const index = demo.production ? await catalogSource.loadReviewIndex().catch(() => []) : root.HISTORY_FLOW_DEMO_INDEX || [];
                 if (request === demoRequest && catalog) showHistory(items, index);
             } catch (_) {
                 if (request === demoRequest) node('DemoStatus').textContent = '履歴を取得できませんでした。再試行してください。';
             }
         });
         node('DemoReset').addEventListener('click', async () => {
-            if (!root.confirm(demo.pilot ? 'このアカウントの長文履歴をすべて消去しますか？' : 'デモの長文履歴をすべて消去しますか？')) return;
+            if (!root.confirm(demo.production ? 'このアカウントの長文履歴をすべて消去しますか？' : 'デモの長文履歴をすべて消去しますか？')) return;
             try { await demo.reset(); }
             catch (_) { node('DemoStatus').textContent = '消去を完了できませんでした。再開できます。'; }
         });
@@ -891,9 +891,9 @@
         });
     }
     if (demo) configureHistory();
-    root.addEventListener('history-flow-pilot-ready', () => {
+    root.addEventListener('history-flow-production-ready', () => {
         if (demo) return;
-        demo = root.HistoryFlowV2Pilot;
+        demo = root.HistoryFlowV2Production;
         configureHistory();
         if (currentPage === pageGeneration) demo.open();
     });

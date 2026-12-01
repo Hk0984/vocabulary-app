@@ -8,7 +8,7 @@ import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAno
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getDocs, getFirestore,
     limit, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import '../history-flow-v2-history.js';
-import { buildHistoryPilotRules } from '../scripts/build-history-pilot-rules.mjs';
+import { buildHistoryReleaseRules } from '../scripts/build-history-release-rules.mjs';
 
 const projectId = HistoryFlowV2History.demoProject;
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:18080' ||
@@ -96,15 +96,16 @@ test('create-only history and the generation fence support resumable deletion', 
     await assertSucceeds(create(db, uid, attempt({ generation: 1 })));
 });
 
+function client() {
+    const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, randomUUID());
+    apps.push(app);
+    const auth = getAuth(app), db = getFirestore(app);
+    connectAuthEmulator(auth, 'http://127.0.0.1:19099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 18080);
+    return { auth, db };
+}
+
 test('auth emulator and two clients confirm lost acknowledgements and parallel independent attempts', async () => {
-    function client() {
-        const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, randomUUID());
-        apps.push(app);
-        const auth = getAuth(app), db = getFirestore(app);
-        connectAuthEmulator(auth, 'http://127.0.0.1:19099', { disableWarnings: true });
-        connectFirestoreEmulator(db, '127.0.0.1', 18080);
-        return { auth, db };
-    }
     const first = client(), second = client(), guest = client();
     const email = randomUUID() + '@example.test', password = 'synthetic-only-1234';
     const { user } = await createUserWithEmailAndPassword(first.auth, email, password);
@@ -217,62 +218,83 @@ test('progress-only rollback freezes stored history and an interrupted reset unt
     await assertSucceeds(create(db, uid, attempt({ generation: 1 })));
 });
 
-test('production pilot Rules restrict history to an unexpired administrator grant and preserve normal progress', async () => {
+test('production Rules use an administrator-only global switch for all password accounts and preserve history', async () => {
     const options = { host: '127.0.0.1', port: 18080 };
-    const pilot = await initializeTestEnvironment({ projectId, firestore: { ...options, rules: await buildHistoryPilotRules() } });
+    const candidate = await buildHistoryReleaseRules();
+    assert.equal(readFileSync(new URL('../docs/firestore.history-release.rules', import.meta.url), 'utf8'), candidate);
+    const release = await initializeTestEnvironment({ projectId, firestore: { ...options, rules: candidate } });
     try {
-        const tester = 'pilot_designated', other = 'pilot_unlisted';
-        const password = uid => pilot.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' } }).firestore();
-        const db = password(tester), outside = password(other);
-        const grant = (client, uid) => doc(client, 'historyFlowPilot', uid);
-        const expiresAt = new Date(Date.now() + 86400000);
-        const permit = { enabled: true, expiresAt };
-        const publishGrant = (uid, data) => pilot.withSecurityRulesDisabled(context => setDoc(grant(context.firestore(), uid), data));
-        await assertSucceeds(getDocFromServer(grant(db, tester)));
-        await assertFails(getDocFromServer(grant(outside, tester)));
-        await assertFails(getDocs(collection(db, 'historyFlowPilot')));
-        await assertFails(setDoc(grant(outside, other), permit));
-        await assertFails(fresh(db, tester));
-        await publishGrant(tester, permit);
-        await assertFails(updateDoc(grant(db, tester), { expiresAt: new Date(Date.now() + 2 * 86400000) }));
-        await assertFails(deleteDoc(grant(db, tester)));
-        const anon = pilot.authenticatedContext(tester, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
-        await assertFails(getDocFromServer(grant(anon, tester)));
-        await assertFails(fresh(anon, tester));
-        await assertFails(fresh(outside, other));
+        const existing = client(), newcomer = client(), guest = client();
+        const register = ({ auth }) => createUserWithEmailAndPassword(auth, randomUUID() + '@example.test', 'synthetic-only-1234');
+        const { user: { uid } } = await register(existing);
+        const { user: { uid: guestUid } } = await signInAnonymously(guest.auth);
+        const db = existing.db, outside = newcomer.db;
+        const setting = firestore => doc(firestore, 'historyFlowSettings', 'global');
+        const grant = (firestore, userId) => doc(firestore, 'historyFlowPilot', userId);
+        const adminWrite = value => release.withSecurityRulesDisabled(context => value
+            ? setDoc(setting(context.firestore()), value) : deleteDoc(setting(context.firestore())));
+        await release.withSecurityRulesDisabled(context => setDoc(grant(context.firestore(), uid),
+            { enabled: true, expiresAt: new Date(Date.now() + 86400000) }));
+        assert.equal((await assertSucceeds(getDocFromServer(setting(db)))).exists(), false);
+        await assertFails(fresh(db, uid));
+        await assertFails(setDoc(setting(db), { enabled: true }));
+        await assertFails(getDocs(collection(db, 'historyFlowSettings')));
+        await assertFails(getDocFromServer(grant(db, uid)));
+        await assertFails(getDocFromServer(setting(guest.db)));
+        await assertFails(getDocFromServer(setting(release.unauthenticatedContext().firestore())));
 
-        await assertSucceeds(fresh(db, tester));
+        await adminWrite({ enabled: true });
+        const { user: { uid: newUid } } = await register(newcomer);
+        await assertSucceeds(getDocFromServer(setting(outside)));
+        await assertSucceeds(fresh(db, uid));
+        await assertSucceeds(fresh(outside, newUid));
+        await assertFails(fresh(guest.db, guestUid));
+        const sameUidGuest = release.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+        await assertFails(getDocFromServer(state(sameUidGuest, uid)));
+        await assertFails(getDocFromServer(grant(db, uid)));
+        await assertFails(updateDoc(setting(db), { enabled: false }));
+        await assertFails(deleteDoc(setting(outside)));
         const trial = attempt();
-        await assertSucceeds(create(db, tester, trial));
-        const ref = path(db, tester, trial.attemptId);
+        const ref = path(db, uid, trial.attemptId);
+        const retry = {
+            create: (userId, value) => create(db, userId, value),
+            read: async (userId, id) => (await getDocFromServer(path(db, userId, id))).data()
+        };
+        await assertSucceeds(create(outside, newUid, attempt()));
+        await HistoryFlowV2History.persist(retry, uid, trial);
+        await HistoryFlowV2History.persist(retry, uid, trial);
+        const list = query(collection(db, 'users', uid, 'historyFlowAttempts'), limit(90));
+        assert.equal((await assertSucceeds(getDocs(list))).size, 1);
         const original = (await assertSucceeds(getDocFromServer(ref))).data();
-        await assertFails(getDocFromServer(path(outside, tester, trial.attemptId)));
-        await assertFails(deleteDoc(path(outside, tester, trial.attemptId)));
+        const peer = path(outside, uid, trial.attemptId);
+        await assertFails(getDocFromServer(peer));
+        await assertFails(getDocs(query(collection(outside, 'users', uid, 'historyFlowAttempts'), limit(90))));
+        await assertFails(create(outside, uid, attempt()));
+        await assertFails(deleteDoc(peer));
         await assertFails(updateDoc(ref, { correctCount: 0 }));
 
-        for (const invalid of [{ ...permit, enabled: false }, { ...permit, expiresAt: new Date(0) },
-            { ...permit, expiresAt: 'invalid' }, { ...permit, extra: true }]) {
-            await publishGrant(tester, invalid);
-            await assertFails(getDocFromServer(state(db, tester)));
+        for (const invalid of [{ enabled: false }, { enabled: 'true' }, { enabled: true, extra: true }, {}, null]) {
+            await adminWrite(invalid);
+            await assertFails(getDocFromServer(state(db, uid)));
             await assertFails(getDocFromServer(ref));
-            await assertFails(getDocs(query(collection(db, 'users', tester, 'historyFlowAttempts'), limit(90))));
-            await assertFails(create(db, tester, attempt()));
+            await assertFails(getDocs(list));
+            await assertFails(create(db, uid, attempt()));
             await assertFails(deleteDoc(ref));
-            await assertFails(updateDoc(state(db, tester), { resetting: true, generation: 1 }));
+            await assertFails(updateDoc(state(db, uid), { resetting: true, generation: 1 }));
         }
-        const progress = doc(outside, 'users', other, 'progress', 'history_questions');
+        const progress = doc(outside, 'users', newUid, 'progress', 'history_questions');
         await assertSucceeds(setDoc(progress, { history_example: { total: 1 } }));
-        await assertSucceeds(getDocs(collection(outside, 'users', other, 'progress')));
+        await assertSucceeds(getDocs(collection(outside, 'users', newUid, 'progress')));
         await assertSucceeds(deleteDoc(progress));
 
-        await publishGrant(tester, permit);
+        await adminWrite({ enabled: true });
         assert.deepEqual((await assertSucceeds(getDocFromServer(ref))).data(), original);
-        await assertSucceeds(setDoc(state(db, tester), { generation: 1, resetting: true }));
+        await assertSucceeds(setDoc(state(db, uid), { generation: 1, resetting: true }));
         await assertSucceeds(deleteDoc(ref));
-        await assertSucceeds(setDoc(state(db, tester), { generation: 1, resetting: false }));
-        await assertFails(create(db, tester, trial));
+        await assertSucceeds(setDoc(state(db, uid), { generation: 1, resetting: false }));
+        await assertFails(create(db, uid, trial));
     } finally {
-        await pilot.cleanup();
+        await release.cleanup();
         const reloaded = await initializeTestEnvironment({ projectId, firestore: { ...options, rules } });
         await reloaded.cleanup();
     }
