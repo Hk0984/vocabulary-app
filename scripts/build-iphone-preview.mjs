@@ -109,7 +109,8 @@ export async function buildIphonePreview(outputDir, historyQuizCsv = null, { emu
                 const byId = new Map(passage.blanks.map(blank => [blank.id, blank]));
                 return { id, revision, patterns: passage.patterns.map(pattern => ({
                     id: pattern.id, slots: pattern.slots.map(slot => ({
-                        format: slot.format, knowledgeIds: byId.get(slot.blank_id).knowledge_ids || []
+                        format: slot.format, knowledgeIds: byId.get(slot.blank_id).knowledge_ids || [],
+                        attribute: byId.get(slot.blank_id).attribute
                     }))
                 })) };
             }));

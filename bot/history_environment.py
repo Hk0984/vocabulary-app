@@ -2,9 +2,11 @@
 import json
 import os
 import re
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 from history_data import question_digest
+from flow_store import digest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,3 +79,40 @@ def require_approved(rows,profile):
             if not isinstance(entry.get('reviewed_by'),str) or not entry['reviewed_by'].strip() or not isinstance(entry.get('reviewed_at'),str) or not entry['reviewed_at'].strip():raise ValueError()
     except (ValueError,OSError,TypeError,KeyError,AttributeError) as error:
         raise ApprovalRequiredError('未承認・内容変更・承認記録不備の問題があります。公開を中止しました。') from error
+
+
+def approve_batch(profile, rows, batch_id, actor, expected_hash=''):
+    if not profile or not batch_id:
+        raise ApprovalRequiredError('一問一答の承認には分離済み環境が必要です。')
+    path = Path(profile['review_file'])
+    manifest = read_local_json(path)
+    prefix = profile['id_prefix']
+    if (not isinstance(manifest, dict) or set(manifest) != {'schema_version', 'id_prefix', 'questions'}
+            or manifest['schema_version'] != '1.0' or manifest['id_prefix'] != prefix
+            or not isinstance(manifest['questions'], dict)):
+        raise ApprovalRequiredError('承認ファイルの形式が不正です。')
+    selected = [row for row in rows if row['batch_id'] == batch_id]
+    hashes = {row['id']: question_digest(row) for row in selected}
+    if (not hashes or len(hashes) != len(selected)
+            or any(row['status'] != 'draft' or not row['id'].startswith(prefix) for row in selected)
+            or sum(row['id'] in hashes for row in rows) != len(hashes)):
+        raise ApprovalRequiredError('対象が下書きバッチではないか、対象IDが重複しています。')
+    plan = digest([prefix, batch_id, str(actor), sorted(hashes.items()), manifest])
+    if not expected_hash:
+        return plan, list(hashes)
+    if expected_hash != plan:
+        raise ApprovalRequiredError('問題または承認記録が変更されました。差分を確認して承認し直してください。')
+    reviewed_at = datetime.now(timezone.utc).isoformat()
+    for key, sha in hashes.items():
+        manifest['questions'][key] = {
+            'sha256': sha, 'approved': True, 'answer_unique': True,
+            'historical_content': True, 'classification': True,
+            'reviewed_by': str(actor), 'reviewed_at': reviewed_at,
+        }
+    if len(json.dumps(manifest, ensure_ascii=False).encode('utf-8')) > 2 * 1024 * 1024:
+        raise ApprovalRequiredError('承認ファイルが容量上限を超えます。')
+    if path.is_symlink():
+        raise ApprovalRequiredError('承認ファイルの接続先を確認してください。')
+    from flow_v2_store import FlowV2Store
+    FlowV2Store._save(path, manifest)
+    return plan, list(hashes)

@@ -12,6 +12,28 @@ class FlowV2ValidationError(ValueError):
     pass
 
 
+def _run(command, payload):
+    try:
+        return subprocess.run(
+            ["node", str(_CLI), command, "-"], input=payload, capture_output=True,
+            cwd=_REPO_ROOT, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise FlowV2ValidationError("長文教材の検証器を起動できません。") from error
+
+
+def read_draft_csv(payload):
+    if not isinstance(payload, bytes) or not 0 < len(payload) <= _INPUT_LIMIT:
+        raise FlowV2ValidationError("長文CSVのサイズが不正です。")
+    result = _run("from-csv-draft", payload)
+    if result.returncode:
+        raise FlowV2ValidationError("長文CSVの列、原文ID、リビジョンまたは本文を確認してください。")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as error:
+        raise FlowV2ValidationError("長文CSVの変換結果が不正です。") from error
+
+
 def validate_passages(passages, *, drafts=False):
     """Validate a list of authored passages. Draft flags are never mutated."""
     if not isinstance(passages, list) or not passages or len(passages) > 500:
@@ -25,17 +47,7 @@ def validate_passages(passages, *, drafts=False):
         raise FlowV2ValidationError("長文データは1回につき10 MB以内で指定してください。")
 
     command = "validate-draft" if drafts else "validate"
-    try:
-        result = subprocess.run(
-            ["node", str(_CLI), command, "-"],
-            input=payload,
-            capture_output=True,
-            cwd=_REPO_ROOT,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise FlowV2ValidationError("長文教材の検証器を起動できません。") from error
+    result = _run(command, payload)
     if result.returncode:
         validation = result.stderr.decode("utf-8", errors="replace").strip()
         if result.returncode == 1 and "\n" not in validation and 0 < len(validation) <= 240:

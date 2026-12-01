@@ -8,6 +8,7 @@ import logging
 import uuid
 import csv
 import io
+from hashlib import sha256
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -29,8 +30,8 @@ from public_questions import repair_published_rows, revoke_public_rows
 from instance_lock import AlreadyRunningError, acquire_instance_lock, release_instance_lock
 
 from history_classification import MANAGEMENT_HEADERS, validate as validate_classification
-from history_data import validate_table
-from history_environment import active_profile, require_approved, ApprovalRequiredError, repository_path
+from history_data import question_digest, reconcile_tables, validate_table
+from history_environment import active_profile, approve_batch, require_approved, ApprovalRequiredError, repository_path
 
 SHEET_HEADERS = MANAGEMENT_HEADERS.copy()
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
@@ -469,8 +470,10 @@ async def repair_publish_batch(interaction: discord.Interaction, batch_id: str):
 
 
 @bot.tree.command(name="delete", description="問題またはバッチを削除します")
-@app_commands.describe(batch_id="削除するバッチID", question_id="削除する問題ID", confirm="公開済み問題を含む場合は確認にチェック")
-async def delete_batch(interaction: discord.Interaction, batch_id: str | None = None, question_id: str | None = None, confirm: bool = False):
+@app_commands.describe(batch_id="削除するバッチID", question_id="削除する問題ID", confirm="公開済み問題を含む場合は確認にチェック",
+                       expected_sha256="訂正時は /qa-show で確認した旧版SHA-256")
+async def delete_batch(interaction: discord.Interaction, batch_id: str | None = None, question_id: str | None = None,
+                       confirm: bool = False, expected_sha256: str = ""):
     if not await defer_interaction(interaction):
         return
     async with _SHEET_MUTATION_LOCK:
@@ -502,6 +505,10 @@ async def delete_batch(interaction: discord.Interaction, batch_id: str | None = 
                 await audit_failure(interaction, action, target_batch_id, selected_ids)
                 await send_pages(interaction, "対象が見つかりません。")
                 return
+            if expected_sha256 and (not question_id or expected_sha256 != question_digest(selected[0][1])):
+                await audit_failure(interaction, action, target_batch_id, selected_ids)
+                await send_pages(interaction, "指定の問題と現在版のSHA-256が一致しません。/qa-show で再確認してください。")
+                return
             sheet_id = await asyncio.to_thread(_sheet_id, title)
 
             # Include drafts too: a previously interrupted publish may have copied them.
@@ -525,6 +532,89 @@ async def delete_batch(interaction: discord.Interaction, batch_id: str | None = 
             await report_reconciliation_error(interaction, target_batch_id)
         except Exception:
             await audit_failure(interaction, action, target_batch_id, selected_ids)
+            await report_operation_error(interaction)
+
+
+async def authorize_qa(interaction):
+    if not await defer_interaction(interaction):
+        return False
+    if allowed_user(interaction):
+        return True
+    await audit(interaction, "operation_failure", False)
+    await send_pages(interaction, "権限がありません。")
+    return False
+
+
+@bot.tree.command(name="qa-show", description="問題IDで一問一答の内容と版を確認します")
+async def qa_show(interaction: discord.Interaction, question_id: str):
+    if not await authorize_qa(interaction):
+        return
+    try:
+        rows = [row for row in await asyncio.to_thread(read_rows) if row['id'] == question_id]
+        if len(rows) != 1:
+            await send_pages(interaction, "この問題IDに一意な行がありません。")
+            return
+        row = rows[0]
+        await send_pages(interaction, f"SHA-256 {question_digest(row)}\n" + "\n".join(
+            f"{key}: {escape_discord_text(row[key])}" for key in PUBLIC_HEADERS))
+    except Exception:
+        await report_operation_error(interaction)
+
+
+@bot.tree.command(name="qa-approve", description="校閲済みの一問一答下書きを内容ハッシュで承認します")
+@app_commands.describe(reviewed="史実・正答の一意性・分類を確認済み", plan_hash="事前に表示された承認計画ハッシュ")
+async def qa_approve(interaction: discord.Interaction, batch_id: str, reviewed: bool, plan_hash: str = ""):
+    if not await authorize_qa(interaction):
+        return
+    if not reviewed:
+        await send_pages(interaction, "先に /check で史実・正答の一意性・分類を校閲してください。")
+        return
+    async with _SHEET_MUTATION_LOCK:
+        try:
+            profile = active_profile()
+            rows = await asyncio.to_thread(read_rows)
+            plan, ids = await asyncio.to_thread(approve_batch, profile, rows, batch_id, interaction.user.id, plan_hash)
+            if plan_hash:
+                await audit(interaction, "qa_approve", True, batch_id, ids)
+                await send_pages(interaction, f"{len(ids)}問を承認しました。/publish を実行できます。")
+            else:
+                await send_pages(interaction, f"{len(ids)}問の承認計画\nplan_hash: {plan}\n同じ管理者がこの値を指定して再実行してください。")
+        except ApprovalRequiredError as error:
+            await audit_failure(interaction, "qa_approve", batch_id)
+            await send_pages(interaction, str(error))
+        except Exception:
+            await audit_failure(interaction, "qa_approve", batch_id)
+            await report_operation_error(interaction, batch_id)
+
+
+@bot.tree.command(name="qa-public", description="承認記録と照合した公開一問一答をCSVで取得します")
+async def qa_public(interaction: discord.Interaction):
+    if not await authorize_qa(interaction):
+        return
+    async with _SHEET_MUTATION_LOCK:
+        try:
+            profile = active_profile()
+            if not profile:
+                raise ApprovalRequiredError("照合済み公開CSVには分離済み環境が必要です。")
+            private, public = await asyncio.to_thread(read_rows), await asyncio.to_thread(read_public_rows)
+            reconcile_tables(private, public)
+            rows = sorted((row for row in public if row['id']), key=lambda row: row['id'])
+            await asyncio.to_thread(require_approved, rows, profile)
+            output = io.StringIO(newline='')
+            writer = csv.DictWriter(output, PUBLIC_HEADERS, extrasaction='ignore')
+            writer.writeheader()
+            writer.writerows(rows)
+            payload = output.getvalue().encode('utf-8')
+            if len(payload) > 5 * 1024 * 1024:
+                raise ApprovalRequiredError("公開CSVが容量上限を超えます。")
+            saved = await audit(interaction, "qa_export", True)
+            await interaction.followup.send(with_audit_warning(f"{len(rows)}問 · SHA-256 {sha256(payload).hexdigest()}", saved),
+                file=discord.File(io.BytesIO(payload), filename='public-qa.csv'), ephemeral=True)
+        except ApprovalRequiredError as error:
+            await audit_failure(interaction, "qa_export")
+            await send_pages(interaction, str(error))
+        except Exception:
+            await audit_failure(interaction, "qa_export")
             await report_operation_error(interaction)
 
 

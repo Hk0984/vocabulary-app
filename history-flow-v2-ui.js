@@ -25,7 +25,7 @@
     const lastAttempt = entry => attempts.get(studyKey(entry)) || savedAttempts.get(studyKey(entry));
     const editor = node('Editor');
     const demo = root.HistoryFlowDemo;
-    let recommended, demoIdentity, demoRequest = 0;
+    let recommended, demoIdentity, historyLoaded = false, demoRequest = 0;
 
     function element(tag, text, className) {
         const item = document.createElement(tag);
@@ -194,7 +194,7 @@
         node('Start').textContent = readingMode ? '通史を読む' : '演習を始める';
         const scope = node('StudyScope');
         scope.hidden = values.mode !== 'weak' && values.mode !== 'untouched';
-        scope.textContent = savedAttempts.size ? '読み込んだ長文履歴と今回の解答を使います。並べ替えは今回の解答を使います。'
+        scope.textContent = historyLoaded ? '長文は直近90日・最大90試行の取得分と今回の解答を使います。並べ替えはセッション内の解答を使います。'
             : '苦手復習と未演習の判定には、このセッション内の解答を使います。';
     }
 
@@ -721,22 +721,26 @@
         const titles = new Map(catalog.entries.map(entry => [entry.id, entry.title]));
         const units = new Map(catalog.units.map(unit => [unit.id, unit.title]));
         const names = { choice: '個別選択', bank: '共通語群', text: '記述式' };
+        const difficulty = { basic: '基礎', standard: '標準', advanced: '発展' };
         const percent = row => row.total ? Math.round(row.correct * 100 / row.total) + '%' : '—';
         savedAttempts = new Map([...analysis.latest].map(([id, attempt]) => [id, {
             perfect: attempt.perfect, missedBlankIds: attempt.slots.filter(slot => !slot.correct).map(slot => slot.blankId)
         }]));
+        historyLoaded = true;
         const blanks = [...analysis.formats.values()].reduce((sum, row) =>
             ({ correct: sum.correct + row.correct, total: sum.total + row.total }), { correct: 0, total: 0 });
         const stats = element('dl', undefined, 'flow-v2-stats');
         for (const [label, value] of [['長文演習数', `${analysis.perfect.total}試行`],
             ['空欄正答率', `${percent(blanks)}（${blanks.correct}/${blanks.total}）`],
             ['完全正答率', `${percent(analysis.perfect)}（完全正答 ${analysis.perfect.correct}/${analysis.perfect.total}）`],
-            ['未演習の原文', `${analysis.untouched.length}題`]]) {
+            ['取得範囲に現行版の記録なし', `${analysis.untouched.length}題`]]) {
             const card = element('div');
             card.append(element('dt', label), element('dd', value));
             stats.append(card);
         }
-        report.replaceChildren(stats, element('p', `直近90日・最大90試行 · 旧版 ${analysis.archived}試行`));
+        const week = Date.now() - 7 * 86400 * 1000;
+        const recent = items.filter(item => item.at >= week).length;
+        report.replaceChildren(stats, element('p', `直近90日・最大90試行の取得範囲 · 旧版 ${analysis.archived}試行 · 取得した直近7日 ${recent}試行`));
         if (analysis.perfect.total < 3) {
             report.append(element('p', '試行が少ないため、単元や属性の得意・苦手を判定するにはデータ不足です。'));
         }
@@ -752,8 +756,7 @@
         for (const score of analysis.attributes.values()) {
             const [category, detail] = score.id.split('/');
             const label = category === 'relation'
-                ? ({ cause: '原因・背景', background: '原因・背景', result: '結果・影響', influence: '結果・影響',
-                    effect: '結果・影響', impact: '結果・影響', comparison: '地域間・事例比較',
+                ? ({ result: '結果', influence: '影響', effect: '影響', impact: '影響', comparison: '地域間・事例比較',
                     means: '手段' }[detail] || relationLabels[detail] || 'その他の関係')
                 : ({ time: '年代', date: '年代', geography: '地理' }[category] || '人物・用語');
             const total = byAttribute.get(label) || { id: label, correct: 0, total: 0, last: 0 };
@@ -763,20 +766,33 @@
             byAttribute.set(label, total);
         }
         const groups = [
-            ['原文', analysis.passages, id => titles.get(id)], ['単元', analysis.units, id => units.get(id)],
+            ['単元', analysis.units, id => units.get(id), catalog.units.map(unit => unit.id)],
+            ['出題内容・属性', byAttribute], ['解答形式', analysis.formats, id => names[id]],
+            ['原文', analysis.passages, id => titles.get(id)],
+            ['地域', analysis.regions, id => catalog.regions.get(id)?.label || (id === 'global' ? '地域横断' : id)],
+            ['時代', analysis.periods, id => root.HistoryClassification.PERIOD_LABELS[id]],
             ['空欄', analysis.blanks, id => id.replace(/^[^/]+/, key => titles.get(key) || key)],
-            ['知識', analysis.knowledge], ['属性', byAttribute],
-            ['解答形式', analysis.formats, id => names[id]]
+            ['知識', analysis.knowledge], ['空欄の難易度', analysis.difficulty, id => difficulty[id]],
+            ['最初の観測と再挑戦', analysis.attemptKinds, id => id === 'retry' ? '同じ原文・版への再挑戦' : '取得範囲で最初の試行'],
+            ['ヒント使用別', analysis.hints, id => id === 'used' ? '使用あり' : '使用なし']
         ];
-        for (const [label, rows, name = id => id] of groups) {
-            if (!rows.size) continue;
+        for (const [label, rows, name = id => id, ids = rows.keys()] of groups) {
             const group = element('details');
             const list = element('ul');
-            for (const score of rows.values()) {
+            for (const id of ids) {
+                const score = rows.get(id);
+                if (!score) {
+                    list.append(element('li', `${name(id) || id} · 取得範囲に記録なし`));
+                    continue;
+                }
                 const last = new Date(score.last).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' });
                 const perfect = score.attempts ? ` ／ 完全正答 ${score.perfect}/${score.attempts}` : '';
-                list.append(element('li', `${name(score.id) || score.id} · ${percent(score)} · ${score.total}観測 · 最終 ${last}${perfect}${score.total < 3 ? ' · 判定データ不足' : ''}`));
+                const accuracy = root.HistoryFlowV2History.assess(score);
+                const flag = { insufficient: ' · 判定データ不足', weak: ' · 復習候補', observed: '' }[accuracy.state];
+                const correct = Number(score.correct.toFixed(2));
+                list.append(element('li', `${name(id) || id} · ${percent(score)}（${correct}/${score.total}観測） · 最終 ${last}${perfect}${flag}`));
             }
+            if (!list.childElementCount) continue;
             group.append(element('summary', label), list);
             report.append(group);
         }
@@ -785,8 +801,9 @@
         for (const item of analysis.untouched) {
             unread.append(element('li', item.title));
         }
-        untouched.append(element('summary', `集計範囲で未演習 ${analysis.untouched.length}題`), unread);
+        untouched.append(element('summary', `取得範囲に現行版の記録なし ${analysis.untouched.length}題`), unread);
         report.append(untouched);
+        report.append(element('p', `最新試行に誤答あり ${analysis.status.incorrect.length}題 · 誤答後に完全正答 ${analysis.status.reviewed.length}題`));
         const allowed = new Map(catalog.entries.map(entry => [entry.id, entry.revision]));
         recommended = root.HistoryFlowV2History.recommendation(analysis, (root.HISTORY_FLOW_DEMO_INDEX || [])
             .filter(entry => allowed.get(entry.id) === entry.revision));
@@ -799,10 +816,18 @@
         node('DemoStatus').hidden = false;
         node('SessionNote').textContent = 'デモにログインすると、長文の採点結果をデモ環境に保存します。';
         demo.observe(info => {
-            if (demoIdentity !== info.email || info.resetting) {
+            const accountChanged = Boolean(demoIdentity || info.email) && demoIdentity !== info.email;
+            if (accountChanged || info.resetting) {
                 demoRequest += 1;
                 recommended = undefined;
+                historyLoaded = false;
                 savedAttempts.clear();
+                attempts.clear();
+                lastPattern.clear();
+                if (accountChanged && catalog && node('Settings').hidden) {
+                    clearStudyView();
+                    view('Settings');
+                }
                 if (catalog && !node('Settings').hidden) refreshSettings();
                 node('DemoReport').replaceChildren();
                 node('DemoReview').hidden = true;

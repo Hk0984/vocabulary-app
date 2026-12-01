@@ -340,14 +340,15 @@ async function main([command, ...args]) {
         '       node scripts/history-flow-v2-authoring.mjs from-csv|from-csv-draft 長文.csv\n' +
         '       node scripts/history-flow-v2-authoring.mjs plan-import|review-signals [--baseline 資産ディレクトリ] 長文.json|csv [...]\n' +
         '       node scripts/history-flow-v2-authoring.mjs coverage [--qa 公開一問一答.csv|json] 長文.json [...]';
-    const fromStdin = ['validate', 'validate-draft', 'catalog'].includes(command) && args.length === 1 && args[0] === '-';
+    const fromStdin = ['validate', 'validate-draft', 'catalog', 'to-csv'].includes(command) && args.length === 1 && args[0] === '-';
     const planning = ['plan-import', 'review-signals'].includes(command);
     if (!args.length || (!planning && !['validate', 'validate-draft', 'to-csv', 'from-csv', 'from-csv-draft', 'catalog', 'coverage'].includes(command))) throw new Error(usage);
     const catalog = JSON.parse(await readFile(new URL('../history-flow-v2-catalog.json', import.meta.url), 'utf8'));
     const context = { regions, catalog };
     if (command === 'from-csv' || command === 'from-csv-draft') {
         if (args.length !== 1) throw new Error(usage);
-        return json(passagesFromCsv(await readLocal(args[0], /\.csv$/i), context, { drafts: command === 'from-csv-draft' }));
+        const contents = args[0] === '-' ? await readStdin(INPUT_LIMIT) : await readLocal(args[0], /\.csv$/i);
+        return json(passagesFromCsv(contents, context, { drafts: command === 'from-csv-draft' }));
     }
     const baselineDirectory = planning && args[0] === '--baseline' ? args.splice(0, 2)[1] : null;
     const publicQuestions = command === 'coverage' && args[0] === '--qa'

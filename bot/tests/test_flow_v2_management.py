@@ -13,7 +13,7 @@ BOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BOT_DIR))
 
 from flow_schema import FlowError
-from flow_v2_commands import enabled_targets, _parse_attachment, register_flow_v2_commands
+from flow_v2_commands import enabled_targets, _parse_attachment, _parse_csv_attachment, register_flow_v2_commands
 from flow_v2_sheets import (
     ADMIN_TAB, HEADERS, PUBLIC_TAB, FlowV2Sheets, FlowV2Targets, _decode, _encode,
 )
@@ -170,7 +170,19 @@ class V2ManagementTests(unittest.TestCase):
         group = register_flow_v2_commands(host, parent)
         self.assertIs(register_flow_v2_commands(host, parent), group)
         self.assertEqual(set(command.name for command in group.commands),
-                         {"import", "edit", "review", "approve", "publish", "unpublish", "recover", "validate", "show", "list"})
+                         {"import", "edit", "review", "approve", "publish", "unpublish", "recover", "validate", "show", "list", "snapshot"})
         self.assertEqual(_parse_attachment(json.dumps(self.passage).encode(), self.passage["unit_id"]), [self.passage])
         with self.assertRaisesRegex(FlowError, "重複"):
             _parse_attachment(b'{"unit_id": "east_asia", "unit_id": "east_asia"}', "east_asia")
+
+    def test_csv_attachment_uses_same_validated_payload_as_json(self):
+        import subprocess
+        from pathlib import Path
+        reviewed = passage()
+        raw = json.dumps([reviewed]).encode()
+        cli = Path(__file__).resolve().parents[2] / 'scripts/history-flow-v2-authoring.mjs'
+        csv_data = subprocess.run(['node', str(cli), 'to-csv', '-'], input=raw, capture_output=True, check=True).stdout
+        unit = reviewed['unit_id']
+        self.assertEqual(_parse_csv_attachment(csv_data, unit), _parse_attachment(raw, unit))
+        with self.assertRaises(FlowError):
+            _parse_csv_attachment(csv_data, 'rome')

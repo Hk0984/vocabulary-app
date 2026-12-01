@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+from hashlib import sha256
 
 import discord
 from discord import app_commands
@@ -77,13 +78,27 @@ def _parse_attachment(data, unit_id):
     return passages
 
 
+def _parse_csv_attachment(data, unit_id):
+    from flow_v2_validate import read_draft_csv
+
+    try:
+        passages = read_draft_csv(data)
+    except ValueError as error:
+        raise FlowError(str(error)) from error
+    if not isinstance(passages, list) or not passages or any(p.get('unit_id') != unit_id for p in passages):
+        raise FlowError('指定した単元の原文だけを添付してください。')
+    return passages
+
+
 async def _attachment(file, unit_id):
-    if not file.filename.lower().endswith('.json') or not 0 < file.size <= MAX_ATTACHMENT_BYTES:
-        raise FlowError('5 MiB以内のJSONを添付してください。')
+    filename = file.filename.lower()
+    if not filename.endswith(('.json', '.csv')) or not 0 < file.size <= MAX_ATTACHMENT_BYTES:
+        raise FlowError('5 MiB以内のJSONまたはCSVを添付してください。')
     data = await file.read()
     if not 0 < len(data) <= MAX_ATTACHMENT_BYTES:
-        raise FlowError('5 MiB以内のJSONを添付してください。')
-    return await asyncio.to_thread(_parse_attachment, data, unit_id)
+        raise FlowError('5 MiB以内のJSONまたはCSVを添付してください。')
+    parser = _parse_csv_attachment if filename.endswith('.csv') else _parse_attachment
+    return await asyncio.to_thread(parser, data, unit_id)
 
 
 def _check_plan(apply, plan_hash):
@@ -170,11 +185,11 @@ def register_flow_v2_commands(host, parent):
             ))
         await report(interaction, work)
 
-    @group.command(name='import', description='原文JSONを確認して長文教材の下書きを登録します')
+    @group.command(name='import', description='原文JSON・CSVを確認して長文教材の下書きを登録します')
     async def import_passages(interaction: discord.Interaction, unit_id: str, file: discord.Attachment, apply: bool=False, plan_hash: str=''):
         await mutation(interaction, 'import', apply, plan_hash, unit_id=unit_id, file=file)
 
-    @group.command(name='edit', description='指定単元の原文を次のリビジョンのJSONで差し替えます')
+    @group.command(name='edit', description='指定単元の原文を次のリビジョンのJSON・CSVで差し替えます')
     async def edit(interaction: discord.Interaction, unit_id: str, file: discord.Attachment, apply: bool=False, plan_hash: str=''):
         await mutation(interaction, 'edit', apply, plan_hash, unit_id=unit_id, file=file)
 
@@ -199,7 +214,7 @@ def register_flow_v2_commands(host, parent):
     async def recover(interaction: discord.Interaction, apply: bool=False, plan_hash: str=''):
         await mutation(interaction, 'recover', apply, plan_hash)
 
-    @group.command(name='validate', description='添付JSONまたは指定単元の管理原文を構造検証します')
+    @group.command(name='validate', description='添付JSON・CSVまたは指定単元の管理原文を構造検証します')
     async def validate(interaction: discord.Interaction, unit_id: str, file: discord.Attachment | None=None):
         async def work():
             from flow_v2_validate import validate_passages
@@ -234,6 +249,25 @@ def register_flow_v2_commands(host, parent):
             records = await execute(interaction, lambda: _store(host).show(unit_id, actor=interaction.user.id))
             return {'page': page, 'total': len(records), 'passages': _summary(records[(page - 1) * 10:page * 10])}
         await report(interaction, work)
+
+    @group.command(name='snapshot', description='承認・公開を照合しPages用の公開スナップショットを取得します')
+    async def snapshot(interaction: discord.Interaction):
+        if not await authorize(interaction):
+            return
+        try:
+            value = await execute(interaction, lambda: _store(host).export_release_snapshot(actor=interaction.user.id))
+            payload = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+            if len(payload) > MAX_ATTACHMENT_BYTES:
+                raise FlowError('添付の上限を超えました。専用実行機で公開スナップショットを書き出してください。')
+            await interaction.followup.send(
+                f'公開原文 {len(value["passages"])} 件。SHA-256 {sha256(payload).hexdigest()}。',
+                file=discord.File(io.BytesIO(payload), filename='history-flow-v2.json'),
+                ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except FlowError as error:
+            await host.send_pages(interaction, escape_discord_text(str(error)))
+        except Exception:
+            await host.send_pages(interaction, '公開スナップショットを取得できません。接続と承認記録を確認してください。')
 
     parent.add_command(group)
     return group

@@ -172,6 +172,7 @@ async function browserRegression(t, https) {
     await command('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
     await command('Page.navigate', { url: base });
     await openFlow();
+    const originalEmail = 'ui-' + randomUUID() + '@example.test';
     if (https) {
         const login = await callHttps(base, tls.cert, '/__c4/session', { method: 'POST', value: { password: passphrase },
             headers: { Origin: 'https://outside.invalid', 'Content-Type': 'application/json' } });
@@ -182,7 +183,7 @@ async function browserRegression(t, https) {
         await input('flowV2DemoPassword', passphrase);
         await check(dom('flowV2DemoLogin') + '.requestSubmit()');
     } else {
-        await input('flowV2DemoEmail', 'ui-' + randomUUID() + '@example.test');
+        await input('flowV2DemoEmail', originalEmail);
         await input('flowV2DemoPassword', 'demo-only-987654');
         await click('flowV2DemoRegister');
     }
@@ -245,6 +246,7 @@ async function browserRegression(t, https) {
     await wait(text('flowV2DemoReport') + '.includes("完全正答 0/1")', 'Saved attempt did not reach analysis');
     await wait('!' + dom('flowV2DemoReview') + '.hidden', 'Weakness retry was not offered');
     assert.match(await check(text('flowV2DemoReport')), /判定データ不足/);
+    assert.match(await check(text('flowV2DemoReport')), /直近90日・最大90試行の取得範囲/);
     let stored;
     const post = (route, value, origin = base) => callHttps(base, tls.cert, '/__c4/' + route, { method: 'POST', value,
         headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' } });
@@ -262,6 +264,25 @@ async function browserRegression(t, https) {
         assert.equal((await post('reset', undefined, 'https://outside.invalid')).status, 403);
         await wait('navigator.serviceWorker.controller !== null', 'HTTPS worker did not control the reloaded page');
         assert.equal(await check("caches.keys().then(keys => Promise.all(keys.map(async key => (await (await caches.open(key)).keys()).some(req=>req.url.includes('/__c4/'))))).then(items => items.some(Boolean))"), false);
+    } else {
+        await click('flowV2DemoLogout');
+        await wait(dom('flowV2DemoAccount') + '.hidden', 'Original account did not log out');
+        assert.equal(await check(text('flowV2DemoReport')), '');
+        await input('flowV2DemoEmail', 'other-' + randomUUID() + '@example.test');
+        await input('flowV2DemoPassword', 'demo-only-987654');
+        await click('flowV2DemoRegister');
+        await wait('!' + dom('flowV2DemoLoad') + '.disabled', 'Second account did not initialize', 10000);
+        await click('flowV2DemoLoad');
+        await wait(text('flowV2DemoReport') + '.includes("完全正答 0/0")', 'Second account saw the original account results');
+        assert.equal(await check(dom('flowV2DemoReview') + '.hidden'), true);
+        await click('flowV2DemoLogout');
+        await wait(dom('flowV2DemoAccount') + '.hidden', 'Second account did not log out');
+        await input('flowV2DemoEmail', originalEmail);
+        await input('flowV2DemoPassword', 'demo-only-987654');
+        await check(dom('flowV2DemoLogin') + '.requestSubmit()');
+        await wait('!' + dom('flowV2DemoLoad') + '.disabled', 'Original account did not resume', 10000);
+        await click('flowV2DemoLoad');
+        await wait(text('flowV2DemoReport') + '.includes("完全正答 0/1")', 'Original history did not survive account switching');
     }
     await click('flowV2DemoReview');
     await wait('!' + dom('flowV2Work') + '.hidden', 'Long-term review did not open');

@@ -138,3 +138,29 @@ test('existing progress path keeps its separate access and key shapes', async ()
         await assertSucceeds(deleteDoc(ref));
     }
 });
+
+test('a recursive owner grant bypasses a protected collection; the candidate preserves the reset boundary', async () => {
+    const uid = 'candidate_boundary';
+    const db = owner(uid);
+    await fresh(db, uid);
+    const value = attempt();
+    await assertSucceeds(create(db, uid, value));
+    await assertFails(updateDoc(path(db, uid, value.attemptId), { correctCount: 2 }));
+
+    const legacy = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+    const comparison = await initializeTestEnvironment({ projectId, firestore: {
+        host: '127.0.0.1', port: 18080, rules: rules.replace(/}\s*}\s*$/, legacy.match(/match \/users\/\{userId\}\/\{document=\*\*\} \{[^}]+}/)[0] + '\n}\n}')
+    } });
+    try {
+        const sameOwner = comparison.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' } }).firestore();
+        await assertSucceeds(updateDoc(path(sameOwner, uid, value.attemptId), { correctCount: 2 }));
+    } finally {
+        await comparison.cleanup();
+        const reloaded = await initializeTestEnvironment({ projectId, firestore: { host: '127.0.0.1', port: 18080, rules } });
+        await reloaded.cleanup();
+    }
+    const progress = doc(db, 'users', uid, 'progress', 'history_questions');
+    await assertSucceeds(setDoc(progress, { history_sample: { total: 1 } }));
+    await assertSucceeds(deleteDoc(progress));
+    assert.equal((await assertSucceeds(getDocFromServer(path(db, uid, value.attemptId)))).exists(), true);
+});

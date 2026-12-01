@@ -67,3 +67,52 @@ test('history tracks recent current revisions and favors a different passage and
     assert.deepEqual(core.recommendation(report, index), { passageId: 'b', patternId: 'written', tier: 0, text: true });
     assert.equal(core.recommendation(report, index.slice(0, 1)).patternId, 'second');
 });
+
+test('current-revision analysis separates registered classifications, observation kinds and skill from format', () => {
+    const slot = { blankId: 'cause', knowledgeIds: ['policy', 'policy'], attribute: 'relation/cause',
+        format: 'choice', difficulty: 'standard', hintUsed: false, correct: false };
+    const a = { attemptId: 'a1', at: 10, passageId: 'a', unitId: 'asia', patternId: 'first',
+        revision: 2, slots: [slot, { ...slot, blankId: 'result', attribute: 'relation/result', correct: true }],
+        perfect: false, totalSlots: 2, correctCount: 1 };
+    const a2 = { ...a, attemptId: 'a2', at: 20, slots: [{ ...slot, hintUsed: true, correct: true }],
+        perfect: true, totalSlots: 1, correctCount: 1 };
+    const entries = [{ id: 'a', revision: 2, area_codes: 'geo.east;geo.east;geo.south', period_codes: 'early_modern' },
+        { id: 'b', revision: 1 }];
+    const r = core.summarize([a2, a, { ...a, revision: 1 }], entries);
+    assert.equal(r.knowledge.get('policy').correct, 1.5);
+    assert.equal(r.knowledge.get('policy').total, 2);
+    assert.deepEqual([...r.regions].map(([id, score]) => [id, score.correct, score.total]),
+        [['geo.east', 2, 3], ['geo.south', 2, 3]]);
+    assert.equal(r.periods.get('early_modern').last, 20);
+    assert.equal(r.difficulty.get('standard').total, 3);
+    assert.equal(r.attemptKinds.get('first_observed').total, 2);
+    assert.equal(r.attemptKinds.get('retry').total, 1);
+    assert.equal(r.hints.get('used').total, 1);
+    assert.equal(r.attributes.get('relation/result').total, 1);
+    assert.equal(r.formats.get('choice').total, 3);
+    assert.deepEqual(r.status.reviewed.map(entry => entry.id), ['a']);
+    assert.deepEqual(r.status.untouched.map(entry => entry.id), ['b']);
+    assert.deepEqual(core.assess(r.knowledge.get('policy')), { state: 'insufficient', estimate: null });
+    assert.deepEqual(core.assess({ correct: 2, total: 3 }), { state: 'weak', estimate: 4 / 7 });
+    assert.equal(core.assess({ correct: 3, total: 3 }).state, 'observed');
+    assert.equal(core.assess({ correct: 3, total: 3 }, { minimum: 4 }).state, 'insufficient');
+});
+
+test('up to 500 passages preserve knowledge transfer and prioritize the missed relation', () => {
+    const miss = { blankId: 'purpose', knowledgeIds: ['reform'], attribute: 'relation/purpose', format: 'choice', correct: false };
+    const trial = { attemptId: 'last', at: 1, passageId: 'p0', revision: 1, patternId: 'original',
+        totalSlots: 1, correctCount: 0, perfect: false, unitId: 'unit', slots: [miss] };
+    const sizes = [15, 50, 100, 300, 500];
+    for (const size of sizes) {
+        const entries = Array.from({ length: size }, (_, i) => ({ id: 'p' + i, revision: 1 }));
+        const index = entries.map(entry => ({ ...entry, patterns: Array.from({ length: 5 }, (_, i) => ({
+            id: 'p' + i, slots: [{ ...miss, format: 'text', attribute: 'concept/term',
+                knowledgeIds: entry.id === 'p0' || entry.id === 'p1' ? ['reform'] : ['unrelated'] }]
+        })) }));
+        index.at(-1).patterns[4].slots = [{ ...miss, format: 'text' }];
+        const report = core.summarize([trial], entries);
+        const start = performance.now();
+        assert.deepEqual(core.recommendation(report, index), { passageId: entries.at(-1).id, patternId: 'p4', tier: 0, text: true });
+        assert.ok(performance.now() - start < 1000);
+    }
+});
