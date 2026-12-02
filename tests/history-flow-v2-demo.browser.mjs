@@ -159,10 +159,8 @@ async function browserRegression(t, https) {
     }
     async function openFlow() {
         await wait("document.readyState==='complete' && !!window.HistoryFlowDemo", 'Demo bootstrap did not initialize');
-        await click('headerMenuToggle');
-        await wait(dom('flowV2Open') + '.getClientRects().length > 0', 'Menu item did not open');
-        await click('flowV2Open');
-        await wait('!' + dom('flowV2Demo') + '.hidden && !' + dom('flowV2Settings') + '.hidden', 'Settings did not load');
+        await check("showPage('progressPage')");
+        await wait('!' + dom('flowV2Demo') + '.hidden', 'History settings did not load');
         await check(dom('flowV2Demo') + '.open=true');
     }
 
@@ -199,9 +197,15 @@ async function browserRegression(t, https) {
             assert.equal((await callHttps(base, tls.cert, route, { headers: { Cookie: cookie } })).status, 404);
         }
     }
-    await check(`for(const [field,value] of [['unit','east_asia'],['format','mixed'],['count','1']]){
-        let n = document.querySelector('#flowV2Settings [name="'+field+'"]');n.value=value;n.dispatchEvent(new Event('change',{bubbles:true}));
-    }`);
+    await check('openUnifiedHistoryFlow()');
+    await wait('!' + dom('flowV2Settings') + '.hidden', 'Unified settings did not load');
+    await check(`document.querySelector('[name=flowScope][value=unit]').checked=true;
+        document.querySelector('[data-flow-list=unit] input[value=east_asia]').checked=true;
+        document.querySelectorAll('#flowV2Formats input').forEach(input=>input.checked=['bank','causal','text'].includes(input.value));
+        const count=document.querySelector('#flowV2Settings [name=count]');
+        count.value='1';
+        count.dispatchEvent(new Event('change',{bubbles:true}));`);
+    await wait('!' + dom('flowV2Start') + '.disabled', 'Mixed format did not become available');
     await click('flowV2Start');
     await wait('!' + dom('flowV2Work') + '.hidden', 'Ming exercise did not open');
     async function blank(id) { await check(`document.querySelector('[data-blank-id="${id}"]').click()`); }
@@ -286,7 +290,7 @@ async function browserRegression(t, https) {
     }
     await click('flowV2DemoReview');
     await wait('!' + dom('flowV2Work') + '.hidden', 'Long-term review did not open');
-    await click('flowV2Change');
+    await check("showPage('progressPage')");
     await check('window.confirm=()=>true');
     await click('flowV2DemoReset');
     await wait(text('flowV2DemoStatus') + '.includes("消去しました")', 'Reset was not confirmed');

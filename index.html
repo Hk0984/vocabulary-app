@@ -12,6 +12,7 @@
 
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="history-flow-v2.css">
+    <link rel="stylesheet" href="study-ui.css">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
@@ -28,25 +29,15 @@
 
     <div class="header-right">
 
-        <nav id="mainNav" aria-label="メインナビゲーション" style="display:none;">
-            <button onclick="openHistorySettings()" aria-label="世界史一問一答の学習設定">歴史</button>
-            <button onclick="showPage('sheetPage')">学習</button>
-            <button onclick="showPage('progressPage')">学習状況</button>
-            <button onclick="showPage('accountPage')">アカウント</button>
+        <nav id="mainNav" aria-label="メインナビゲーション">
+            <button type="button" onclick="openStudyTop()">学習</button>
+            <button type="button" onclick="showPage('progressPage')">学習状況</button>
         </nav>
-
-        <button
-            id="headerAuthButton"
-            class="header-auth-button"
-            onclick="handleHeaderAuthButton()"
-        >
-            ログインする
-        </button>
-
         <details id="headerMenu" class="header-menu">
             <summary id="headerMenuToggle" aria-label="メニュー"><span aria-hidden="true"></span></summary>
             <div class="header-menu-panel">
-                <button id="flowV2Open" type="button">通史学習・長文穴埋め（試験版）</button>
+                <button id="headerAccount" type="button" onclick="showPage('accountPage')" hidden>アカウント</button>
+                <button id="headerAuthButton" type="button" onclick="handleHeaderAuthButton()">ログインする</button>
             </div>
         </details>
 
@@ -74,8 +65,7 @@
                 次回も続きから学習できます。
             </p>
 
-            <button class="secondary-button" onclick="openHistorySettings()">世界史一問一答を学ぶ</button>
-            <button class="secondary-button" onclick="openHistoryFlow()">世界史の流れを学ぶ</button>
+            <button type="button" class="secondary-button" onclick="openStudyTop()">教材を見る</button>
 
             <div class="trial-notice">
                 <strong>ログインせずに試す場合</strong>
@@ -181,28 +171,9 @@
          ジャンル選択
     ========================= -->
 
-    <section id="sheetPage" style="display:none;">
-
-        <div class="sheet-box">
-
-            <h2>出題するジャンルを選択</h2>
-
-            <div id="sheetList">
-                <p class="loading">
-                    ジャンルを読み込んでいます...
-                </p>
-            </div>
-
-            <button
-                id="startButton"
-                onclick="startStudy()"
-                disabled
-            >
-                次へ
-            </button>
-
-        </div>
-
+    <section id="sheetPage" class="study-settings" style="display:none;" aria-labelledby="sheetTitle">
+        <h2 id="sheetTitle">学習</h2>
+        <div id="sheetList" class="study-list"><p>教材を読み込んでいます…</p></div>
     </section>
 
 
@@ -210,11 +181,14 @@
          学習設定
     ========================= -->
 
-    <section id="settingsPage" style="display:none;">
+    <section id="settingsPage" class="study-settings" style="display:none;">
 
         <div class="settings-box">
 
-            <h2>学習設定</h2>
+            <div class="study-topline">
+                <button class="study-icon" type="button" onclick="openStudyTop()" aria-label="学習一覧へ戻る">←</button>
+                <h2 id="settingsGenre">学習設定</h2>
+            </div>
 
             <div class="setting-section">
 
@@ -268,40 +242,18 @@
 
 
             <section id="historyFilters" class="setting-section history-filter-panel" hidden>
-                <h3>世界史の分類</h3>
-                <label for="historyOrder">出題順</label>
-                <select id="historyOrder"><option value="random">ランダム</option><option value="registered">登録順</option></select>
+                <fieldset class="study-field">
+                    <legend>出題範囲</legend>
+                    <label class="study-check"><input type="radio" name="historyScope" value="all" checked>全範囲</label>
+                    <label class="study-check"><input type="radio" name="historyScope" value="areas">地域から選択</label>
+                    <label class="study-check"><input type="radio" name="historyScope" value="periods">時代から選択</label>
+                    <label class="study-check study-muted"><input type="radio" disabled>単元から選択（分類データなし）</label>
+                </fieldset>
                 <div id="historyFilterOptions"></div>
+                <h3>出題順</h3>
+                <select id="historyOrder" class="study-source"><option value="random">ランダム</option><option value="registered">登録順</option></select>
+                <div class="study-segments" data-study-select="historyOrder"></div>
             </section>
-
-            <div id="vocabularyMeaning" class="setting-section">
-
-                <h3>意味の表示</h3>
-
-                <div class="setting-options horizontal">
-
-                    <button
-                        class="setting-option selected"
-                        data-setting="meaningDisplay"
-                        data-value="normal"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>通常版</strong>
-                    </button>
-
-                    <button
-                        class="setting-option"
-                        data-setting="meaningDisplay"
-                        data-value="hard"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>高難易度版</strong>
-                    </button>
-
-                </div>
-
-            </div>
-
 
             <div id="vocabularyFormat" class="setting-section">
 
@@ -393,6 +345,35 @@
 </div>
 
 
+            <div id="vocabularyMeaning" class="setting-section">
+
+                <h3>意味の表示</h3>
+
+                <div class="setting-options horizontal">
+
+                    <button
+                        class="setting-option selected"
+                        data-setting="meaningDisplay"
+                        data-value="normal"
+                        onclick="selectSetting(this)"
+                    >
+                        <strong>通常版</strong>
+                    </button>
+
+                    <button
+                        class="setting-option"
+                        data-setting="meaningDisplay"
+                        data-value="hard"
+                        onclick="selectSetting(this)"
+                    >
+                        <strong>高難易度版</strong>
+                    </button>
+
+                </div>
+
+            </div>
+
+
             <div class="setting-section">
 
                 <h3>問題数</h3>
@@ -459,15 +440,10 @@
                 onclick="beginStudy()"
                 disabled
             >
-                学習開始
+                学習を始める
             </button>
 
-            <button
-                class="back-button"
-                onclick="backToSheetSelection()"
-            >
-                ジャンル選択に戻る
-            </button>
+
 
         </div>
 
@@ -478,86 +454,39 @@
          学習
     ========================= -->
 
-    <section id="studyPage" style="display:none;">
-
-        <div class="current-sheet">
-
-            <span>
-                出題中：
-                <strong id="currentSheetName">-</strong>
-            </span>
-
-            <div class="study-controls">
-
-                <button
-                    onclick="showPage('settingsPage')"
-                    class="change-sheet-button"
-                >
-                    設定変更
-                </button>
-
-                <button
-                    onclick="changeStudySheet()"
-                    class="change-sheet-button"
-                >
-                    ジャンル変更
-                </button>
-
+    <section id="studyPage" class="study-screen" style="display:none;">
+        <div id="studyQuiz" class="study-stage">
+            <header class="study-bar">
+                <div class="study-toolbar">
+                    <button type="button" class="study-icon" onclick="openStudyTop()" aria-label="学習を終了">×</button>
+                    <strong id="sessionProgress">0 / 10</strong>
+                    <button type="button" class="study-icon" onclick="showPage('settingsPage')" aria-label="学習設定">☷</button>
+                </div>
+                <progress id="studyProgressBar" aria-label="問題進捗"></progress>
+                <div id="sessionInfo" class="study-meta"><strong id="currentSheetName"></strong><span id="sessionAccuracy">正答率 0%</span></div>
+            </header>
+            <div class="study-scroll" tabindex="0" aria-label="問題と解説">
+                <div class="study-prompt">
+                    <div id="questionType" class="study-muted"></div>
+                    <div id="question"></div>
+                </div>
+                <div id="result" aria-live="polite"></div>
+                <p id="studySaveStatus" role="alert"></p>
             </div>
-
-        </div>
-
-
-        <div
-            id="sessionInfo"
-            class="session-info"
-        >
-            <span id="sessionProgress">
-                0 / 10問
-            </span>
-
-            <span id="sessionAccuracy">
-                正答率 0%
-            </span>
-        </div>
-
-
-        <div class="question-box">
-
-            <div id="questionType">
-                表面 → 裏面
+            <div class="study-dock">
+                <div id="choices" class="study-options"></div>
+                <button id="nextButton" class="study-next" onclick="nextQuestion()" disabled>次の問題</button>
             </div>
-
-            <div id="question">
-                読み込み中...
-            </div>
-
         </div>
-
-
-        <div id="choices"></div>
-
-        <div id="result"></div>
-        <p id="studySaveStatus" role="alert"></p>
-
-
-        <button
-            id="nextButton"
-            onclick="nextQuestion()"
-            style="display:none;"
-        >
-            次の問題
-        </button>
-
-
-        <button
-            id="reviewButton"
-            onclick="startWrongReview()"
-            style="display:none;"
-        >
-            間違えた単語を復習
-        </button>
-
+        <section id="studyEnd" class="study-result" hidden>
+            <h2>演習結果</h2>
+            <div id="studyResultSummary"></div>
+            <div class="study-result-actions">
+                <button id="reviewButton" onclick="startWrongReview()">間違えた問題を復習する</button>
+                <button class="secondary-button" onclick="beginStudy()">同じ設定でもう一度</button>
+                <button class="study-link" onclick="showPage('settingsPage')">学習設定へ戻る</button>
+            </div>
+        </section>
     </section>
 
 
@@ -567,6 +496,30 @@
 
     <section id="progressPage" style="display:none;">
 
+        <h2>学習状況</h2>
+        <p id="flowV2HistoryUnavailable" class="study-muted">長文履歴は、保存機能が有効なときにログインして利用できます。</p>
+        <p id="flowV2DemoStatus" role="status" hidden></p>
+        <details id="flowV2Demo" class="flow-v2-details" hidden>
+            <summary id="flowV2DemoTitle">長文履歴・弱点分析（デモ）</summary>
+            <p id="flowV2DemoNote">デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
+            <form id="flowV2DemoLogin" class="flow-v2-fields" autocomplete="off">
+                <label>テスト用メール <input id="flowV2DemoEmail" type="email" placeholder="name@example.test" required></label>
+                <label>テスト用パスワード <input id="flowV2DemoPassword" type="password" minlength="8" maxlength="128" required></label>
+                <button type="submit">履歴にログイン</button>
+                <button id="flowV2DemoRegister" type="submit" class="secondary-button">デモアカウントを作る</button>
+            </form>
+            <div id="flowV2DemoAccount" hidden>
+                <p id="flowV2DemoIdentity"></p>
+                <div class="flow-v2-actions">
+                    <button id="flowV2DemoLoad" type="button">最近の学習履歴を表示</button>
+                    <button id="flowV2DemoRetry" type="button" class="secondary-button">保留データを同期</button>
+                    <button id="flowV2DemoReset" type="button" class="secondary-button">デモ履歴を消去</button>
+                    <button id="flowV2DemoLogout" type="button" class="secondary-button">デモからログアウト</button>
+                </div>
+                <div id="flowV2DemoReport"></div>
+                <button id="flowV2DemoReview" type="button" hidden>優先教材を復習する</button>
+            </div>
+        </details>
         <div class="settings-box">
 
             <h2>学習状況を見るジャンル</h2>
@@ -743,40 +696,45 @@
 
     </section>
 
-<section id="historyPage" class="history-page" style="display:none;">
-    <div class="current-sheet history-header">
-        <span>出題中：<strong>世界史</strong></span>
-        <div class="study-controls">
-            <button class="change-sheet-button" onclick="showPage('homePage')">ホームへ戻る</button>
+<section id="historyPage" class="history-page study-screen" style="display:none;">
+    <div id="historyStatus" class="history-status" role="status"></div>
+    <div id="historyQuiz" class="study-stage" style="display:none;">
+        <header class="study-bar">
+            <div class="study-toolbar">
+                <button type="button" class="study-icon" onclick="openStudyTop()" aria-label="学習を終了">×</button>
+                <strong id="historyProgress"></strong>
+                <button type="button" class="study-icon" onclick="openHistorySettings()" aria-label="学習設定">☷</button>
+            </div>
+            <progress id="historyProgressBar" aria-label="問題進捗"></progress>
+            <div class="study-meta"><strong>世界史一問一答</strong><span id="historyAccuracy">正答率 0%</span></div>
+        </header>
+        <div class="study-scroll" tabindex="0" aria-label="問題と解説">
+            <div class="study-prompt">
+                <div id="historyContext" class="study-muted"></div>
+                <div id="historyQuestion" class="quiz-question"></div>
+            </div>
+            <div id="historyResult" class="history-result" aria-live="polite"></div>
+            <section id="historyWrongExplanation" class="history-explanation history-wrong-explanation" aria-label="選んだ答えの解説" hidden></section>
+            <section id="historyExplanation" class="history-explanation" aria-label="解説" hidden>
+                <h3>解説</h3><p id="historyExplanationText"></p>
+            </section>
+            <figure id="historyMap" class="history-map" hidden></figure>
+            <p id="historySaveStatus" role="status"></p>
+        </div>
+        <div class="study-dock">
+            <div id="historyChoices" class="study-options"></div>
+            <button id="historyNext" class="study-next" disabled onclick="nextHistoryQuestion()">次の問題</button>
         </div>
     </div>
-    <div id="historyStatus" class="history-status" role="status" aria-live="polite"></div>
-    <button class="change-sheet-button" onclick="openHistorySettings()">学習設定を変更</button>
-    <div id="historyQuiz" style="display:none;">
-        <div class="session-info" aria-label="世界史の学習状況">
-            <span id="historyProgress"></span>
-            <span id="historyAccuracy">正答率 0%</span>
+    <section id="historyEndActions" class="study-result" style="display:none;">
+        <h2>演習結果</h2>
+        <div id="historySummary"></div>
+        <div class="study-result-actions">
+            <button id="historyWrongRetry" type="button">間違えた問題を復習する</button>
+            <button id="historySameRetry" type="button" class="secondary-button">同じ設定でもう一度</button>
+            <button class="study-link" onclick="openHistorySettings()">学習設定へ戻る</button>
         </div>
-        <div class="question-box history-question">
-            <div class="quiz-direction">世界史 · 4択問題</div>
-            <div id="historyQuestion" class="quiz-question"></div>
-        </div>
-        <div id="historyChoices" class="history-choices"></div>
-        <div id="historyResult" class="history-result" aria-live="polite"></div>
-        <section id="historyWrongExplanation" class="history-explanation history-wrong-explanation" aria-label="選んだ答えの解説" hidden></section>
-        <section id="historyExplanation" class="history-explanation" aria-label="解説" hidden>
-            <h3>解説</h3>
-            <p id="historyExplanationText"></p>
-        </section>
-        <figure id="historyMap" class="history-map" hidden></figure>
-        <button id="historyNext" class="history-next" style="display:none;" onclick="nextHistoryQuestion()">次の問題</button>
-    </div>
-    <p id="historySummary" class="history-result" role="status"></p>
-    <p id="historySaveStatus" role="status"></p>
-    <div id="historyEndActions" class="history-actions" style="display:none;">
-        <button class="secondary-button" onclick="openHistorySettings()">設定してもう一度解く</button>
-        <button class="back-button" onclick="showPage('homePage')">学習トップへ戻る</button>
-    </div>
+    </section>
 </section>
 
 <section id="flowPage" class="history-page" style="display:none;">
@@ -805,115 +763,99 @@
 </section>
 
 <section id="flowV2Page" class="history-page" style="display:none;" aria-labelledby="flowV2Title">
-    <div class="flow-v2-nav">
-        <button id="flowV2Back" type="button" class="back-button">世界史の流れへ戻る</button>
-        <button id="flowV2Change" type="button" class="secondary-button" hidden>学習設定へ</button>
+    <div id="flowV2Settings" class="study-settings" hidden>
+        <div class="study-topline">
+            <button id="flowV2Back" type="button" class="study-icon" aria-label="学習一覧へ戻る">←</button>
+            <h2 id="flowV2Title" tabindex="-1">世界史の流れ</h2>
+        </div>
+        <button id="flowV2Change" type="button" hidden>学習設定へ</button>
+<div class="study-setting"><h3>学習方法</h3><select name="mode" class="study-source"><option value="normal">演習</option><option value="read">通史</option><option value="weak">苦手</option><option value="untouched">未演習</option></select><div class="study-segments" data-flow-segments="mode"></div></div>
+        <fieldset class="study-field study-setting">
+            <legend>出題範囲</legend>
+            <label class="study-check"><input type="radio" name="flowScope" value="all" checked>全範囲</label>
+            <label class="study-check"><input type="radio" name="flowScope" value="area">地域から選択</label>
+            <select name="area" class="study-source"></select><div class="study-checklist" data-flow-list="area" aria-label="地域"></div>
+            <label class="study-check"><input type="radio" name="flowScope" value="unit">単元から選択</label>
+            <select name="unit" class="study-source"></select><div class="study-checklist" data-flow-list="unit" aria-label="単元"></div>
+        </fieldset>
+        <div id="flowV2Formats" class="study-setting" data-flow-list="formats">
+            <div class="study-meta"><h3>出題形式</h3><button id="flowV2ToggleFormats" type="button" class="study-link">全解除</button></div>
+            <label class="study-check"><input type="checkbox" value="choice" checked>個別選択肢</label><label class="study-check"><input type="checkbox" value="bank" checked>共通語群</label><label class="study-check"><input type="checkbox" value="causal" checked>因果関係・文章補充</label><label class="study-check"><input type="checkbox" value="text" checked>記述式</label><label class="study-check"><input type="checkbox" value="ordering" checked>年代順・文章並べ替え</label><label class="study-check"><input type="checkbox" value="contemporary" checked>同時代判定</label>
+            <p class="study-muted">混合教材は、含まれる形式をすべて選ぶと出題されます。</p>
+        </div>
+        <div class="study-setting study-quantity">
+            <div id="flowV2QuantityMode" class="study-setting"><h3>出題量</h3><select name="quantity" class="study-source"><option value="items">問題数・文章数</option><option value="answers">解答総数</option></select><div class="study-segments" data-flow-segments="quantity"></div></div>
+            <div id="flowV2ItemCount" class="study-setting"><h3>問題数・文章数</h3><select name="count" class="study-source"><option value="1">1題</option><option value="3">3題</option><option value="5">5題</option><option value="10">10題</option><option value="all">全問</option></select><div class="study-segments" data-flow-segments="count"></div></div>
+            <div id="flowV2AnswerCount" class="study-setting"><h3>解答総数</h3><select name="answers" class="study-source"><option value="10">10問</option><option value="20">20問</option><option value="30">30問</option><option value="all">全問</option></select><div class="study-segments" data-flow-segments="answers"></div></div>
+        </div>
+        <div class="study-setting"><h3>出題順</h3><select name="order" class="study-source"><option value="random">ランダム</option><option value="chronological">通史順</option><option value="registered">登録順</option></select><div class="study-segments" data-flow-segments="order"></div></div>
+        <details class="study-setting study-details">
+            <summary>詳細設定</summary>
+            <div class="study-setting"><h3>難易度</h3><select name="difficulty" class="study-source"><option value="">すべて</option><option value="basic">基礎</option><option value="standard">標準</option><option value="advanced">発展</option></select><div class="study-segments" data-flow-segments="difficulty"></div></div>
+            <details><summary>時代</summary><select name="period" class="study-source"></select><div class="study-checklist" data-flow-list="period" aria-label="時代"></div></details>
+            <details><summary>世紀</summary><select name="century" class="study-source"></select><div class="study-checklist" data-flow-list="century" aria-label="世紀"></div></details>
+            <details><summary>テーマ</summary><select name="theme" class="study-source"></select><div class="study-checklist" data-flow-list="theme" aria-label="テーマ"></div></details>
+            <details><summary>歴史の見方</summary><select name="axis" class="study-source"><option value="">すべて</option><option value="chronological">縦の歴史</option><option value="comparative">横の歴史</option><option value="thematic">テーマ史</option></select><div class="study-checklist" data-flow-list="axis" aria-label="歴史の見方"></div></details>
+            <div class="study-setting"><h3>文章の長さ</h3><select name="length" class="study-source"><option value="">すべて</option><option value="short">短文</option><option value="standard">標準</option><option value="long">長文</option></select><div class="study-segments" data-flow-segments="length"></div></div>
+            <div id="flowV2ContentSetting" class="study-setting"><h3>出題内容</h3><select name="content" class="study-source"><option value="">すべて</option><option value="term">用語中心</option><option value="causal">因果関係中心</option></select><div class="study-segments" data-flow-segments="content"></div></div>
+            <label id="flowV2AutoAdvanceSetting" class="study-check"><input type="checkbox" name="autoAdvance" checked> 選択後に次の未解答へ移動する</label>
+        </details>
+        <p id="flowV2StudyScope" class="study-muted" hidden></p>
+        <p id="flowV2SessionNote" class="study-muted">履歴を利用できないときの成績は、このセッション内に表示します。</p>
+        <p id="flowV2SettingsSummary"></p>
+        <p id="flowV2Availability" class="study-muted" role="status"></p>
+        <button id="flowV2OrderingRetry" type="button" class="secondary-button" hidden>公開教材を再取得</button>
+        <button id="flowV2Start" type="button">学習を始める</button>
     </div>
-    <h2 id="flowV2Title" tabindex="-1">通史学習・長文穴埋め</h2>
     <p id="flowV2Status" role="status"></p>
     <button id="flowV2RetryLoad" type="button" class="secondary-button" hidden>読み込みを再試行</button>
-    <p id="flowV2DemoStatus" role="status" hidden></p>
 
-    <div id="flowV2Settings" class="flow-v2-card" hidden>
-        <p id="flowV2SessionNote" class="flow-v2-note">試験版です。学習設定はこの端末に保存し、成績はこのセッション内に表示します。</p>
-        <details id="flowV2Demo" class="flow-v2-details" hidden>
-            <summary id="flowV2DemoTitle">長文履歴・弱点分析（デモ）</summary>
-            <p id="flowV2DemoNote">デモ用の学習履歴です。採点結果は個人の復習用に使えます。</p>
-            <form id="flowV2DemoLogin" class="flow-v2-fields" autocomplete="off">
-                <label>テスト用メール <input id="flowV2DemoEmail" type="email" placeholder="name@example.test" required></label>
-                <label>テスト用パスワード <input id="flowV2DemoPassword" type="password" minlength="8" maxlength="128" required></label>
-                <button type="submit">履歴にログイン</button>
-                <button id="flowV2DemoRegister" type="submit" class="secondary-button">デモアカウントを作る</button>
-            </form>
-            <div id="flowV2DemoAccount" hidden>
-                <p id="flowV2DemoIdentity"></p>
-                <div class="flow-v2-actions">
-                    <button id="flowV2DemoLoad" type="button">最近の学習履歴を表示</button>
-                    <button id="flowV2DemoRetry" type="button" class="secondary-button">保留データを同期</button>
-                    <button id="flowV2DemoReset" type="button" class="secondary-button">デモ履歴を消去</button>
-                    <button id="flowV2DemoLogout" type="button" class="secondary-button">デモからログアウト</button>
-                </div>
-                <div id="flowV2DemoReport"></div>
-                <button id="flowV2DemoReview" type="button" hidden>優先教材を復習する</button>
+    <section id="flowV2Reading" class="study-stage" aria-labelledby="flowV2ReadingTitle" hidden>
+        <header class="study-bar">
+            <div class="study-toolbar">
+                <button id="flowV2ReadingExit" type="button" class="study-icon" aria-label="通史を終了">×</button>
+                <strong id="flowV2ReadingPosition"></strong>
+                <button type="button" class="study-icon" onclick="document.getElementById('flowV2Change').click()" aria-label="学習設定">☷</button>
             </div>
-        </details>
-        <div class="flow-v2-fields">
-            <label>学習モード <select name="mode">
-                <option value="read">通史学習</option><option value="normal" selected>通常演習</option>
-                <option value="weak">苦手復習</option><option value="untouched">未演習</option>
-            </select></label>
-            <label>地域 <select name="area"></select></label>
-            <label>単元 <select name="unit"></select></label>
-            <label>難易度 <select name="difficulty">
-                <option value="">すべて</option><option value="basic">基礎</option><option value="standard">標準</option><option value="advanced">発展</option>
-            </select></label>
-            <label>出題形式 <select name="format">
-                <option value="">すべて</option><option value="cloze">すべての穴埋め（A〜D）</option>
-                <option value="choice">A 個別選択肢型</option><option value="bank">B 共通語群型</option>
-                <option value="causal">C 因果関係・文章補充型</option><option value="text">D 記述式</option>
-                <option value="ordering">E 文章並べ替え型</option><option value="mixed">混合形式</option>
-            </select></label>
-            <label>出題順 <select name="order">
-                <option value="random">ランダム</option><option value="chronological">通史順</option>
-            </select></label>
-            <label>文章数 <select name="count">
-                <option value="1">1題</option><option value="3">3題</option><option value="5">5題</option><option value="10">10題</option>
-            </select></label>
-        </div>
-        <details class="flow-v2-details">
-            <summary>詳細設定</summary>
-            <div class="flow-v2-fields">
-                <label>時代 <select name="period"></select></label>
-                <label>世紀 <select name="century"></select></label>
-                <label>テーマ <select name="theme"></select></label>
-                <label>歴史の見方 <select name="axis">
-                    <option value="">すべて</option><option value="chronological">縦の歴史</option><option value="comparative">横の歴史</option><option value="thematic">テーマ史</option>
-                </select></label>
-                <label>文章の長さ <select name="length">
-                    <option value="">すべて</option><option value="short">短文</option><option value="standard">標準</option><option value="long">長文</option>
-                </select></label>
-                <label>出題内容 <select name="content">
-                    <option value="">すべて</option><option value="term">用語中心</option><option value="causal">因果関係中心</option>
-                </select></label>
+            <progress id="flowV2ReadingProgress" aria-label="通史の進捗"></progress>
+            <h3 id="flowV2ReadingTitle" tabindex="-1"></h3>
+        </header>
+        <div id="flowV2ReadingText" class="flow-v2-prose study-scroll" tabindex="0"></div>
+        <div class="study-dock study-result-actions">
+            <button id="flowV2ReadPractice" type="button">この文章を解く</button>
+            <div class="study-paired">
+                <button id="flowV2ReadPrev" type="button" class="secondary-button">前の文章へ</button>
+                <button id="flowV2ReadNext" type="button" class="secondary-button">次の文章へ</button>
             </div>
-            <label class="flow-v2-autoadvance"><input type="checkbox" name="autoAdvance" checked> 選択後に次の未解答へ移動する</label>
-        </details>
-        <p id="flowV2StudyScope" class="flow-v2-note" hidden></p>
-        <p id="flowV2Availability" class="flow-v2-availability" role="status"></p>
-        <button id="flowV2OrderingRetry" type="button" class="secondary-button" hidden>並べ替え教材を再取得</button>
-        <div class="flow-v2-actions">
-            <button id="flowV2Start" type="button">長文演習を始める</button>
-        </div>
-    </div>
-
-    <section id="flowV2Reading" class="flow-v2-card" aria-labelledby="flowV2ReadingTitle" hidden>
-        <h3 id="flowV2ReadingTitle" tabindex="-1"></h3>
-        <div id="flowV2ReadingText" class="flow-v2-prose"></div>
-        <button id="flowV2ReadPractice" type="button">この長文を解く</button>
-        <div class="flow-v2-actions">
-            <button id="flowV2ReadPrev" type="button" class="secondary-button">前の長文を読む</button>
-            <button id="flowV2ReadNext" type="button" class="secondary-button">次の長文を読む</button>
         </div>
     </section>
 
-    <section id="flowV2Work" class="flow-v2-card" aria-labelledby="flowV2WorkTitle" hidden>
-        <p id="flowV2Context" class="flow-v2-context"></p>
-        <p id="flowV2Position" class="flow-v2-position"></p>
-        <h3 id="flowV2WorkTitle" tabindex="-1"></h3>
+    <section id="flowV2Work" class="study-stage" aria-labelledby="flowV2WorkTitle" hidden>
+        <header class="study-bar">
+            <div class="study-toolbar">
+                <button id="flowV2StudyExit" type="button" class="study-icon" aria-label="演習を終了">×</button>
+                <strong id="flowV2Position"></strong>
+                <button type="button" class="study-icon" onclick="document.getElementById('flowV2Change').click()" aria-label="学習設定">☷</button>
+            </div>
+            <progress id="flowV2RunProgress" aria-label="問題進捗"></progress>
+            <div class="study-meta">
+                <h3 id="flowV2WorkTitle" tabindex="-1"></h3>
+                <div id="flowV2SlotMeter"><p id="flowV2Answered" class="study-muted" role="status"></p><progress id="flowV2Progress" aria-labelledby="flowV2Answered"></progress></div>
+            </div>
+            <p id="flowV2Context" class="study-muted"></p>
+        </header>
         <div id="flowV2Workspace" class="flow-v2-workspace">
-            <div class="flow-v2-reading-pane">
-                <div class="flow-v2-meter">
-                    <p id="flowV2Answered" class="flow-v2-note" role="status"></p>
-                    <progress id="flowV2Progress" aria-labelledby="flowV2Answered"></progress>
-                </div>
+            <div class="flow-v2-reading-pane study-scroll" tabindex="0" aria-label="本文">
                 <div id="flowV2Passage" class="flow-v2-prose"></div>
             </div>
-            <section id="flowV2AnswerPane" class="flow-v2-answer-pane" aria-labelledby="flowV2EditorTitle">
+            <section id="flowV2AnswerPane" class="flow-v2-answer-pane study-dock" aria-labelledby="flowV2EditorTitle">
                 <nav id="flowV2BlankNav" class="flow-v2-blank-nav" aria-label="移動する空欄を選ぶ"></nav>
                 <div id="flowV2Editor" class="flow-v2-editor" hidden>
                     <div class="flow-v2-editor-heading">
+                        <button id="flowV2BlankPrev" type="button" class="study-icon" aria-label="前の空欄">‹</button>
                         <h4 id="flowV2EditorTitle" tabindex="-1"></h4>
-                        <button id="flowV2Locate" type="button" class="secondary-button">本文の空欄へ</button>
+                        <button id="flowV2BlankNext" type="button" class="study-icon" aria-label="次の空欄">›</button>
+                        <button id="flowV2Locate" type="button" class="study-source" tabindex="-1">本文の空欄へ</button>
                     </div>
                     <p id="flowV2EditorHint" class="flow-v2-note" hidden></p>
                     <div id="flowV2Options" class="flow-v2-options"></div>
@@ -921,41 +863,59 @@
                         <input id="flowV2Input" type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false">
                     </label>
                     <div class="flow-v2-editor-actions">
-                        <button id="flowV2Clear" type="button" class="secondary-button">解答を解除</button>
                         <button id="flowV2InputConfirm" type="button" class="secondary-button" hidden>入力を確定</button>
                     </div>
                 </div>
-                <div class="flow-v2-actions">
-                    <button id="flowV2FindUnanswered" type="button" class="secondary-button">次の未解答へ</button>
-                    <button id="flowV2Submit" type="button" disabled>この長文を採点する</button>
+                <div class="flow-v2-actions study-blank-actions">
+                    <button id="flowV2Clear" type="button" class="study-link">解答を解除</button>
+                    <button id="flowV2FindUnanswered" type="button" class="study-link" aria-label="次の未解答へ">未解答へ</button>
+                    <button id="flowV2Submit" type="button" disabled>採点する</button>
                 </div>
             </section>
         </div>
-        <div id="flowV2Ordering" class="flow-v2-ordering" hidden>
-            <p>説明文の上下ボタンで、歴史の流れに沿って並べ替えてください。</p>
-            <ol id="flowV2OrderRows" class="flow-v2-order-rows" aria-label="現在の並び順"></ol>
-            <p id="flowV2OrderFeedback" class="flow-v2-note" role="status"></p>
-            <button id="flowV2OrderReset" type="button" class="secondary-button">最初の並びに戻す</button>
-            <button id="flowV2OrderSubmit" type="button">この順序で採点する</button>
-        </div>
-        <section id="flowV2Review" aria-labelledby="flowV2ReviewTitle" hidden>
-            <h4 id="flowV2ReviewTitle" tabindex="-1"></h4>
-            <div id="flowV2ReviewBody"></div>
-            <div class="flow-v2-actions">
-                <button id="flowV2Replay" type="button" class="secondary-button">もう一度解く</button>
-                <button id="flowV2Alternate" type="button" class="secondary-button">別パターンで復習</button>
-                <button id="flowV2Next" type="button">次の長文へ</button>
+        <div id="flowV2Ordering" class="study-exercise" hidden>
+            <div class="study-scroll" tabindex="0" aria-label="並べ替える項目">
+                <p>歴史の流れに沿って並べ替えてください。</p>
+                <ol id="flowV2OrderRows" class="flow-v2-order-rows" aria-label="現在の並び順"></ol>
+                <p id="flowV2OrderFeedback" class="study-muted" role="status"></p>
             </div>
-            <p id="flowV2AlternateNote" class="flow-v2-note" hidden>利用できる別パターンはありません。</p>
-        </section>
+            <div class="study-dock study-result-actions">
+                <button id="flowV2OrderReset" type="button" class="secondary-button">並び順をリセット</button>
+                <button id="flowV2OrderSubmit" type="button">採点する</button>
+            </div>
+        </div>
+        <div id="flowV2Contemporary" class="study-exercise" hidden>
+            <div class="study-scroll" tabindex="0"><div class="study-prompt"><div id="flowV2FQuestion"></div></div><div id="flowV2FFeedback" aria-live="polite"></div></div>
+            <div class="study-dock">
+                <div id="flowV2FChoices" class="study-options"></div>
+                <button id="flowV2FNext" class="study-next" type="button" disabled>次の問題</button>
+            </div>
+        </div>
+        <section id="flowV2Review" class="study-exercise" aria-labelledby="flowV2ReviewTitle" hidden>
+            <div class="study-scroll" tabindex="0" aria-label="採点結果と解説">
+                <h4 id="flowV2ReviewTitle" tabindex="-1"></h4>
+                <div id="flowV2ReviewBody"></div>
+                <p id="flowV2StudySave" class="study-muted" role="status"></p>
+                <p id="flowV2AlternateNote" class="study-muted" hidden>利用できる別パターンはありません。</p>
+            </div>
+            <div class="study-dock study-result-actions">
+                <button id="flowV2Next" type="button">次の問題へ</button>
+                <div class="study-paired">
+                    <button id="flowV2Replay" type="button" class="secondary-button">もう一度解く</button>
+                    <button id="flowV2Alternate" type="button" class="secondary-button">別パターンで復習</button>
+                </div>
+            </div>
+    </section>
     </section>
 
-    <section id="flowV2Summary" class="flow-v2-card" aria-labelledby="flowV2SummaryTitle" hidden>
+    <section id="flowV2Summary" class="study-result" aria-labelledby="flowV2SummaryTitle" hidden>
         <h3 id="flowV2SummaryTitle" tabindex="-1">演習結果</h3>
         <p id="flowV2SummaryText"></p>
+        <div id="flowV2ResultSummary"></div>
         <div class="flow-v2-actions">
-            <button id="flowV2Mistakes" type="button" class="secondary-button">間違えた長文を復習</button>
-            <button id="flowV2Retry" type="button">もう一度解く</button>
+            <button id="flowV2Mistakes" type="button">間違えた問題を復習する</button>
+            <button id="flowV2Retry" type="button" class="secondary-button">同じ設定でもう一度</button>
+            <button type="button" class="study-link" onclick="document.getElementById('flowV2Change').click()">学習設定へ戻る</button>
         </div>
     </section>
 </section>
@@ -965,6 +925,7 @@
 <!-- JavaScript -->
 <script src="history-config.js"></script>
 <script src="history-classification.js"></script>
+<script src="study-ui.js"></script>
 <script src="history_questions.js"></script>
 <script src="attribute-tags.js"></script>
 <script src="history-flow.js"></script>

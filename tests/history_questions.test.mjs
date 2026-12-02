@@ -124,8 +124,8 @@ test('nearby answer labels are separated and linked to their original map positi
 
 test('history layout shares the study header and session bar, with collapsed settings and a separate explanation', () => {
     const history = html.slice(html.indexOf('<section id="historyPage"'));
-    assert.match(history, /class="current-sheet history-header"/);
-    assert.match(history, /class="session-info"[^>]*>[\s\S]*id="historyProgress"[\s\S]*id="historyAccuracy"/);
+    assert.match(history, /class="study-bar"/);
+    assert.match(history, /class="study-toolbar"[^>]*>[\s\S]*id="historyProgress"[\s\S]*class="study-meta"[^>]*>[\s\S]*id="historyAccuracy"/);
     assert.match(history, /onclick="openHistorySettings\(\)"/);
     assert.match(html, /id="historyFilters"/);
     assert.doesNotMatch(history, /id="historyCount"/);
@@ -177,8 +177,8 @@ test('multiline explanation is literal text after answering and is cleared for t
 });
 
 test('history entry and quiz reuse the shared question and choice styles', () => {
-    assert.match(html, /aria-label="世界史一問一答の学習設定">歴史<\/button>/);
-    assert.match(html, /class="question-box history-question"/);
+    assert.match(html, /onclick="openStudyTop\(\)">学習<\/button>/);
+    assert.match(html, /class="study-prompt"/);
     assert.match(html, /id="historyEndActions"/);
     assert.match(clientCode, /button\.className = "choice history-choice"/);
     assert.match(styles, /#choices,\s*\.history-choices/);
@@ -356,9 +356,9 @@ test('renders four choices, reveals correctness and explanation after selection,
     assert.equal(elements.get('historyQuestion').textContent, '問題文');
     elements.get('historyChoices').children[0].listeners.click();
     context.nextHistoryQuestion();
-    assert.match(elements.get('historyStatus').textContent, /すべての問題を解きました/);
+    assert.match(elements.get('historySummary').textContent, /出題 2問・正解 2問/);
     assert.equal(elements.get('historyQuiz').style.display, 'none');
-    assert.equal(elements.get('historyEndActions').style.display, 'grid');
+    assert.equal(elements.get('historyEndActions').style.display, '');
 });
 
 test('account reset clears history results and ignores the old in-flight sheet response', async () => {
