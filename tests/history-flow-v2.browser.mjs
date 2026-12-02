@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
@@ -14,6 +15,8 @@ import { csv } from '../scripts/validate-study-data.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const origin = 'https://history-flow.test';
+const releaseCandidate = process.env.UI_RELEASE_CANDIDATE;
+const releaseBaseline = process.env.UI_RELEASE_BASELINE;
 const catalogFile = 'history-flow-v2-catalog.json';
 const passagePath = 'history-flow-v2-content/';
 const legacyRows = csv((await readFile(path.join(root, 'tests/fixtures/flow-admin.synthetic.csv'), 'utf8')).replace(/^\uFEFF/, ''));
@@ -28,11 +31,14 @@ const vocabValues = [
     [3, 'compare', '比較する', ''],
     [4, 'demand', '要求する', '']
 ];
-const historyValues = [
+const syntheticHistoryValues = [
     [...globalThis.HistoryClassification.HEADERS],
     ['hv1_test_001', 'fixture', '財政難を補うために専売した品目はどれか。', '茶・絹', '米・麦', '塩・鉄', '金・銀',
         '3', '塩と鉄の専売によって財政を補った。', 'ancient', 'bce_02', 'geo.china', '-120..-119']
 ];
+const historyValues = process.env.UI_QA_SNAPSHOT
+    ? [syntheticHistoryValues[0], ...csv((await readFile(process.env.UI_QA_SNAPSHOT, 'utf8')).replace(/^\uFEFF/, ''))
+        .map(row => syntheticHistoryValues[0].map(key => row[key]))] : syntheticHistoryValues;
 const pending = new Map();
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
@@ -116,8 +122,11 @@ before(async () => {
     assert.ok(binary, 'Install Chrome/Chromium/Edge, or set UI_BROWSER');
     await mkdir(path.join(root, 'dist'), { recursive: true });
     directory = await mkdtemp(path.join(root, 'dist/history-flow-v2-'));
-    artifact = path.join(directory, 'web');
-    files = new Set((await buildWeb({ outputDir: artifact })).files);
+    artifact = releaseCandidate ? path.resolve(releaseCandidate) : path.join(directory, 'web');
+    if (releaseCandidate) {
+        const release = JSON.parse(await readFile(path.join(artifact, 'release.json'), 'utf8'));
+        files = new Set([...release.files.map(file => file.name), 'release.json']);
+    } else files = new Set((await buildWeb({ outputDir: artifact })).files);
     const profile = path.join(directory, 'profile');
     browser = spawn(binary, ['--headless=new', '--disable-gpu', '--disable-background-networking',
         '--disable-component-update', '--disable-sync', '--no-first-run', '--disable-extensions',
@@ -210,7 +219,7 @@ before(async () => {
             selectAuth.Auth = mockAuth.Auth;
             globalThis.firebase = { initializeApp: () => app, auth: selectAuth, firestore };
         }
-        Object.defineProperty(navigator, 'serviceWorker', {
+        if (location.hostname === 'history-flow.test') Object.defineProperty(navigator, 'serviceWorker', {
             value: { register: async () => ({ addEventListener() {} }) }
         });
     })()` });
@@ -228,7 +237,7 @@ after(async () => {
     }
     if (directory) {
         await rm(path.join(directory, 'profile'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-        await rm(artifact, { recursive: true, force: true });
+        if (!releaseCandidate) await rm(artifact, { recursive: true, force: true });
     }
     assert.deepEqual(writes, [], 'No write request should leave a study session');
 });
@@ -1029,5 +1038,209 @@ test('unified settings support multiple formats, whole-answer budgeting, and the
             assert.equal(fit, true, 'Both text and dock must fit at ' + width);
             if (width === 430 || width === 1280) await screenshot('longform-' + width);
         }
+    }
+});
+
+test('release candidate uses the approved production corpus without eager passage downloads', {
+    skip: !releaseCandidate || !process.env.UI_QA_SNAPSHOT
+}, async () => {
+    const bytes = await readFile(path.join(artifact, catalogFile));
+    const { entries, units } = JSON.parse(bytes);
+    assert.equal(entries.length, 276);
+    const populated = units.filter(unit => entries.some(entry => entry.unit_id === unit.id));
+    assert.equal(populated.length, 15);
+    assert.equal(legacyValues.length - 1, 61);
+    assert.equal(historyValues.length - 1, 1551);
+    requests.length = 0;
+    await open(402, 874, 'light', '?history-production');
+    await evaluate("historyUser('release-fixture')");
+    await openFlow();
+    const started = performance.now();
+    await click(course);
+    await waitFor(enabled('#flowV2Start'), 'Production settings did not load');
+    const setup = Math.round(performance.now() - started);
+    assert.match(await content('#flowV2Availability'), /教材 337題/);
+    assert.deepEqual(articleRequests(), []);
+    const screenChanges = [];
+    for (const { id } of populated) {
+        const filterStart = performance.now();
+        await selectSetting('unit', id);
+        screenChanges.push(Math.round(performance.now() - filterStart));
+        const count = entries.filter(entry => entry.unit_id === id).length;
+        assert.match(await content('#flowV2Availability'), new RegExp(`教材 ${count}題`), id);
+    }
+    assert.deepEqual(articleRequests(), []);
+    await selectSetting('unit', 'east_asia');
+    await selectSetting('mode', 'read');
+    await selectSetting('order', 'chronological');
+    await selectSetting('count', '3');
+    const firstYear = entry => Math.min(...globalThis.HistoryClassification.parseRanges(entry.time_ranges).map(([year]) => year));
+    const ordered = entries.filter(entry => entry.unit_id === 'east_asia').sort((a, b) => firstYear(a) - firstYear(b));
+    const readingStart = performance.now();
+    await click('#flowV2Start');
+    await waitFor(visible('#flowV2ReadingText'), 'The first chronological passage did not load');
+    const firstRead = Math.round(performance.now() - readingStart);
+    for (const [index, entry] of ordered.slice(0, 3).entries()) {
+        await waitFor(`${visible('#flowV2ReadingTitle')} && ${node('#flowV2ReadingTitle')}.textContent === ${JSON.stringify(entry.title)}`,
+            'Chronological sequence differed from the assigned dates');
+        assert.equal(articleRequests().at(-1), passagePath + entry.id + '.json');
+        assert.equal(articleRequests().length, index + 1);
+        if (index < 2) await click('#flowV2ReadNext');
+    }
+    await click('#flowV2ReadingExit');
+    await selectSetting('mode', 'normal');
+    await selectSetting('count', '1');
+    await selectFormats(['bank', 'causal', 'text']);
+    await waitFor(enabled('#flowV2Start'), 'The selected subset of formats did not load');
+    assert.ok(requests.includes('history-flow-v2-review-index.json'));
+    await evaluate('historyEnabled(true)');
+    await waitFor(`/保存/.test(${node('#flowV2SessionNote')}.textContent) &&
+        !/セッション/.test(${node('#flowV2SessionNote')}.textContent)`, 'The isolated history switch did not activate');
+    const reviewIndex = JSON.parse(await readFile(path.join(artifact, 'history-flow-v2-review-index.json'), 'utf8'));
+    const formats = slot => slot.format === 'choice' && globalThis.HistoryFlowV2Catalog.isCausalAttribute(slot.attribute)
+        ? 'causal' : slot.format;
+    const eligible = entry => reviewIndex.find(row => row.id === entry.id).patterns.filter(pattern =>
+        pattern.slots.every(slot => ['bank', 'causal', 'text'].includes(formats(slot))));
+    const first = ordered.find(entry => eligible(entry).length);
+    assert.ok(first);
+    const patterns = eligible(first);
+    const mixed = patterns.findIndex(pattern => new Set(pattern.slots.map(formats)).size > 1);
+    assert.notEqual(mixed, -1, 'A real mixed pattern is needed for this check');
+    const seed = Array.from({ length: 100 }, (_, i) => i / 100).find(value =>
+        Math.floor(globalThis.HistoryFlowV2.seededRandom(`${value}:${first.id}:${first.revision}:pattern`)() * patterns.length) === mixed);
+    assert.notEqual(seed, undefined);
+    await evaluate(`Math.random = () => ${seed}`);
+    await click('#flowV2Start');
+    await waitFor(visible('#flowV2Submit'), 'The mixed-eligible practice did not load');
+    const title = await content('#flowV2WorkTitle');
+    const keys = await evaluate("[...document.querySelectorAll('#flowV2Passage [data-blank-id]')].map(el=>el.dataset.blankId)");
+    const candidates = entries.filter(entry => entry.title === title && entry.unit_id === 'east_asia');
+    const passages = await Promise.all(candidates.map(entry => readFile(path.join(artifact, passagePath, entry.id + '.json'), 'utf8').then(JSON.parse)));
+    const passage = passages.find(item => keys.every(id => item.blanks.some(blank => blank.id === id)));
+    assert.ok(passage);
+    const keysToAnswers = new Map(passage.blanks.map(blank => [blank.id, blank.answer]));
+    let madeMistake = false;
+    const seenFormats = new Set();
+    for (const id of keys) {
+        await selectBlank(id);
+        const format = /· ([BCD])/.exec(await content('#flowV2EditorTitle'))?.[1];
+        assert.ok(format, 'An unselected format was offered');
+        seenFormats.add(format);
+        const correct = keysToAnswers.get(id);
+        if (await evaluate(visible('#flowV2InputLabel'))) {
+            await typeAnswer(madeMistake ? correct : '検証用誤答');
+            madeMistake = true;
+        } else {
+            const options = await evaluate("[...document.querySelectorAll('#flowV2Options button:not(:disabled)')].map(el=>el.dataset.choice)");
+            const wrong = !madeMistake && options.find(option => ![...keysToAnswers.values()].includes(option));
+            await click(dataChoice(wrong || correct));
+            madeMistake ||= Boolean(wrong);
+        }
+    }
+    assert.ok(madeMistake);
+    assert.ok(seenFormats.size >= 2, 'The released exercise must actually combine selected formats');
+    await click('#flowV2Submit');
+    assert.match(await content('#flowV2ReviewTitle'), /部分点/);
+    await waitFor('historySaved() === 1', 'The released exercise did not save once');
+    await click('#flowV2Next');
+    await click('#flowV2Mistakes');
+    await waitFor(visible('#flowV2Submit'), 'Session mistake review could not reopen the released exercise');
+    assert.equal(await content('#flowV2WorkTitle'), title);
+    await click('#flowV2StudyExit');
+    await click(progress);
+    await click('#flowV2DemoTitle');
+    await click('#flowV2DemoLoad');
+    await waitFor(`${node('#flowV2DemoReport')}.textContent.includes('完全正答 0/1')`,
+        'Weakness analysis did not load the released exercise');
+    assert.match(await content('#flowV2DemoReport'), /最大90試行/);
+    assert.ok(await evaluate(visible('#flowV2DemoReview')), 'Released review candidates were not available');
+    await open(402, 874, 'light', '?study-ui');
+    await openFlow();
+    await click('[data-study-genre=history_questions]');
+    await waitFor(enabled('#beginStudyButton'), 'Approved one-question corpus did not load');
+    assert.match(await content('#settingsMessage'), /1551問/);
+    await click('#beginStudyButton');
+    await waitFor(enabled('#historyChoices button'), 'An approved question did not render');
+    await click('#historyChoices button');
+    await waitFor(enabled('#historyNext'), 'An approved question did not grade');
+    await click('#historyQuiz .study-toolbar button:first-child');
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Existing vocabulary settings did not load');
+    await click('#beginStudyButton');
+    await click('#choices button');
+    await waitFor(enabled('#nextButton'), 'Existing vocabulary did not grade');
+    console.log('Production candidate timings', { initialSettingsMs: setup, maxUnitSettingMs: Math.max(...screenChanges),
+        firstPassageMs: firstRead, catalogBytes: bytes.length, readingBodyRequests: 3 });
+});
+
+test('release candidate worker preserves the shell through an update and network loss', {
+    skip: !releaseCandidate || !releaseBaseline
+}, async () => {
+    let served = path.resolve(releaseBaseline);
+    let offline = false;
+    const previous = JSON.parse(await readFile(path.join(served, 'release.json'), 'utf8'));
+    const candidate = JSON.parse(await readFile(path.join(artifact, 'release.json'), 'utf8'));
+    const both = new Set([...previous.files, ...candidate.files].map(file => file.name));
+    const server = createServer(async (request, response) => {
+        const name = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
+        if (offline) return response.destroy();
+        if (!both.has(name)) return response.writeHead(404).end();
+        try {
+            const data = await readFile(path.join(served, name));
+            response.writeHead(200, { 'Content-Type': mime[path.extname(name)] ?? 'application/octet-stream',
+                'Cache-Control': 'no-store' }).end(data);
+        } catch (_) { response.writeHead(404).end(); }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const workerOrigin = 'http://127.0.0.1:' + server.address().port;
+    try {
+        await send('Fetch.disable');
+        await send('Network.setBlockedURLs', { urls: ['https://*'] });
+        await send('Network.setBypassServiceWorker', { bypass: false });
+        await send('Page.navigate', { url: workerOrigin + '/' });
+        await waitFor("location.origin === " + JSON.stringify(workerOrigin) + " && document.readyState === 'complete'",
+            'The baseline shell did not start');
+        const shellCache = id => `caches.keys().then(keys => keys.some(key => key.endsWith(${JSON.stringify(':' + id)})))`;
+        await waitFor(shellCache(previous.buildId), 'The existing worker did not cache its shell');
+        await waitFor("navigator.serviceWorker.getRegistration().then(registration => registration?.active?.state === 'activated')",
+            'The existing worker did not activate');
+        await send('Page.reload');
+        await waitFor("navigator.serviceWorker.controller?.state === 'activated'", 'The existing worker did not control a reload');
+        served = artifact;
+        await evaluate("navigator.serviceWorker.ready.then(registration => registration.update()).then(() => true)");
+        await waitFor("navigator.serviceWorker.ready.then(registration => !!registration.waiting)", 'The update did not wait for the open tab');
+        assert.equal(await evaluate("document.querySelector('script[src=\"study-ui.js\"]') === null"), true);
+        await send('Page.navigate', { url: 'about:blank' });
+        await waitFor("location.href === 'about:blank'", 'The old application tab was not closed');
+        await delay(350);
+        await send('Page.navigate', { url: workerOrigin + '/' });
+        await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && navigator.serviceWorker.controller?.state === 'activated' &&
+            !!document.querySelector('script[src="study-ui.js"]')`, 'The new worker did not control the reopened shell');
+        const cacheKeys = await evaluate(`caches.keys().then(keys => keys.filter(key => key.startsWith('vocab-app:')))`);
+        assert.deepEqual(cacheKeys, [`vocab-app:${workerOrigin}/:${candidate.buildId}`]);
+        const cached = await evaluate("caches.open(" + JSON.stringify(cacheKeys[0]) + ").then(cache => cache.keys()).then(keys => keys.map(key => key.url))");
+        assert.ok(cached.some(url => url.endsWith('/study-ui.css')) && cached.some(url => url.endsWith('/study-ui.js')));
+        assert.ok(!cached.some(url => url.includes(passagePath) || url.endsWith(catalogFile)));
+        offline = true;
+        await send('Page.reload');
+        await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && !!window.StudyUI`,
+            'The installed shell did not reload without a network');
+        assert.equal(await evaluate("fetch('./study-ui.css').then(response => response.status)"), 200);
+        assert.equal(await evaluate("fetch('./" + catalogFile + "').then(response => response.status)"), 503);
+        await evaluate('openUnifiedHistoryFlow()');
+        await waitFor(visible('#flowV2RetryLoad'), 'A disconnected catalog did not show a retry');
+        offline = false;
+        await click('#flowV2RetryLoad');
+        await waitFor(enabled('#flowV2Start'), 'The catalog did not recover after reconnection');
+        const results = await evaluate(`caches.open(${JSON.stringify(cacheKeys[0])}).then(cache => cache.delete('./study-ui.css'))
+            .then(() => fetch('./study-ui.css')).then(async response => [response.status, (await response.text()).includes('保存データが不足')])`);
+        assert.deepEqual(results, [503, true], 'A missing shell entry must fail closed');
+        console.log('Worker update', { previous: previous.buildId, candidate: candidate.buildId, cachedFiles: cached.length });
+    } finally {
+        await send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+        await new Promise(resolve => server.close(resolve));
+        await send('Network.setBlockedURLs', { urls: [] });
+        await send('Network.setBypassServiceWorker', { bypass: true });
+        await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     }
 });
