@@ -3,8 +3,8 @@
 
     const node = name => document.getElementById('flowV2' + name);
     const settingsKey = 'history-flow-v2-settings';
-    const defaultSettings = { unit: '', mode: 'normal', count: '3', area: '', period: '', century: '',
-        theme: '', axis: '', difficulty: '', length: '', format: 'cloze', order: 'random', content: '', autoAdvance: true };
+    const defaultSettings = { unit: [], mode: 'normal', count: '3', area: [], period: [], century: [],
+        theme: [], axis: [], difficulty: '', length: '', order: 'random', content: '', autoAdvance: true, quantity: 'items', answers: '20', scope: 'all' };
     const formatLabels = { choice: 'A 個別選択肢型', bank: 'B 共通語群型', causal: 'C 因果関係・文章補充型',
         text: 'D 記述式', ordering: 'E 文章並べ替え型' };
     const catalogSource = root.HistoryFlowV2Catalog;
@@ -20,8 +20,11 @@
     const attempts = new Map();
     const lastPattern = new Map();
     let savedAttempts = new Map();
-    const ordering = { entries: null, pending: null, failed: false };
-    const studyKey = entry => entry.type === 'ordering' ? 'ordering:' + entry.id : entry.id;
+    const legacy = { entries: null, pending: null, failed: false };
+    let patternFormats = new Map(), formatsPending, formatsLoaded = false;
+    const allFormats = ['choice', 'bank', 'causal', 'text', 'ordering', 'contemporary'];
+    const longFormats = allFormats.slice(0, 4);
+    const studyKey = entry => entry.type ? 'legacy:' + entry.id : entry.id;
     const lastAttempt = entry => attempts.get(studyKey(entry)) || savedAttempts.get(studyKey(entry));
     const editor = node('Editor');
     let demo = root.HistoryFlowDemo;
@@ -53,7 +56,7 @@
     function view(name, message = '') {
         renderVersion += 1;
         for (const stage of ['Settings', 'Reading', 'Work', 'Summary']) node(stage).hidden = stage !== name;
-        node('Change').hidden = !catalog || name === 'Settings';
+        document.body.classList.toggle('study-active', name === 'Work' || name === 'Reading');
         node('Status').textContent = message;
         node('RetryLoad').hidden = true;
         retryLoad = undefined;
@@ -70,8 +73,33 @@
         return [...node('Settings').querySelectorAll('select, input[name=autoAdvance]')];
     }
 
+    const selected = name => [...node('Settings').querySelectorAll(`[data-flow-list="${name}"] input:checked`)].map(input => input.value);
+
     function settings() {
-        return Object.fromEntries(fields().map(control => [control.name, control.type === 'checkbox' ? control.checked : control.value]));
+        const values = Object.fromEntries(fields().map(control =>
+            [control.name, control.type === 'checkbox' ? control.checked : control.value]));
+        const scope = node('Settings').querySelector('[name=flowScope]:checked')?.value ?? 'all';
+        const formats = selected('formats');
+        return { ...values, scope, formats,
+            area: scope === 'area' ? selected('area') : [], unit: scope === 'unit' ? selected('unit') : [],
+            period: selected('period'), century: selected('century'), theme: selected('theme'), axis: selected('axis') };
+    }
+
+    function updateControls() {
+        const values = settings();
+        for (const name of ['area', 'unit']) node('Settings').querySelector(`[data-flow-list="${name}"]`).hidden = values.scope !== name;
+        node('Formats').hidden = values.mode === 'read';
+        node('QuantityMode').hidden = values.mode === 'read';
+        node('ItemCount').hidden = values.mode !== 'read' && values.quantity === 'answers';
+        node('AnswerCount').hidden = values.mode === 'read' || values.quantity !== 'answers';
+        node('ContentSetting').hidden = values.mode === 'read';
+        node('AutoAdvanceSetting').hidden = values.mode === 'read';
+        const clear = node('ToggleFormats');
+        clear.textContent = selected('formats').length === allFormats.length ? '全解除' : '全選択';
+        for (const group of node('Settings').querySelectorAll('[data-flow-segments]')) {
+            const control = node('Settings').querySelector(`select[name="${group.dataset.flowSegments}"]`);
+            for (const item of group.querySelectorAll('button')) item.setAttribute('aria-pressed', String(control.value === item.value));
+        }
     }
 
     function fill(name, items) {
@@ -84,10 +112,10 @@
     }
 
     function classificationCodes(field) {
-        return new Set(catalog.entries.flatMap(entry => entry[field].split(';').filter(Boolean)));
+        return new Set([...catalog.entries, ...(legacy.entries ?? [])].flatMap(entry => entry[field].split(';').filter(Boolean)));
     }
 
-    function prepareSettings() {
+    function prepareSettings(previous) {
         const classification = root.HistoryClassification;
         fill('unit', catalog.units.map(unit => [unit.id, unit.title]));
         const areas = classificationCodes('area_codes');
@@ -101,101 +129,167 @@
         const themes = [...new Set(catalog.entries.flatMap(entry => entry.themes))];
         fill('theme', themes.map(code => [code, Object.hasOwn(themeLabels, code) ? themeLabels[code] : code]));
 
-        let saved;
-        try { saved = JSON.parse(root.localStorage.getItem(settingsKey)); }
-        catch (_) { saved = null; }
-        for (const control of fields()) {
-            const value = control.name === 'count' && saved?.count === '20' ? '10' : saved?.[control.name];
-            if (control.type === 'checkbox') control.checked = typeof value === 'boolean' ? value : defaultSettings[control.name];
-            else control.value = [...control.options].some(option => option.value === value) ? value : defaultSettings[control.name];
+        let saved = previous;
+        if (!saved) {
+            try { saved = JSON.parse(root.localStorage.getItem(settingsKey)); }
+            catch (_) { saved = null; }
         }
+        const old = { area: saved?.area ? [saved.area] : [], unit: saved?.unit ? [saved.unit] : [] };
+        const scope = ['all', 'area', 'unit'].includes(saved?.scope) ? saved.scope
+            : old.unit.length ? 'unit' : old.area.length ? 'area' : 'all';
+        for (const radio of node('Settings').querySelectorAll('[name=flowScope]')) radio.checked = radio.value === scope;
+        for (const control of fields()) {
+            const value = saved?.[control.name];
+            if (control.type === 'checkbox') control.checked = typeof value === 'boolean' ? value : defaultSettings[control.name];
+            else if (Object.hasOwn(defaultSettings, control.name)) {
+                const fallback = control.name === 'count' && value === '20' ? '10' : defaultSettings[control.name];
+                control.value = [...control.options].some(option => option.value === value) ? value : fallback;
+            }
+        }
+        for (const name of ['area', 'unit', 'period', 'century', 'theme', 'axis']) {
+            const control = node('Settings').querySelector(`select[name="${name}"]`);
+            const group = node('Settings').querySelector(`[data-flow-list="${name}"]`);
+            const wanted = Array.isArray(saved?.[name]) ? saved[name] : [saved?.[name]];
+            group.replaceChildren(...[...control.options].filter(option => option.value).map(option => {
+                const label = element('label', undefined, 'study-check');
+                const input = element('input');
+                input.type = 'checkbox';
+                input.value = option.value;
+                input.checked = wanted.includes(option.value);
+                label.append(input, option.textContent);
+                return label;
+            }));
+        }
+        const migrated = ['mixed', 'cloze'].includes(saved?.format) ? longFormats
+            : allFormats.includes(saved?.format) ? [saved.format] : allFormats;
+        const wanted = Array.isArray(saved?.formats) ? saved.formats : migrated;
+        for (const input of node('Formats').querySelectorAll('input')) input.checked = wanted.includes(input.value);
+        updateControls();
     }
 
     function eligiblePatterns(entry, filters) {
         return entry.patterns.filter(pattern => {
+            if (filters.mode === 'read') return true;
             if (filters.difficulty && filters.difficulty !== pattern.difficulty) return false;
             if (filters.content && !(pattern.content & contentFlags[filters.content])) return false;
-            const sentence = Boolean(pattern.content & contentFlags.sentenceChoice);
-            if (filters.format === 'causal') return sentence;
-            if (filters.format === 'choice') return pattern.format === 'choice' && !sentence;
-            return !filters.format || filters.format === 'cloze' || pattern.format === filters.format;
+            const formats = patternFormats.get(entry.id)?.get(pattern.id);
+            // An older or unavailable index cannot establish the formats of a mixed pattern.
+            const types = formats || (pattern.format === 'mixed' ? longFormats :
+                pattern.format === 'choice' && (pattern.content & contentFlags.sentenceChoice) ? ['choice', 'causal'] : [pattern.format]);
+            return types.every(type => (filters.formats ?? longFormats).includes(type));
         });
     }
 
-    function usesOrdering(filters) {
-        return filters.mode !== 'read' && (!filters.format || filters.format === 'ordering') &&
-            !['unit', 'theme', 'axis', 'length', 'difficulty', 'content'].some(field => filters[field]);
+    function usesLegacy(filters) {
+        return filters.mode !== 'read' &&
+            (filters.formats ?? []).some(type => ['choice', 'text', 'ordering', 'contemporary'].includes(type)) &&
+            !filters.unit.length && !filters.theme.length && !filters.axis.length &&
+            !filters.length && !filters.difficulty && !filters.content;
     }
 
-    function requestOrdering() {
-        if (ordering.entries || ordering.pending || ordering.failed) return;
-        ordering.pending = root.HistoryFlowSource.load(catalog.regions, undefined, (url, options) =>
+    function requestLegacy() {
+        if (legacy.entries || legacy.pending || legacy.failed) return;
+        legacy.pending = root.HistoryFlowSource.load(catalog.regions, undefined, (url, options) =>
             root.fetch(url, { ...options, signal: AbortSignal.timeout(5000) })).then(({ questions, errors }) => {
-            if (errors.length) throw new Error('Invalid published ordering data');
-            ordering.entries = questions.filter(question => question.type === 'ordering');
-        }).catch(() => { ordering.failed = true; }).finally(() => {
-            ordering.pending = null;
+            legacy.entries = questions;
+            legacy.excluded = errors.length;
+            if (currentPage === pageGeneration && !node('Settings').hidden) prepareSettings(settings());
+        }).catch(() => { legacy.failed = true; }).finally(() => {
+            legacy.pending = null;
             if (!node('Settings').hidden && currentPage === pageGeneration && catalog) refreshSettings();
         });
     }
 
+    function requestFormatIndex() {
+        if (formatsPending) return;
+        const revisions = new Map(catalog.entries.map(entry => [entry.id, entry.revision]));
+        formatsPending = catalogSource.loadReviewIndex().then(entries => {
+            patternFormats = new Map(entries.filter(entry => revisions.get(entry.id) === entry.revision)
+                .map(entry => [entry.id, new Map(entry.patterns.map(pattern => [pattern.id, [...new Set(pattern.slots.map(slot =>
+                    slot.format === 'choice' && isCausalAttribute(slot.attribute) ? 'causal' : slot.format))]]))]));
+        }).catch(() => { patternFormats = new Map(); }).finally(() => {
+            formatsLoaded = true;
+            if (currentPage === pageGeneration && !node('Settings').hidden && catalog) refreshSettings();
+        });
+    }
+
     function candidates(filters, includeStudyState = true) {
-        const classificationFilters = {
-            areas: filters.area && filters.area !== 'global' ? [filters.area] : [],
-            periods: filters.period ? [filters.period] : [], centuries: filters.century ? [filters.century] : []
-        };
-        const useClassification = classificationFilters.areas.length || classificationFilters.periods.length || classificationFilters.centuries.length;
         const matches = entry => {
-            if (filters.area === 'global' && entry.area_codes !== 'global') return false;
             if (includeStudyState && (filters.mode === 'weak' || filters.mode === 'untouched')) {
                 const last = lastAttempt(entry);
                 if (filters.mode === 'untouched' ? last : !last || last.perfect) return false;
             }
-            return !useClassification || root.HistoryClassification.matches(entry, classificationFilters, catalog.regions);
+            const areas = (filters.area ?? []).filter(code => code !== 'global');
+            const geographic = areas.length && root.HistoryClassification.matches(entry, { areas }, catalog.regions);
+            if (filters.area?.length && !geographic && !(filters.area.includes('global') && entry.area_codes === 'global')) return false;
+            return root.HistoryClassification.matches(entry, { periods: filters.period ?? [], centuries: filters.century ?? [] }, catalog.regions);
         };
-        const long = filters.format === 'ordering' ? [] : catalog.entries.filter(entry =>
-            (!filters.unit || filters.unit === entry.unit_id) && (!filters.theme || entry.themes.includes(filters.theme)) &&
-            (!filters.axis || filters.axis === entry.axis) && (!filters.length || filters.length === entry.length) &&
-            eligiblePatterns(entry, filters).length && matches(entry));
-        return usesOrdering(filters) ? [...long, ...(ordering.entries ?? []).filter(matches)] : long;
+        const long = catalog.entries.filter(entry =>
+            (!filters.unit?.length || filters.unit.includes(entry.unit_id)) &&
+            (!filters.theme?.length || filters.theme.some(theme => entry.themes.includes(theme))) &&
+            (!filters.axis?.length || filters.axis.includes(entry.axis)) &&
+            (!filters.length || filters.length === entry.length) && eligiblePatterns(entry, filters).length && matches(entry));
+        const older = usesLegacy(filters) ? (legacy.entries ?? []).filter(entry => {
+            if (!matches(entry)) return false;
+            const formats = entry.type === 'cloze' ? entry.blanks.map(blank => blank.mode === 'choice' ? 'choice' : 'text') : [entry.type];
+            return formats.every(format => filters.formats.includes(format));
+        }) : [];
+        return [...long, ...older];
     }
 
-    function answerRange(entries, filters) {
-        const count = Math.min(Number(filters.count), entries.length);
-        const chosen = filters.order === 'chronological' ? chronological(entries).slice(0, count) : entries;
-        const sizes = chosen.map(entry => entry.type === 'ordering' ? [1] : eligiblePatterns(entry, filters).map(pattern => pattern.blank_count));
-        const total = (values, compare) => values.sort(compare).slice(0, count).reduce((sum, value) => sum + value, 0);
-        return [total(sizes.map(values => Math.min(...values)), (a, b) => a - b),
-            total(sizes.map(values => Math.max(...values)), (a, b) => b - a)];
+    function answerSizes(entry, filters) {
+        if (entry.type) return [entry.blanks?.length ?? 1];
+        return eligiblePatterns(entry, filters).map(pattern => pattern.blank_count);
     }
 
     function refreshSettings() {
+        if (!catalog) return;
+        updateControls();
         const values = settings();
         const readingMode = values.mode === 'read';
-        const withOrdering = usesOrdering(values);
-        if (withOrdering) requestOrdering();
+        const withLegacy = usesLegacy(values);
+        if (withLegacy) requestLegacy();
+        const subsetOfLong = !readingMode && values.formats.some(format => longFormats.includes(format)) &&
+            !longFormats.every(format => values.formats.includes(format));
+        if (subsetOfLong) requestFormatIndex();
         const available = candidates(values);
-        const patternCount = available.reduce((count, entry) => count +
-            (entry.type === 'ordering' ? 1 : eligiblePatterns(entry, values).length), 0);
-        const [minimum, maximum] = answerRange(available, values);
-        const count = Math.min(available.length, Number(values.count));
+        const patternCount = available.reduce((total, entry) => total + answerSizes(entry, values).length, 0);
+        const answerBudget = !readingMode && values.quantity === 'answers' && values.answers !== 'all';
+        const ordered = orderEntries(available, values.order === 'random' ? 'registered' : values.order);
+        const items = values.count === 'all' ? available.length : Number(values.count);
+        const preview = answerBudget ? takeBudget(ordered, entry => answerSizes(entry, values)[0], Number(values.answers))
+            : values.quantity === 'answers' && !readingMode ? ordered : ordered.slice(0, items);
+        const sizes = preview.map(entry => answerSizes(entry, values));
+        const min = sizes.reduce((sum, sizes) => sum + Math.min(...sizes), 0);
+        const max = sizes.reduce((sum, sizes) => sum + Math.max(...sizes), 0);
         const message = available.length
-            ? `教材 ${available.length}題 · パターン ${patternCount}件 · ${readingMode ? `読む文章 ${count}題` :
-                `想定解答 ${minimum === maximum ? minimum : `${minimum}〜${maximum}`}件（${count}題）`}`
-            : '条件に合う教材がありません。学習モードや設定を変更してください。';
-        const orderingNote = withOrdering && ordering.pending ? '並べ替え教材を確認中です。'
-            : withOrdering && ordering.failed ? '並べ替え教材を取得できませんでした。'
-            : values.format === 'ordering' && readingMode ? '通史を読むには穴埋め形式を選んでください。'
-            : values.format === 'ordering' && !withOrdering ? '並べ替えを出題するには単元・難易度・詳細分類を「すべて」にしてください。' : '';
-        node('Availability').textContent = [message, orderingNote].filter(Boolean).join(' ');
+            ? `教材 ${available.length}題 · パターン ${patternCount}件 · ${readingMode ? `読む文章 ${preview.length}題` :
+                `想定解答 ${min === max ? min : `${min}〜${max}`}件（${preview.length}題）`}`
+            : !readingMode && !values.formats.length ? '出題形式を選んでください。'
+            : '条件に合う教材がありません。学習方法や範囲を変更してください。';
+        const scopeItems = values.scope === 'area' ? values.area : values.scope === 'unit' ? values.unit : [];
+        node('SettingsSummary').textContent = [
+            scopeItems.length ? `${scopeItems.length}${values.scope === 'area' ? '地域' : '単元'}` : '全範囲',
+            readingMode ? `${preview.length}題` : `${values.formats.length}種類の出題形式`,
+            !readingMode && values.quantity === 'answers' ? (answerBudget ? `約${values.answers}解答` : '全問') : '',
+            { random: 'ランダム', chronological: '通史順', registered: '登録順' }[values.order]
+        ].filter(Boolean).join(' ／ ');
+        const legacyNote = withLegacy && legacy.pending ? '旧形式の公開教材を確認中です。'
+            : withLegacy && legacy.failed ? '旧形式の公開教材を取得できませんでした。再試行できます。'
+            : withLegacy && legacy.excluded ? `形式が不正な公開教材を ${legacy.excluded} 件除外しました。`
+            : !readingMode && !withLegacy ? '選択した形式・分類に合わない旧形式は出題対象外です。' : '';
+        node('Availability').textContent = [message, legacyNote].filter(Boolean).join(' ');
         node('Status').textContent = '';
-        node('OrderingRetry').hidden = !withOrdering || !ordering.failed;
-        node('Start').disabled = !available.length || (withOrdering && Boolean(ordering.pending));
-        node('Start').textContent = readingMode ? '通史を読む' : '演習を始める';
+        node('OrderingRetry').hidden = !withLegacy || !legacy.failed;
+        node('Start').disabled = !available.length || (withLegacy && Boolean(legacy.pending)) || (subsetOfLong && !formatsLoaded) ||
+            (values.scope === 'area' && !values.area.length) || (values.scope === 'unit' && !values.unit.length);
+        if ((values.scope === 'area' && !values.area.length) || (values.scope === 'unit' && !values.unit.length)) {
+            node('Availability').textContent = '範囲を指定する項目を選んでください。';
+        }
         const scope = node('StudyScope');
         scope.hidden = values.mode !== 'weak' && values.mode !== 'untouched';
-        scope.textContent = historyLoaded ? '長文は直近90日・最大90試行の取得分と今回の解答を使います。並べ替えはセッション内の解答を使います。'
-            : '苦手復習と未演習の判定には、このセッション内の解答を使います。';
+        scope.textContent = historyLoaded ? '長文は直近90日・最大90試行と今回の解答を使用します。旧形式はセッション内の記録です。'
+            : '苦手と未演習は、このセッション内の記録から判定します。';
     }
 
     function resetEditor() {
@@ -244,19 +338,26 @@
         loadCatalog();
     }
 
-    function chronological(entries) {
-        const unitOrder = new Map(catalog.units.map(unit => [unit.id, unit.order]));
-        const firstYear = entry => Math.min(...root.HistoryClassification.parseRanges(entry.time_ranges).map(([year]) => year));
-        const dated = entries.map(entry => ({ entry, year: firstYear(entry) }));
-        return dated.sort((a, b) => a.year - b.year || (unitOrder.get(a.entry.unit_id) ?? 1000) - (unitOrder.get(b.entry.unit_id) ?? 1000))
-            .map(item => item.entry);
+    function orderEntries(entries, order) {
+        if (order === 'random') return root.HistoryFlow.shuffle(entries);
+        if (order !== 'chronological') return [...entries];
+        const firstYear = entry => {
+            try { return Math.min(...root.HistoryClassification.parseRanges(entry.time_ranges).map(([year]) => year)); }
+            catch (_) { return Infinity; }
+        };
+        return entries.map(entry => ({ entry, year: firstYear(entry) }))
+            .sort((a, b) => a.year === b.year ? 0 : a.year - b.year).map(item => item.entry);
     }
 
-    function shuffle(entries) {
-        const result = [...entries];
-        for (let index = result.length - 1; index > 0; index -= 1) {
-            const next = Math.floor(Math.random() * (index + 1));
-            [result[index], result[next]] = [result[next], result[index]];
+    function takeBudget(entries, size, target) {
+        const result = [];
+        let answers = 0;
+        for (const entry of entries) {
+            const total = answers + size(entry);
+            if (result.length && total > target && total - target > target - answers) break;
+            result.push(entry);
+            answers = total;
+            if (answers >= target) break;
         }
         return result;
     }
@@ -275,7 +376,23 @@
             paragraphs(node('ReadingText'), root.HistoryFlowV2.completed(passage));
             node('ReadPrev').disabled = reading.index === 0;
             node('ReadNext').disabled = reading.index === reading.entries.length - 1;
-            view('Reading', `通史学習 ${reading.index + 1} / ${reading.entries.length} 題`);
+            node('ReadingPosition').textContent = `${reading.index + 1} / ${reading.entries.length} 題`;
+            node('ReadingProgress').max = reading.entries.length;
+            node('ReadingProgress').value = reading.index + 1;
+            const notes = [];
+            if (passage.timeline?.length) {
+                const timeline = element('ol');
+                timeline.append(...[...passage.timeline].sort((a, b) => a.year - b.year).map(event => element('li', `${yearLabel(event.year)} · ${event.label}`)));
+                notes.push(section('年表', timeline));
+            }
+            const relations = passage.relationships?.filter(relation => relation.label) || [];
+            if (relations.length) {
+                const list = element('ul');
+                list.append(...relations.map(relation => element('li', `${relationLabels[relation.type]} · ${relation.label}`)));
+                notes.push(section('歴史知識のつながり', list));
+            }
+            node('ReadingText').append(...notes);
+            view('Reading');
             focus(node('ReadingTitle'));
         } catch (_) {
             if (isCurrent(version)) loadFailed('長文を読み込めませんでした。接続を確認してください。', readCurrent);
@@ -285,30 +402,39 @@
     function beginReading() {
         const filters = settings();
         const available = candidates({ ...filters, mode: 'read' }, false);
-        const entries = (filters.order === 'chronological' ? chronological(available) : shuffle(available))
-            .slice(0, Number(filters.count));
+        const entries = orderEntries(available, filters.order).slice(0, filters.count === 'all' ? available.length : Number(filters.count));
         if (!entries.length) return;
         reading = { entries, index: 0, filters };
         readCurrent();
     }
 
     function beginRun(entries, filters, { review = false, patternId, mode = review ? 'retry' : filters.mode } = {}) {
-        const ordered = filters.order === 'chronological' ? chronological(entries) : shuffle(entries);
+        const ordered = orderEntries(entries, filters.order);
         if (filters.order === 'random' && ordered.length > 1 && studyKey(ordered[0]) === lastPassageId) {
             [ordered[0], ordered[1]] = [ordered[1], ordered[0]];
         }
         const seed = Math.random();
-        const plan = ordered.slice(0, Number(filters.count)).map(entry => ({
-            entry,
-            patternId,
-            seed: `${seed}:${entry.id}:${entry.revision}`,
-            previousId: lastPattern.get(entry.id),
-            preferredBlankIds: review || filters.mode === 'weak'
-                ? lastAttempt(entry)?.missedBlankIds || [] : []
-        }));
-        if (!plan.length) return;
+        const plan = ordered.map(entry => {
+            const proposed = { entry, patternId, seed: `${seed}:${studyKey(entry)}:${entry.revision}`,
+                previousId: lastPattern.get(entry.id), preferredBlankIds: review || filters.mode === 'weak'
+                    ? lastAttempt(entry)?.missedBlankIds || [] : [] };
+            if (!entry.type && !proposed.patternId && filters.quantity === 'answers' && filters.answers !== 'all') {
+                const patterns = eligiblePatterns(entry, filters);
+                const alternatives = patterns.filter(pattern => pattern.id !== proposed.previousId);
+                const pool = alternatives.length ? alternatives : patterns;
+                proposed.patternId = pool[Math.floor(root.HistoryFlowV2.seededRandom(proposed.seed + ':pattern')() * pool.length)]?.id;
+            }
+            return proposed;
+        });
+        const wholeRun = review || mode === 'retry' || mode === 'long_review';
+        const count = filters.count === 'all' ? plan.length : Number(filters.count);
+        const chosen = wholeRun ? plan : filters.quantity === 'answers'
+            ? (filters.answers === 'all' ? plan : takeBudget(plan, item => item.entry.type ? item.entry.blanks?.length ?? 1 :
+                item.entry.patterns.find(pattern => pattern.id === item.patternId)?.blank_count ?? 1, Number(filters.answers)))
+            : plan.slice(0, count);
+        if (!chosen.length) return;
         reading = undefined;
-        run = { plan, filters, mode, index: 0, completed: [] };
+        run = { plan: chosen, filters, mode, index: 0, completed: [] };
         loadExercise();
     }
 
@@ -318,6 +444,14 @@
             startOrdering(entry, seed);
             return;
         }
+        if (entry.type === 'contemporary') {
+            startContemporary(entry, seed);
+            return;
+        }
+        if (entry.type === 'cloze') {
+            startLegacyCloze(entry, seed);
+            return;
+        }
         const version = view('', '演習の長文を読み込んでいます…');
         try {
             const engine = root.HistoryFlowV2;
@@ -325,7 +459,7 @@
             if (!isCurrent(version)) return;
             const allowed = new Set(eligiblePatterns(entry, run.filters).map(item => item.id));
             const pool = passage.patterns.filter(item => allowed.has(item.id));
-            const pattern = patternId ? passage.patterns.find(item => item.id === patternId && item.reviewed) :
+            const pattern = patternId ? pool.find(item => item.id === patternId && item.reviewed) :
                 engine.selectPattern({ ...passage, patterns: pool }, {
                 previousId, preferredBlankIds,
                 rng: engine.seededRandom(seed + ':pattern')
@@ -349,8 +483,13 @@
         const unit = catalog.units.find(item => item.id === entry.unit_id)?.title;
         const themes = entry.themes?.map(code => themeLabels[code] || code) ?? [];
         node('Context').textContent = [...new Set([...areas, unit, ...themes].filter(Boolean))].join(' · ');
-        node('Position').textContent = `文章 ${run.index + 1} / ${run.plan.length}`;
+        node('Position').textContent = `${run.index + 1} / ${run.plan.length} 題`;
+        node('RunProgress').max = run.plan.length;
+        node('RunProgress').value = run.index + 1;
+        node('Contemporary').hidden = true;
         node('WorkTitle').textContent = title;
+        node('SlotMeter').hidden = entry.type === 'ordering' || entry.type === 'contemporary';
+        node('StudySave').textContent = '';
         node('Review').hidden = true;
     }
 
@@ -432,6 +571,7 @@
                 control.setAttribute('aria-label', `空欄 ${blank.ordinal}、${value || '未解答'}`);
                 control.replaceChildren(element('span', `［${blank.ordinal}］`, 'flow-v2-blank-index'));
                 if (value) control.append(document.createTextNode(' ' + value));
+                number.textContent = String(blank.ordinal) + (value ? '✓' : '');
                 number.setAttribute('aria-label', `空欄 ${blank.ordinal}、${value ? '解答済み' : '未解答'}`);
             }
         }
@@ -466,7 +606,7 @@
         state.active = blank;
         const choices = blank.format === 'bank' ? state.exercise.bank : blank.choices || [];
         const options = node('Options');
-        const sentence = blank.format === 'choice' && isCausalAttribute(state.attributes.get(blank.id));
+        const sentence = blank.format === 'choice' && isCausalAttribute(state.attributes.get(blank.id) ?? '');
         options.classList.toggle('is-long', sentence || choices.some(value => value.length > 26 || value.includes('\n')));
         options.replaceChildren(...choices.map(choice => {
             const option = button(choice, 'flow-v2-choice', () => saveAnswer(choice, true));
@@ -483,6 +623,10 @@
         hint.textContent = state.exercise.pattern.allow_reuse ? '語群の語句は複数の空欄に使えます。' : '語群の語句はそれぞれ1回使えます。';
         editor.hidden = false;
         refreshAnswers();
+        const control = state.blanks.get(blank.id);
+        if (control && !node('Work').hidden) control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        node('BlankPrev').disabled = blank.ordinal === 1;
+        node('BlankNext').disabled = blank.ordinal === state.exercise.blanks.length;
     }
 
     function findUnanswered(moveFocus = true) {
@@ -495,6 +639,74 @@
         selectBlank(next);
         if (moveFocus) focus(node('EditorTitle'));
         return true;
+    }
+
+    function startLegacyCloze(entry, seed) {
+        const random = root.HistoryFlowV2.seededRandom(seed);
+        const session = root.HistoryFlow.session([entry], random);
+        const blanks = entry.blanks.map((blank, index) => ({
+            id: blank.id, ordinal: index + 1, format: blank.mode === 'choice' ? 'choice' : 'text',
+            choices: blank.choices && root.HistoryFlow.shuffle(blank.choices, random).map(choice => choice.text)
+        }));
+        const byId = new Map(blanks.map(blank => [blank.id, blank]));
+        const segments = entry.question.split(/\{([^{}]+)\}/).map((part, index) => index % 2 ? byId.get(part) : part);
+        exerciseState = { exercise: { passage: { ...entry, title: '複数空欄補充' }, pattern: {}, segments, blanks },
+            legacy: session, answers: Object.create(null), blanks: new Map(), numbers: new Map(),
+            attributes: new Map(), active: null, grade: null, composing: false };
+        lastPassageId = studyKey(entry);
+        renderExercise();
+    }
+
+    function gradeLegacyCloze(state) {
+        const { legacy: session, exercise, answers } = state;
+        const payload = session.current.blanks.map(blank => blank.mode === 'choice'
+            ? blank.choices.find(choice => choice.text === answers[blank.id])?.id ?? '' : answers[blank.id] ?? '');
+        const perfect = session.submit(payload);
+        if (perfect === null) return null;
+        const { points, total, results } = session.lastGrade;
+        return { correct: points, total, perfect, results: exercise.blanks.map(({ id }, index) => {
+            const blank = session.current.blanks[index];
+            return { id, correct: results[index], given: answers[id],
+                answer: blank.choices?.find(choice => choice.correct).text ?? blank.accepted[0] };
+        }) };
+    }
+
+    function startContemporary(entry, seed) {
+        const session = root.HistoryFlow.session([entry], root.HistoryFlowV2.seededRandom(seed));
+        const state = exerciseState = { session, grade: null };
+        lastPassageId = studyKey(entry);
+        exerciseHeading(entry, '同時代判定');
+        node('Workspace').hidden = true;
+        node('Ordering').hidden = true;
+        node('Contemporary').hidden = false;
+        node('FQuestion').textContent = entry.question;
+        const choices = node('FChoices');
+        const options = session.options();
+        root.StudyUI.choices(choices, options.map(option => option.text));
+        node('FNext').disabled = true;
+        node('FNext').textContent = run.index + 1 === run.plan.length ? '演習結果を見る' : '次の問題へ';
+        node('FFeedback').replaceChildren();
+        choices.replaceChildren(...options.map(item => button(item.text, 'choice', event => {
+            if (state !== exerciseState || state.grade) return;
+            const perfect = session.submit(item.id);
+            state.grade = { perfect };
+            const answer = options.find(option => option.id === entry.answer).text;
+            attempts.set(studyKey(entry), { perfect });
+            run.completed.push({ entry, perfect, correct: Number(perfect), total: 1, correction: answer });
+            [...choices.children].forEach((choice, index) => {
+                choice.disabled = true;
+                choice.classList.toggle('correct', options[index].id === entry.answer);
+                choice.classList.toggle('incorrect', choice === event.currentTarget && !perfect);
+            });
+            event.currentTarget.classList.add('quiz-selected');
+            node('FFeedback').append(element('h4', perfect ? '正解' : '不正解'),
+                element('p', `あなたの解答 ${item.text}`), element('p', `正答 ${answer}`),
+                section('解説', element('p', entry.explanation)));
+            node('FNext').disabled = false;
+            node('FFeedback').scrollIntoView({ block: 'nearest' });
+        })));
+        view('Work');
+        focus(node('WorkTitle'));
     }
 
     function startOrdering(entry, seed) {
@@ -516,7 +728,27 @@
         const { ordered } = exerciseState;
         const rows = ordered.map((event, index) => {
             const row = element('li');
+            row.dataset.orderIndex = index;
             row.append(element('p', event.text));
+            const handle = element('span', '⠿', 'order-handle');
+            handle.setAttribute('aria-hidden', 'true');
+            row.append(handle);
+            handle.addEventListener('pointerdown', startDrag => {
+                if (startDrag.button !== 0) return;
+                handle.setPointerCapture(startDrag.pointerId);
+                row.classList.add('is-dragging');
+                handle.addEventListener('lostpointercapture', () => row.classList.remove('is-dragging'), { once: true });
+            });
+            handle.addEventListener('pointerup', drop => {
+                if (!handle.hasPointerCapture(drop.pointerId)) return;
+                const target = document.elementFromPoint(drop.clientX, drop.clientY)?.closest('[data-order-index]');
+                if (!target || !node('OrderRows').contains(target)) return;
+                const destination = Number(target.dataset.orderIndex);
+                if (destination === index) return;
+                ordered.splice(destination, 0, ordered.splice(index, 1)[0]);
+                renderOrdering();
+                node('OrderFeedback').textContent = `${index + 1}番を${destination + 1}番へ移動しました。`;
+            });
             const controls = element('div', undefined, 'flow-v2-order-controls');
             for (const [delta, label] of [[-1, '↑ 上へ'], [1, '↓ 下へ']]) {
                 const adjacent = index + delta;
@@ -545,8 +777,10 @@
         const perfect = session.submit(ordered.map(item => item.id));
         if (perfect === null) return;
         exerciseState.grade = { perfect };
+        exerciseState.grade = { perfect };
         attempts.set(studyKey(entry), { perfect });
-        run.completed.push({ entry, perfect, correct: Number(perfect), total: 1, ordering: true });
+        run.completed.push({ entry, perfect, correct: Number(perfect), total: 1,
+            correction: entry.answer.map(id => entry.events.find(event => event.id === id).text).join(' → ') });
         node('ReviewTitle').textContent = perfect ? '並べ替え 1 / 1 正解 · 完全正答' : '並べ替え 0 / 1 正解';
         const asList = events => {
             const list = element('ol', undefined, 'flow-v2-order-solution');
@@ -615,7 +849,7 @@
             item.dataset.correct = String(result.correct);
             item.append(element('strong', result.correct ? '正解' : '不正解'),
                 element('p', `あなたの解答 ${result.given}`), element('p', `正答 ${result.answer}`));
-            item.append(element('p', result.explanation));
+            if (result.explanation) item.append(element('p', result.explanation));
             if (result.distractorExplanation) item.append(element('p', result.distractorExplanation));
             details.append(item);
         }
@@ -630,7 +864,7 @@
         });
         const reviewBody = node('ReviewBody');
         reviewBody.replaceChildren(section('正解を埋めた本文', finished), section('空欄ごとの解説', details),
-            section('長文全体の解説', element('p', passage.explanation)));
+            section(exerciseState.legacy ? '解説' : '長文全体の解説', element('p', passage.explanation)));
 
         if (passage.timeline?.length) {
             const timeline = element('ol', undefined, 'flow-v2-timeline');
@@ -668,7 +902,7 @@
         const related = [...new Set([...(passage.history_question_ids || []), ...grade.results.flatMap(result => result.history_question_ids || [])])];
         if (related.length) reviewBody.append(linkedQuestions(related));
 
-        finishReview(true);
+        finishReview(!exerciseState.legacy);
     }
 
     function alternativePattern() {
@@ -680,10 +914,11 @@
     function finishReview(hasPatterns) {
         node('Workspace').hidden = true;
         node('Ordering').hidden = true;
+        node('Contemporary').hidden = true;
         node('Alternate').hidden = !hasPatterns;
         node('Alternate').disabled = !alternativePattern();
         node('AlternateNote').hidden = !hasPatterns || !node('Alternate').disabled;
-        node('Next').textContent = run.index + 1 === run.plan.length ? '演習結果を見る' : '次の文章へ';
+        node('Next').textContent = run.index + 1 === run.plan.length ? '演習結果を見る' : '次の問題へ';
         node('Review').hidden = false;
         focus(node('ReviewTitle'));
     }
@@ -701,18 +936,22 @@
     function submit() {
         const state = exerciseState;
         if (!state || state.grade || state.composing) return;
-        const grade = root.HistoryFlowV2.grade(state.exercise, state.answers);
+        const grade = state.legacy ? gradeLegacyCloze(state) : root.HistoryFlowV2.grade(state.exercise, state.answers);
         if (!grade) return;
         state.grade = grade;
         const { entry } = run.plan[run.index];
         attempts.set(studyKey(entry), { perfect: grade.perfect, missedBlankIds: grade.results.filter(result => !result.correct).map(result => result.id) });
-        run.completed.push({ entry, perfect: grade.perfect, correct: grade.correct, total: grade.total });
+        run.completed.push({ entry, perfect: grade.perfect, correct: grade.correct, total: grade.total, correction: grade.results.filter(result => !result.correct).map(result => result.answer).join(' ／ '), formats: grade.results.map((result, index) => {
+            const blank = state.exercise.blanks[index];
+            return { type: blank.format === 'choice' && isCausalAttribute(state.attributes.get(blank.id) ?? '') ? 'causal' : blank.format, correct: result.correct };
+        }) });
         renderGrade(grade);
+        if (state.legacy) return;
         if (demo && state.ticket) {
             const payload = root.HistoryFlowV2History.attempt(state.exercise, grade, { ...state.ticket, mode: run.plan[run.index].mode ?? run.mode });
             void demo.save(state.ticket, payload);
         } else if (demoIdentity) {
-            node('DemoStatus').textContent = 'この試行は履歴に保存されていません。次の演習を始める前に同期を確認してください。';
+            node('StudySave').textContent = 'この試行は履歴に保存されていません。学習状況で同期を確認してください。';
         }
     }
 
@@ -745,7 +984,7 @@
         if (analysis.perfect.total < 3) {
             report.append(element('p', '試行が少ないため、単元や属性の得意・苦手を判定するにはデータ不足です。'));
         }
-        refreshSettings();
+        if (currentPage === pageGeneration && !node('Settings').hidden) refreshSettings();
         const selection = ['choice', 'bank'].map(key => analysis.formats.get(key)).filter(Boolean)
             .reduce((sum, row) => ({ correct: sum.correct + row.correct, total: sum.total + row.total }), { correct: 0, total: 0 });
         const written = analysis.formats.get('text') || { correct: 0, total: 0 };
@@ -823,6 +1062,7 @@
         demo.observe(info => {
             const visible = !demo.production || Boolean(info.uid);
             node('Demo').hidden = !visible;
+            node('HistoryUnavailable').hidden = visible;
             node('DemoStatus').hidden = !visible;
             node('SessionNote').textContent = demo.production ? (info.ready ? '長文の採点結果を現在のアカウントに保存します。' : sessionNote) :
                 'デモにログインすると、長文の採点結果をデモ環境に保存します。';
@@ -835,7 +1075,7 @@
                 savedAttempts.clear();
                 attempts.clear();
                 lastPattern.clear();
-                if (accountChanged && (!demo.production || demoIdentity) && catalog && node('Settings').hidden) {
+                if (accountChanged && (!demo.production || demoIdentity) && catalog && currentPage === pageGeneration && node('Settings').hidden) {
                     clearStudyView();
                     view('Settings');
                 }
@@ -852,6 +1092,7 @@
             node('DemoIdentity').textContent = demo.production ? '' : info.email || '';
             const pending = info.pending ? `未同期 ${info.pending}件 · 空欄 ${info.pendingResults.correct}/${info.pendingResults.total}正解` : '';
             node('DemoStatus').textContent = [info.message, pending].filter(Boolean).join(' ');
+            if (node('StudySave') && visible) node('StudySave').textContent = node('DemoStatus').textContent;
         });
         node('DemoLogin').addEventListener('submit', async event => {
             event.preventDefault();
@@ -873,7 +1114,9 @@
         node('DemoLoad').addEventListener('click', async () => {
             const request = ++demoRequest;
             try {
-                const items = await demo.load();
+                const [items, listed] = await Promise.all([demo.load(), catalogSource.load()]);
+                if (request !== demoRequest) return;
+                catalog ??= listed;
                 const index = demo.production ? await catalogSource.loadReviewIndex().catch(() => []) : root.HISTORY_FLOW_DEMO_INDEX || [];
                 if (request === demoRequest && catalog) showHistory(items, index);
             } catch (_) {
@@ -887,15 +1130,19 @@
         });
         node('DemoReview').addEventListener('click', () => {
             const entry = catalog?.entries.find(item => item.id === recommended?.passageId);
-            if (entry) beginRun([entry], { ...defaultSettings, count: '1' }, { mode: 'long_review', patternId: recommended.patternId });
+            if (!entry) return;
+            root.showPage('flowV2Page');
+            currentPage = pageGeneration;
+            beginRun([entry], { ...defaultSettings, count: '1', formats: longFormats }, { mode: 'long_review', patternId: recommended.patternId });
         });
     }
+    root.openLongHistory = () => demo?.open?.();
     if (demo) configureHistory();
     root.addEventListener('history-flow-production-ready', () => {
         if (demo) return;
         demo = root.HistoryFlowV2Production;
         configureHistory();
-        if (currentPage === pageGeneration) demo.open();
+        if (currentPage === pageGeneration || document.getElementById('progressPage').style.display === '') demo.open();
     });
 
     function next() {
@@ -907,25 +1154,35 @@
             return;
         }
         const perfect = run.completed.filter(result => result.perfect).length;
-        const orderings = run.completed.filter(result => result.ordering);
-        const long = run.completed.filter(result => !result.ordering);
-        const slots = long.reduce((sum, result) => sum + result.total, 0);
-        const correct = long.reduce((sum, result) => sum + result.correct, 0);
-        node('SummaryText').textContent = [
-            long.length ? `長文 ${long.length}題 ／ 空欄 ${correct} / ${slots} 正解` : '',
-            orderings.length ? `並べ替え ${orderings.filter(result => result.perfect).length} / ${orderings.length} 正解` : '',
-            `完全正答 ${perfect}題`
-        ].filter(Boolean).join(' ／ ');
-        node('Mistakes').hidden = perfect === run.completed.length;
+        const cloze = run.completed.filter(result => result.formats);
+        const slots = cloze.reduce((sum, result) => sum + result.total, 0);
+        const correct = cloze.reduce((sum, result) => sum + result.correct, 0);
+        const byType = new Map();
+        for (const result of run.completed) {
+            for (const { type, correct } of result.formats ?? [{ type: result.entry.type, correct: result.perfect }]) {
+                const count = byType.get(type) ?? { correct: 0, total: 0 };
+                count.total += 1;
+                count.correct += Number(correct);
+                byType.set(type, count);
+            }
+        }
+        const labels = { ...formatLabels, contemporary: 'F 同時代判定' };
+        const breakdown = [
+            ...(slots ? [`空欄正答率 ${Math.round(100 * correct / slots)}%（${correct}/${slots}）`,
+                `穴埋めの完答率 ${Math.round(100 * cloze.filter(result => result.perfect).length / cloze.length)}%`] : []),
+            ...[...byType].map(([type, score]) => `${labels[type]} ${Math.round(100 * score.correct / score.total)}%（${score.correct}/${score.total}）`)
+        ];
+        const mistakes = run.completed.filter(result => !result.perfect).map(({ entry, correction }) =>
+            ({ prompt: entry.title ?? entry.question.replace(/\{[^{}]+\}/g, '［空欄］'), answer: correction }));
+        node('SummaryText').textContent = '';
+        root.StudyUI.result(node('ResultSummary'), { correct: perfect, total: run.completed.length, mistakes, breakdown, unit: '題' });
+        node('Mistakes').hidden = !mistakes.length;
+        node('Mistakes').textContent = `間違えた${mistakes.length}題を復習する`;
         view('Summary');
         focus(node('SummaryTitle'));
     }
 
     const entryMenu = document.getElementById('headerMenu');
-    node('Open').addEventListener('click', () => {
-        entryMenu.open = false;
-        open();
-    });
     document.addEventListener('click', event => {
         if (entryMenu.open && !entryMenu.contains(event.target)) entryMenu.open = false;
     });
@@ -935,7 +1192,10 @@
             focus(document.getElementById('headerMenuToggle'));
         }
     });
-    node('Back').addEventListener('click', () => root.openHistoryFlow());
+    root.openUnifiedHistoryFlow = open;
+    node('Back').addEventListener('click', () => root.showPage('sheetPage'));
+    node('StudyExit').addEventListener('click', openSettings);
+    node('ReadingExit').addEventListener('click', openSettings);
     node('Change').addEventListener('click', openSettings);
     node('RetryLoad').addEventListener('click', () => retryLoad?.());
     node('Settings').addEventListener('change', () => {
@@ -943,16 +1203,42 @@
         catch (_) { /* Continue with the in-memory settings on devices that block storage. */ }
         refreshSettings();
     });
+    for (const group of node('Settings').querySelectorAll('[data-flow-segments]')) {
+        const control = node('Settings').querySelector(`select[name="${group.dataset.flowSegments}"]`);
+        group.replaceChildren(...[...control.options].map(option => {
+            const item = button(option.textContent, '', () => {
+                control.value = item.value;
+                control.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            item.value = option.value;
+            return item;
+        }));
+    }
+    node('ToggleFormats').addEventListener('click', () => {
+        const inputs = [...node('Formats').querySelectorAll('input')];
+        const checked = inputs.some(input => !input.checked);
+        for (const input of inputs) input.checked = checked;
+        inputs[0].dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    for (const [name, direction] of [['BlankPrev', -1], ['BlankNext', 1]]) {
+        node(name).addEventListener('click', () => selectBlank(exerciseState.exercise.blanks[exerciseState.active.ordinal - 1 + direction]));
+    }
     node('ReadPrev').addEventListener('click', () => { reading.index -= 1; readCurrent(); });
     node('ReadNext').addEventListener('click', () => { reading.index += 1; readCurrent(); });
-    node('ReadPractice').addEventListener('click', () => beginRun([reading.entries[reading.index]], { ...reading.filters, mode: 'normal' }));
+    node('ReadPractice').addEventListener('click', () => {
+        const entry = reading.entries[reading.index];
+        const filters = { ...reading.filters, mode: 'normal', quantity: 'items', count: '1' };
+        if (!eligiblePatterns(entry, filters).length) Object.assign(filters,
+            { formats: longFormats, content: '', difficulty: '' });
+        beginRun([entry], filters);
+    });
     node('Start').addEventListener('click', () => {
         const filters = settings();
         if (filters.mode === 'read') beginReading();
         else beginRun(candidates(filters), filters);
     });
     node('OrderingRetry').addEventListener('click', () => {
-        ordering.failed = false;
+        legacy.failed = false;
         refreshSettings();
     });
     node('Input').addEventListener('compositionstart', () => {
@@ -993,10 +1279,11 @@
     });
     node('OrderSubmit').addEventListener('click', gradeOrdering);
     node('Next').addEventListener('click', next);
+    node('FNext').addEventListener('click', next);
     node('Replay').addEventListener('click', () => repeatCurrent(false));
     node('Alternate').addEventListener('click', () => repeatCurrent(true));
     const uniqueEntries = entries => [...new Map(entries.map(entry => [studyKey(entry), entry])).values()];
-    node('Retry').addEventListener('click', () => beginRun(uniqueEntries(run.plan.map(item => item.entry)), run.filters, { mode: 'retry' }));
+    node('Retry').addEventListener('click', () => run.mode === 'long_review' ? beginRun(uniqueEntries(run.plan.map(item => item.entry)), run.filters, { mode: 'long_review' }) : beginRun(candidates(run.filters), run.filters));
     node('Mistakes').addEventListener('click', () => beginRun(
         uniqueEntries(run.completed.filter(result => !result.perfect).map(({ entry }) => entry)), run.filters, { review: true }));
 })(window);

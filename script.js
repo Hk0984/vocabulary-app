@@ -44,6 +44,7 @@ let currentUser = null;
 let SHEETS = [];
 let selectedSheet = null;
 let studyWords = [];
+let selectedGenreWords = [];
 let studyChoicePool = [];
 
 let currentIndex = 0;
@@ -64,6 +65,7 @@ let historyQuestions = [];
 const historyFilters = {periods:new Set(),centuries:new Set(),areas:new Set()};
 let settingsUseHistory = false;
 let vocabularySettingsSnapshot = null;
+let currentSettingsGenre;
 let historySettingsSnapshot = {mode:'normal',count:'10'};
 
 let studySettings = {
@@ -125,6 +127,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     updateRangeUI();
     updateBeginStudyButton();
+    document.getElementById("settingsPage")?.addEventListener?.("change", saveStudySettings);
 });
 
 
@@ -132,6 +135,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 const quizKeyboardScreens = [
     { id: "studyPage", choices: "#choices > button.choice", next: "nextButton" },
     { id: "historyQuiz", choices: "#historyChoices > button.choice", next: "historyNext" },
+    { id: "flowV2Contemporary", choices: "#flowV2FChoices > button.choice", next: "flowV2FNext" },
     { id: "flowQuiz", choices: "#flowChoices > button.flow-choice", next: "flowNext" }
 ];
 
@@ -175,6 +179,9 @@ document.addEventListener("keydown", event => {
 
 function showPage(pageId) {
     pageGeneration += 1;
+    document.body?.classList.remove('study-active');
+    const menu = document.getElementById('headerMenu');
+    if (menu) menu.open = false;
 
     const pages =
         document.querySelectorAll("main > section");
@@ -194,10 +201,8 @@ function showPage(pageId) {
     }
 
     const protectedPages = [
-        "sheetPage",
         "settingsPage",
         "studyPage",
-        "progressPage",
         "accountPage"
     ];
 
@@ -218,6 +223,8 @@ function showPage(pageId) {
 
     target.style.display = "";
 
+    if (pageId === "sheetPage") renderSheetList();
+
     if (pageId === "settingsPage") {
         configureGenreSettings();
         updateRangeUI();
@@ -227,6 +234,7 @@ function showPage(pageId) {
 
     if (pageId === "progressPage") {
         loadProgressSheetList();
+        window.openLongHistory?.();
     }
 
     if (pageId === "accountPage") {
@@ -258,7 +266,7 @@ function hideNavigation() {
         document.getElementById("mainNav");
 
     if (nav) {
-        nav.style.display = "none";
+        nav.style.display = "flex";
     }
 }
 
@@ -288,45 +296,16 @@ function handleHeaderAuthButton() {
 
 
 function updateHeader() {
-
-    const button =
-        document.getElementById(
-            "headerAuthButton"
-        );
-
-    if (!button) {
-        return;
-    }
-
-    if (!currentUser) {
-
-        button.textContent =
-            "ログインする";
-
-        button.onclick =
-            handleHeaderAuthButton;
-
-        return;
-    }
-
-    if (currentUser.isAnonymous) {
-
-        button.textContent =
-            "アカウント登録";
-
-        button.onclick =
-            handleHeaderAuthButton;
-
-        return;
-    }
-
-    button.textContent =
-        "ログアウト";
-
-    button.onclick =
-        handleHeaderAuthButton;
+    const button = document.getElementById('headerAuthButton');
+    const account = document.getElementById('headerAccount');
+    if (button) button.textContent = !currentUser ? 'ログインする' :
+        currentUser.isAnonymous ? 'アカウント登録' : 'ログアウト';
+    if (account) account.hidden = !currentUser || currentUser.isAnonymous;
 }
 
+function openStudyTop() {
+    showPage('sheetPage');
+}
 
 // ============================================================
 // ログインページ
@@ -763,11 +742,7 @@ async function loadSheets() {
             "sheetList"
         );
 
-    if (container) {
-
-        container.innerHTML =
-            '<p class="loading">ジャンルを読み込んでいます...</p>';
-    }
+    renderSheetList();
 
     try {
 
@@ -810,8 +785,10 @@ async function loadSheets() {
 
         if (container) {
 
-            container.innerHTML =
-                "<p>ジャンルを読み込めませんでした。</p>";
+            renderSheetList();
+            const notice = document.createElement('p');
+            notice.textContent = '通常教材の一覧を取得できませんでした。';
+            container.prepend(notice);
         }
     }
 }
@@ -1047,6 +1024,7 @@ function renderSheetList() {
 
         button.textContent =
             genreLabel(sheet.title);
+        if (button.dataset) button.dataset.studyGenre = sheet.title;
 
         button.onclick =
             () => selectSheet(sheet.title);
@@ -1075,7 +1053,7 @@ async function loadChoiceDictionary() {
 }
 
 async function selectSheet(sheetName) {
-    if (sheetName === 'history_flow') return window.openHistoryFlow();
+    if (sheetName === 'history_flow') return (window.openUnifiedHistoryFlow ?? window.openHistoryFlow)();
     const account = captureAccountContext();
     const selection = ++sheetSelectionRequest;
     if (sheetName === 'history_questions') return selectHistoryGenre(account, selection);
@@ -1084,6 +1062,7 @@ async function selectSheet(sheetName) {
     selectedSheet =
         sheetName;
     studyWords = [];
+    selectedGenreWords = [];
     studyChoicePool = [];
     updateBeginStudyButton();
 
@@ -1098,6 +1077,7 @@ async function selectSheet(sheetName) {
         const words = parseSheetData(values);
         await loadChoiceDictionary();
         if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
+        selectedGenreWords = words;
         studyWords = words;
 
         updateSelectedSheetName();
@@ -1161,7 +1141,7 @@ function updateSelectedSheetName() {
             "selectedSheetName"
         ),
         document.getElementById(
-            "settingsSheetName"
+            "settingsGenre"
         ),
         document.getElementById(
             "currentSheetName"
@@ -1209,10 +1189,8 @@ function selectSetting(button) {
         )
         .forEach(option => {
 
-            option.classList.toggle(
-                "selected",
-                option === button
-            );
+            option.classList.toggle("selected", option === button);
+            option.setAttribute?.("aria-pressed", String(option === button));
         });
 
 
@@ -1224,6 +1202,7 @@ function selectSetting(button) {
     }
 
 
+    saveStudySettings();
     updateBeginStudyButton();
 }
 
@@ -1336,37 +1315,18 @@ function updateBeginStudyButton() {
 // 出題形式ラベル
 // ============================================================
 
-function updateFormatLabels() {
-
-    const frontLabel =
-        document.getElementById(
-            "frontToBackLabel"
-        );
-
-    const backLabel =
-        document.getElementById(
-            "backToFrontLabel"
-        );
-
-
-    if (frontLabel) {
-
-        frontLabel.textContent =
-            selectedSheet
-                ? `${selectedSheet} → 裏面`
-                : "表面 → 裏面";
-    }
-
-
-    if (backLabel) {
-
-        backLabel.textContent =
-            selectedSheet
-                ? `裏面 → ${selectedSheet}`
-                : "裏面 → 表面";
-    }
+function directionLabels() {
+    const genre = selectedSheet ?? '';
+    if (/英単語|英熟語|english|^英語$/i.test(genre)) return ['英 → 日', '日 → 英'];
+    if (/古文|古語/.test(genre)) return ['古語 → 現代語', '現代語 → 古語'];
+    return ['表面 → 裏面', '裏面 → 表面'];
 }
 
+function updateFormatLabels() {
+    const [front, back] = directionLabels();
+    setText('frontToBackLabel', front);
+    setText('backToFrontLabel', back);
+}
 
 // ============================================================
 // 学習開始
@@ -1400,7 +1360,7 @@ function beginStudy() {
 
 
     let words =
-        [...studyWords];
+        [...(selectedGenreWords.length ? selectedGenreWords : studyWords)];
 
 
     // ========================================================
@@ -1677,6 +1637,16 @@ function showQuestion() {
     updateStudyQuestionType();
 
 
+    const quiz = document.getElementById('studyQuiz');
+    if (quiz) quiz.hidden = false;
+    const summary = document.getElementById('studyEnd');
+    if (summary) summary.hidden = true;
+    document.body?.classList.add('study-active');
+    const scroll = quiz?.querySelector?.('.study-scroll');
+    if (scroll) scroll.scrollTop = 0;
+    const label = document.getElementById('question');
+    label?.classList?.toggle('is-long-prompt', (studySettings.format === 'frontToBack' ? currentWord.front : currentDisplayMeaning).length > 30);
+
     // --------------------------------------------------------
     // 問題文
     // --------------------------------------------------------
@@ -1725,6 +1695,7 @@ function showQuestion() {
                 : undefined
         );
 
+    window.StudyUI?.choices(container, choices);
     if (choices.length < 2) {
         const result =
             document.getElementById("result");
@@ -1739,6 +1710,7 @@ function showQuestion() {
 
         if (nextButton) {
             nextButton.style.display = "";
+            nextButton.disabled = false;
         }
 
         updateSessionInfo();
@@ -1812,8 +1784,9 @@ function showQuestion() {
         );
 
     if (nextButton) {
-        nextButton.style.display =
-            "none";
+        nextButton.style.display = "";
+        nextButton.disabled = true;
+        nextButton.textContent = currentIndex + 1 === studyWords.length ? "結果を見る" : "次の問題";
     }
 
 
@@ -2099,32 +2072,8 @@ function buildAnswerChoices(
 // ============================================================
 
 function updateStudyQuestionType() {
-
-    const element =
-        document.getElementById(
-            "questionType"
-        );
-
-    if (!element) {
-        return;
-    }
-
-
-    if (
-        studySettings.format ===
-        "frontToBack"
-    ) {
-
-        element.textContent =
-            "表面 → 裏面";
-
-    } else {
-
-        element.textContent =
-            "裏面 → 表面";
-    }
+    setText('questionType', directionLabels()[studySettings.format === 'frontToBack' ? 0 : 1]);
 }
-
 
 // ============================================================
 // 回答
@@ -2277,10 +2226,13 @@ async function answerQuestion(
 
     if (nextButton) {
 
-        nextButton.style.display =
-            "";
+        nextButton.disabled = false;
     }
 
+
+    updateSessionInfo();
+    const scroll = result?.closest?.(".study-scroll");
+    if (scroll) scroll.scrollTop = result.offsetTop - scroll.offsetTop;
 
     // --------------------------------------------------------
     // Firestore保存
@@ -2336,6 +2288,11 @@ function nextQuestion() {
 // ============================================================
 
 function updateSessionInfo() {
+    const meter = document.getElementById('studyProgressBar');
+    if (meter) {
+        meter.max = studyWords.length || 1;
+        meter.value = Math.min(currentIndex + 1, studyWords.length);
+    }
 
     const progressElement =
         document.getElementById(
@@ -2379,59 +2336,20 @@ function updateSessionInfo() {
 // ============================================================
 
 function finishStudy() {
-
-    const nextButton =
-        document.getElementById(
-            "nextButton"
-        );
-
-    if (nextButton) {
-        nextButton.style.display =
-            "none";
-    }
-
-
-    const reviewButton =
-        document.getElementById(
-            "reviewButton"
-        );
-
+    const quiz = document.getElementById('studyQuiz');
+    const end = document.getElementById('studyEnd');
+    if (quiz) quiz.hidden = true;
+    if (end) end.hidden = false;
+    document.body?.classList.remove('study-active');
+    const mistakes = sessionResults.filter(result => !result.correct).map(({ word }) =>
+        studySettings.format === 'frontToBack' ? { prompt: word.front, answer: word.back } : { prompt: word.back, answer: word.front });
+    const reviewButton = document.getElementById('reviewButton');
     if (reviewButton) {
-
-        const wrongCount =
-            sessionResults.filter(
-                result =>
-                    !result.correct
-            ).length;
-
-        reviewButton.style.display =
-            wrongCount > 0
-                ? ""
-                : "none";
+        reviewButton.hidden = !mistakes.length;
+        reviewButton.textContent = `間違えた${mistakes.length}問を復習する`;
     }
-
-
-    const result =
-        document.getElementById(
-            "result"
-        );
-
-    if (result) {
-
-        const accuracy =
-            sessionAnswered > 0
-                ? Math.round(
-                    sessionCorrect /
-                    sessionAnswered *
-                    100
-                )
-                : 0;
-
-        result.textContent =
-            `学習終了：${sessionCorrect}/${sessionAnswered}問正解（正答率 ${accuracy}%）`;
-    }
-
-
+    window.StudyUI?.result(document.getElementById('studyResultSummary'),
+        { correct: sessionCorrect, total: sessionAnswered, mistakes });
     updateSessionInfo();
 }
 
@@ -2508,6 +2426,7 @@ function changeStudySheet() {
 
     selectedSheet = null;
     studyWords = [];
+    selectedGenreWords = [];
     studyChoicePool = [];
 
     showPage("sheetPage");
@@ -2610,6 +2529,8 @@ function clearAccountViews() {
     sheetSelectionRequest += 1;
     clearProgressView(true);
     studyWords = [];
+    selectedGenreWords = [];
+    studyChoicePool = [];
     currentIndex = 0;
     currentWord = null;
     currentDisplayMeaning = "";
@@ -2617,10 +2538,13 @@ function clearAccountViews() {
     sessionResults = [];
     sessionCorrect = 0;
     sessionAnswered = 0;
-    for (const id of ["choices", "question", "result", "studySaveStatus", "sessionProgress", "sessionAccuracy"]) setText(id, "");
-    for (const id of ["nextButton", "reviewButton"]) {
-        const button = document.getElementById(id);
-        if (button) button.style.display = "none";
+    for (const id of ["choices", "question", "result", "studySaveStatus", "sessionProgress", "sessionAccuracy",
+        "studyResultSummary"]) setText(id, "");
+    const nextButton = document.getElementById("nextButton");
+    if (nextButton) nextButton.disabled = true;
+    for (const id of ["reviewButton", "studyEnd"]) {
+        const item = document.getElementById(id);
+        if (item) item.hidden = true;
     }
     if (typeof window !== "undefined" && typeof window.resetHistoryQuiz === "function") window.resetHistoryQuiz();
 }
@@ -3655,6 +3579,50 @@ function historyProgressWord(question) { return {historyId:question.id,id:null,f
 
 async function openHistorySettings() { return selectSheet('history_questions'); }
 
+function saveStudySettings() {
+    if (!selectedSheet) return;
+    const scope = document.querySelector?.('[name=historyScope]:checked')?.value;
+    const order = document.getElementById('historyOrder')?.value;
+    const start = document.getElementById('startIdInput')?.value;
+    const end = document.getElementById('endIdInput')?.value;
+    try {
+        window.localStorage.setItem('study-settings:' + selectedSheet, JSON.stringify({
+            ...studySettings, scope, order, start, end,
+            filters: Object.fromEntries(Object.entries(historyFilters).map(([key, set]) => [key, [...set]]))
+        }));
+    } catch (_) { /* Settings remain available for this open page. */ }
+}
+
+function restoreStudySettings() {
+    if (!selectedSheet || currentSettingsGenre === selectedSheet) return;
+    currentSettingsGenre = selectedSheet;
+    let saved;
+    try { saved = JSON.parse(window.localStorage.getItem('study-settings:' + selectedSheet)); }
+    catch (_) { return; }
+    if (!saved) return;
+    for (const key of Object.keys(studySettings)) {
+        if (document.querySelectorAll(`.setting-option[data-setting="${key}"]`).length &&
+            [...document.querySelectorAll(`.setting-option[data-setting="${key}"]`)].some(option => option.dataset.value === String(saved[key]))) {
+            studySettings[key] = saved[key];
+        }
+    }
+    for (const [id, key] of [['startIdInput', 'start'], ['endIdInput', 'end']]) {
+        const input = document.getElementById(id);
+        if (input && typeof saved[key] === 'string') input.value = saved[key];
+    }
+    if (selectedSheet !== 'history_questions') return;
+    const order = document.getElementById('historyOrder');
+    if (order && ['random', 'registered'].includes(saved.order)) {
+        order.value = saved.order;
+        order.dispatchEvent?.(new Event('change'));
+    }
+    for (const radio of document.querySelectorAll('[name=historyScope]')) radio.checked = radio.value === (saved.scope || 'all');
+    for (const [key, set] of Object.entries(historyFilters)) {
+        set.clear();
+        if (Array.isArray(saved.filters?.[key])) for (const code of saved.filters[key]) if (typeof code === 'string') set.add(code);
+    }
+}
+
 function configureGenreSettings() {
     const history = selectedSheet === 'history_questions';
     if (history !== settingsUseHistory) {
@@ -3667,6 +3635,7 @@ function configureGenreSettings() {
         }
         settingsUseHistory = history;
     }
+    restoreStudySettings();
     for (const id of ['vocabularyMeaning','vocabularyFormat','vocabularyRange']) {
         const section=document.getElementById(id);
         if (section) {
@@ -3679,17 +3648,20 @@ function configureGenreSettings() {
     const count=document.getElementById('historyThirty');
     if(count){count.hidden=!history;count.disabled=!history;}
     if(!history&&studySettings.count==='30')studySettings.count='10';
-    const labels = {normal:['通常学習','すべての問題から出題'],weak:['苦手問題','累積誤答率41%以上'],incorrect:['間違えた問題','1回でも間違えた問題'],unlearned:['未学習問題','まだ回答していない問題']};
+    const labels = {normal:['通常','すべての問題から出題'],weak:['苦手','累積誤答率41%以上'],incorrect:['誤答経験あり','1回でも間違えた問題'],unlearned:['未学習','まだ回答していない問題']};
     document.querySelectorAll('.setting-option[data-setting="mode"]').forEach(button=>{
         if(!button.dataset?.value)return;
         button.classList.toggle('selected',button.dataset.value===studySettings.mode);
         const pair=labels[button.dataset.value];
         const strong=button.querySelector?.('strong'),span=button.querySelector?.('span');
-        if(strong)strong.textContent=history?pair[0]:{normal:'通常学習',weak:'苦手単語',incorrect:'間違えた単語',unlearned:'未学習単語'}[button.dataset.value];
+        if(strong)strong.textContent=pair[0];
         if(span)span.textContent=history?pair[1]:{normal:'すべての単語から出題',weak:'誤答率41%以上の単語',incorrect:'1回でも間違えたことのある単語',unlearned:'まだ回答したことのない単語'}[button.dataset.value];
     });
-    document.querySelectorAll('.setting-option[data-setting="count"]').forEach(button=>{
-        if(button.dataset)button.classList.toggle('selected',button.dataset.value===String(studySettings.count));
+    document.querySelectorAll('.setting-option').forEach(button => {
+        if (!button.dataset?.setting) return;
+        const checked = button.dataset.value === String(studySettings[button.dataset.setting]);
+        button.classList.toggle('selected', checked);
+        button.setAttribute?.('aria-pressed', String(checked));
     });
 }
 
@@ -3726,10 +3698,17 @@ function historyCandidates() {
     const core=window.HistoryClassification;
     if(!core?.master)return [];
     const records=progress.history_questions||{};
+    const scope = document.querySelector?.('[name=historyScope]:checked')?.value;
+    const filters = Object.fromEntries(Object.entries(historyFilters).map(([key, set]) =>
+        [key, !scope || key === 'centuries' || scope === key ? [...set] : []]));
+    if (scope && scope !== 'all' && !filters[scope]?.length) {
+        setText('settingsMessage', '範囲を指定する項目を選んでください。');
+        return [];
+    }
     const result=historyQuestions.filter(q=>{
         const p=records['history_'+q.id]||{},total=Number(p.total||0),wrong=Number(p.wrong||0);
         const allowed=mode==='normal'||(mode==='weak'&&total>0&&wrong/total>=0.41)||(mode==='incorrect'&&wrong>0)||(mode==='unlearned'&&total===0);
-        return allowed&&core.matches(q,Object.fromEntries(Object.entries(historyFilters).map(([key,set])=>[key,[...set]])),core.master);
+        return allowed && core.matches(q, filters, core.master);
     });
     setText('settingsMessage', result.length ? `条件に合う問題：${result.length}問。${historySavingNotice()}` : '条件に合う問題がありません。学習モード・分類を変更するか、公開問題の登録を確認してください。');
     return result;
@@ -3761,18 +3740,20 @@ function renderHistoryFilters() {
             for(const c of affected)input.checked?selected.add(c):selected.delete(c);
             if(!input.checked&&axis==='areas')for(const ancestor of [...selected])if(core.descendants(master,[ancestor]).has(code))selected.delete(ancestor);
             updateChecks();
+            saveStudySettings();
         });
         line.appendChild(input);line.appendChild(document.createTextNode(label));parent.appendChild(line);
         checkboxes.push({input,axis,code});
     }
     for(const [axis,label]of [['periods','時代'],['centuries','世紀'],['areas','地域']]) {
         const details=document.createElement('details'),summary=document.createElement('summary'),count=document.createElement('span');
+        details.dataset.historyAxis = axis;
         count.id='historySelected_'+axis;summary.textContent=label+' ';summary.appendChild(count);details.appendChild(summary);
         const controls=document.createElement('div');controls.className='history-filter-controls';
         const entries=axis==='periods'?Object.keys(core.PERIODS):axis==='centuries'?[...new Set(historyQuestions.flatMap(q=>q.century_codes.split(';').filter(Boolean)))].sort((a,b)=>core.centuryRange(a)[0]-core.centuryRange(b)[0]):[...master.values()].filter(n=>n.active).map(n=>n.code);
         for(const [text,select]of [['全範囲（指定なし）',false],['すべてチェック',true]]){
             const button=document.createElement('button');button.type='button';button.className='change-sheet-button';button.textContent=text;
-            button.addEventListener('click',()=>{historyFilters[axis].clear();if(select)for(const code of entries)historyFilters[axis].add(code);updateChecks();});controls.appendChild(button);
+            button.addEventListener('click',()=>{historyFilters[axis].clear();if(select)for(const code of entries)historyFilters[axis].add(code);updateChecks();saveStudySettings();});controls.appendChild(button);
         }
         details.appendChild(controls);
         if(axis==='areas') {
@@ -3792,5 +3773,16 @@ function renderHistoryFilters() {
         }
         container.appendChild(details);
     }
-    updateChecks();
+    const scopeRadios = [...document.querySelectorAll('[name=historyScope]')];
+    const updateScope = () => {
+        const scope = scopeRadios.find(radio => radio.checked)?.value;
+        for (const panel of container.querySelectorAll?.('[data-history-axis]') ?? []) {
+            panel.hidden = panel.dataset.historyAxis !== 'centuries' && panel.dataset.historyAxis !== scope;
+            if (panel.dataset.historyAxis === scope) panel.open = true;
+        }
+        updateChecks();
+    };
+    for (const radio of scopeRadios) radio.onchange = updateScope;
+    if (scopeRadios.length) updateScope();
+    else updateChecks();
 }

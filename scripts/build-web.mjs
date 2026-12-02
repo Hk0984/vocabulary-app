@@ -13,7 +13,7 @@ const flowV2 = globalThis.HistoryFlowV2Catalog;
 export const HISTORY_REVIEW_INDEX = flowV2.reviewIndexFile;
 export const HISTORY_DEMO_SDK = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
 export const WEB_FILES = Object.freeze([
-    'index.html', 'style.css', 'script.js', 'history-config.js', 'history_questions.js',
+    'index.html', 'style.css', 'script.js', 'study-ui.css', 'study-ui.js', 'history-config.js', 'history_questions.js',
     'history-classification.js', 'history-regions.json',
     'attribute-tags.js', 'choice-dictionary.json', 'history-flow.js', 'history-flow-ui.js', 'history-flow-data.json',
     'history-flow-config.js', 'history-flow-source.js',

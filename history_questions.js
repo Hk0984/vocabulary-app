@@ -198,7 +198,11 @@
         const legend = document.createElement("ul");
         const revealed = new Map();
         if (selectedIndex !== null) {
-            question.choices.forEach((choice, index) => {
+            root.StudyUI?.choices(choices, question.choices.map(choice => choice.text));
+        element("historyQuestion").classList?.toggle?.("is-long-prompt", question.question.length > 30);
+        const scroll = element("historyQuestion").closest?.(".study-scroll");
+        if (scroll) scroll.scrollTop = 0;
+        question.choices.forEach((choice, index) => {
                 if (choice.correct || index === selectedIndex) {
                     const result = choice.correct ? "correct" : "incorrect";
                     revealed.set(index, result);
@@ -315,6 +319,8 @@
 
     function resetHistoryQuiz() {
         requestId += 1;
+        drillOptions = undefined;
+        missed = [];
         questions = [];
         currentIndex = 0;
         answered = false;
@@ -348,8 +354,12 @@
         }
     }
 
+    let drillOptions, missed = [];
+
     async function startHistoryQuiz(options = {}) {
         const thisRequest = ++requestId;
+        drillOptions = options;
+        missed = [];
         if (typeof root.showPage === "function") root.showPage("historyPage");
         element("historyQuiz").style.display = "none";
         element("historyEndActions").style.display = "none";
@@ -427,6 +437,18 @@
     function renderQuestion() {
         const question = questions[currentIndex];
         answered = false;
+        document.body?.classList.add('study-active');
+        const meter = element('historyProgressBar');
+        if (meter) {
+            meter.max = questions.length;
+            meter.value = currentIndex + 1;
+        }
+        const context = element('historyContext');
+        if (context) {
+            const classification = root.HistoryClassification;
+            context.textContent = [question.area_codes?.split(';').map(code => classification?.master?.get(code)?.label).filter(Boolean).join('・'),
+                question.period_codes?.split(';').map(code => classification?.PERIOD_LABELS[code]).filter(Boolean).join('・')].filter(Boolean).join(' · ');
+        }
         element("historyProgress").textContent = (currentIndex + 1) + " / " + questions.length + " 問";
         updateAccuracy(currentIndex);
         element("historyQuestion").textContent = question.question;
@@ -435,16 +457,21 @@
         element("historyExplanationText").textContent = "";
         clearReview();
         renderMap(question);
-        element("historyNext").style.display = "none";
+        element("historyNext").disabled = true;
+        element("historyNext").style.display = "";
         const choices = element("historyChoices");
         choices.replaceChildren();
+        root.StudyUI?.choices(choices, question.choices.map(choice => choice.text));
+        element("historyQuestion").classList?.toggle?.("is-long-prompt", question.question.length > 30);
+        const scroll = element("historyQuestion").closest?.(".study-scroll");
+        if (scroll) scroll.scrollTop = 0;
         question.choices.forEach((choice, index) => {
             const sessionId = requestId;
             const questionIndex = currentIndex;
             const button = document.createElement("button");
             button.type = "button";
             button.className = "choice history-choice";
-            button.textContent = (index + 1) + ". " + choice.text;
+            button.textContent = choice.text;
             button.addEventListener("click", () => {
                 if (sessionId === requestId && questionIndex === currentIndex) answerQuestion(index);
             });
@@ -458,6 +485,7 @@
         const question = questions[currentIndex];
         const correct = question.choices[selectedIndex].correct;
         if (correct) correctCount += 1;
+        else missed.push(question);
         const choiceButtons = element("historyChoices").querySelectorAll("button");
         choiceButtons.forEach((button, index) => {
             button.disabled = true;
@@ -481,8 +509,10 @@
         }
         if (question.mapKind) renderMap(question, selectedIndex);
         const next = element("historyNext");
+        next.disabled = false;
         next.textContent = currentIndex + 1 < questions.length ? "次の問題" : "結果を見る";
         next.style.display = "";
+        element("historyResult").scrollIntoView?.({ block: "nearest" });
         const answeredCount = currentIndex + 1;
         updateAccuracy(answeredCount);
         if (typeof root.recordHistoryAnswer === "function") {
@@ -509,10 +539,23 @@
         currentIndex += 1;
         if (currentIndex >= questions.length) {
             element("historyQuiz").style.display = "none";
-            setStatus("すべての問題を解きました", false);
-            element("historySummary").textContent = "学習終了：出題 " + questions.length + "問・正解 " + correctCount +
-                "問・不正解 " + (questions.length - correctCount) + "問（正答率 " + Math.round(correctCount / questions.length * 100) + "%）";
-            element("historyEndActions").style.display = "grid";
+            document.body?.classList.remove('study-active');
+            setStatus('', false);
+            const summary = element('historySummary');
+            const mistakes = missed.map(question => ({ prompt: question.question, answer: question['choice' + question.answer] }));
+            if (root.StudyUI) root.StudyUI.result(summary, { correct: correctCount, total: questions.length, mistakes });
+            else summary.textContent = `学習終了：出題 ${questions.length}問・正解 ${correctCount}問・不正解 ${questions.length - correctCount}問（正答率 ${Math.round(100 * correctCount / questions.length)}%）`;
+            const wrong = element('historyWrongRetry');
+            wrong.hidden = !mistakes.length;
+            wrong.textContent = `間違えた${mistakes.length}問を復習する`;
+            const sessionId = requestId;
+            wrong.onclick = () => {
+                if (sessionId === requestId) startHistoryQuiz({ questions: missed, count: missed.length, order: 'registered' });
+            };
+            element('historySameRetry').onclick = () => {
+                if (sessionId === requestId) startHistoryQuiz(drillOptions);
+            };
+            element('historyEndActions').style.display = '';
             return;
         }
         renderQuestion();

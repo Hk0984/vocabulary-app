@@ -10,7 +10,7 @@ function worker() {
     const handlers = {}, deleted = [], installed = [], opened = [];
     const prefix = 'vocab-app:' + scope + ':';
     const cache = { async put(request) {installed.push(request);}, async match() {return 'current version';} };
-    const assets=['./','./index.html','./style.css','./script.js','./history-config.js','./history_questions.js',
+    const assets=['./','./index.html','./style.css','./script.js','./study-ui.css','./study-ui.js','./history-config.js','./history_questions.js',
         './history-classification.js','./history-regions.json',
         './attribute-tags.js','./choice-dictionary.json','./history-flow.js','./history-flow-ui.js','./history-flow-data.json',
         './history-flow-config.js','./history-flow-source.js',
@@ -33,7 +33,8 @@ async function lifecycle(handler) {let task;handler({waitUntil(promise){task=pro
 test('install refreshes all shell assets but does not force an update onto open study tabs', async () => {
     const app = worker();
     await lifecycle(app.handlers.install);
-    assert.equal(app.installed.length,25);
+    assert.equal(app.installed.length,27);
+    for (const file of ["study-ui.css", "study-ui.js"]) assert.ok(app.installed.some(request => request.url === scope + file));
     assert.ok(app.installed.every(request=>!request.url.endsWith('history-flow-v2-catalog.json') &&
         !request.url.endsWith('history-flow-v2-review-index.json') && !request.url.includes('/history-flow-v2-content/')));
     assert.ok(app.installed.every(request=>request.url.startsWith(scope)&&request.cache==='reload'));

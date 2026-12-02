@@ -148,14 +148,14 @@ test('13-column data: genre, filters, quiz, explanation and anonymous no-save',a
     assert.equal(await evaluate('historyQuestions[0].question'),expectedRow.question);
     assert.equal(await evaluate(`document.getElementById('vocabularyRange').hidden`),true);
     for(const [axis,yes,no]of [['periods','contemporary','modern'],['centuries','ce_20','ce_19'],['areas','geo.france','geo.japan']]){
-        assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();renderHistoryFilters();document.querySelector('#historyFilterOptions input[value="${yes}"]').click();historyCandidates().length`),1);
+        assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();document.querySelector('[name=historyScope][value="${axis === 'centuries' ? 'all' : axis}"]').checked=true;renderHistoryFilters();document.querySelector('#historyFilterOptions input[value="${yes}"]').click();historyCandidates().length`),1);
         assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();renderHistoryFilters();{
             const input=document.querySelector('#historyFilterOptions input[value="${no}"]');
             if(input)input.click();else {if('${axis}'!=='centuries')throw Error('missing filter');historyFilters.centuries.add('${no}');renderHistoryFilters();}
         }historyCandidates().length`),0);
         assert.equal(await evaluate(`document.getElementById('beginStudyButton').disabled`),true);
     }
-    assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();historyFilters.periods.add('contemporary');historyFilters.centuries.add('ce_20');historyFilters.areas.add('geo.france');historyCandidates().length`),1);
+    assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();historyFilters.periods.add('contemporary');historyFilters.centuries.add('ce_20');historyFilters.areas.add('geo.france');document.querySelector('[name=historyScope][value=areas]').checked=true;historyCandidates().length`),1);
     for(const width of [375,402,1280]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
         await evaluate(`studySettings.count=30;beginStudy()`);
@@ -168,7 +168,7 @@ test('13-column data: genre, filters, quiz, explanation and anonymous no-save',a
         assert.equal(await evaluate(`document.getElementById('historyExplanationText').textContent`),expectedRow.explanation);
         assert.equal(await evaluate(`document.getElementById('historyExplanation').hidden`),false);
         const shot=await send('Page.captureScreenshot',{captureBeyondViewport:true});await writeFile(`${directory}/history-${width}.png`,Buffer.from(shot.data,'base64'));
-        await evaluate('nextHistoryQuestion()');assert.match(await evaluate(`document.getElementById('historySummary').textContent`),/出題 1問・正解 1問/);
+        await evaluate('nextHistoryQuestion()');assert.match(await evaluate(`document.getElementById('historySummary').textContent`),/1 \/ 1 問正解/);
     }
     assert.equal(network.unexpectedWrites,0);
     if(requireLive){assert.equal(network.syntheticResponses,0);assert.ok(network.responses.every(r=>r.status===200));}
