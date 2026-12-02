@@ -33,8 +33,8 @@ npm run build:web -- --history-public-config config/history-public-rebuild.json 
 
 ## 276原文の配信候補と切り戻し
 
-- 現行Pages `629c37d4ecfcdff13c5c` の305ファイルをハッシュ照合して退避。ZIPのSHA-256は `08b8bd0349bedb73fcbc4484114642e700fc36140154bd2b5fe66fd07c3af3cf`。公開のバックアップと同じバイト列は、公開時のmainと下表の固定入力から再生成できる。 [現行配信実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46893312353)
-- 候補は `b0549f71ebc31e106514`、307ファイル。旧版との変更は `index.html`、`script.js`、`history_questions.js`、`history-flow-v2-ui.js`、`sw.js`、`release.json` と、新規 `study-ui.css`、`study-ui.js`。候補ActionsのZIPとローカル生成は全バイト一致。 [公開なしの候補実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46931920570)
+- 旧版 `629c37d4ecfcdff13c5c` の305ファイルをハッシュ照合して退避。ZIPのSHA-256は `08b8bd0349bedb73fcbc4484114642e700fc36140154bd2b5fe66fd07c3af3cf`。バックアップと同じバイト列は、旧版公開時のmainと下表の固定入力から再生成できる。 [旧版配信実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46893312353)
+- 本番に公開した `b0549f71ebc31e106514` の307ファイルは承認候補と全バイト一致。旧版との変更は `index.html`、`script.js`、`history_questions.js`、`history-flow-v2-ui.js`、`sw.js`、`release.json` と、新規 `study-ui.css`、`study-ui.js`。 [公開なしの候補実行](https://github.com/Hk0984/vocabulary-app/actions/runs/46931920570)・[本番公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46978585575)
 
 | 既存ワークフローの入力 | 値 |
 | --- | --- |

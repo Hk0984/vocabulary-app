@@ -1,8 +1,15 @@
 # 現在の状態
 
-## C-5 現行276原文を維持する公開候補（2026-12-03 JST）
+## C-5 本番公開と照合（2026-12-03 06:53 JST 記録）
 
-現行main `52fddb636d893a5500456cc660ff27f94b9a083c`、UI実装 `395c778f1d6276d3702c72b1191f41b53d163fe8`、試験と記録は同じPRブランチで追記。現行本番は `629c37d4ecfcdff13c5c`／305ファイル（manifestに記載された304件と `release.json`）。候補は `b0549f71ebc31e106514`／307ファイル。ローカル生成と公開なしActionsの成果物は全バイト一致。 [現行配信](https://github.com/Hk0984/vocabulary-app/actions/runs/46893312353)・[候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/46931920570)・[Draft PR #14](https://github.com/Hk0984/vocabulary-app/pull/14)
+マージ済みmain `eef87512bf0f249b94aacea4bdc06a21190b48bf` は承認HEAD `0ef3eebe4f75eb7570d05b0e7e5d1a50501becb4` と同じツリー。マージ後の公開なしActionsが成功し、307ファイルが候補 `b0549f71ebc31e106514` と一致したため、承認された本番公開を実行した。公開Actionsのビルド・デプロイ・ハッシュ照合はいずれも成功。 [マージ後Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/46932950225)・[本番公開Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/46978585575)・[PR #14](https://github.com/Hk0984/vocabulary-app/pull/14)
+
+- 公開URLから306資産と `release.json` を独立して取得し、ハッシュおよび候補との全バイト一致を確認。manifestのSHA-256は `f23b21f1033e80038a51db2c66d9ec9f3d25b38dfcb2de276fc05160f6ca251e`。276原文のID・リビジョン・本文、接続設定、認証と学習履歴の経路を維持。 [本番Pages](https://hk0984.github.io/vocabulary-app/)
+- 本番Pagesを用いた隔離Chromiumは1件成功、失敗・スキップ0件。15単元の絞り込み、通史順、混合演習・採点・誤答復習、一問一答・通常単語帳、新Workerと新キャッシュを確認。Sheets応答は公開データの再生、認証・履歴はモック。設定画面で本文取得0件、通史3題で3件。設定295ms、単元切替最大5ms、最初の通史197msは当該環境の測定値。
+- 旧版 `629c37d4ecfcdff13c5c` の305ファイルは事前ZIPと公開Actionsのバックアップに保持。事前ZIPのSHA-256は `08b8bd0349bedb73fcbc4484114642e700fc36140154bd2b5fe66fd07c3af3cf`。旧mainと同じ承認済み入力を用いる復旧候補は旧版と全バイト一致することを確認済み。 [旧版公開](https://github.com/Hk0984/vocabulary-app/actions/runs/46893312353)・[復旧手順](../UNIFIED_STUDY_UI.md#276原文の配信候補と切り戻し)
+- 利用者によるiPhone Safari・ホーム画面PWAと実アカウントの履歴保存は未実施。Chromeの以前のオフラインキャッシュエラーは原因未特定で記録を維持する。 [実機チェック](IPHONE-CHECKLIST.md#c-5統合uiの確認)
+
+### 公開前の検証記録
 
 | 検証 | 結果 |
 | --- | --- |
@@ -11,7 +18,7 @@
 | 統合Chromium | 候補を使う追加2件成功。実データで15単元の絞り込み、複数形式と混合、通史順、採点・誤答復習、模擬履歴の保存と弱点分析、一問一答と通常単語帳を確認。以前のNode 189件は候補Actionsで回帰、Bot・履歴連携などの既存結果は下記。 |
 | 負荷 | 402pxの隔離Chromium・ローカル応答で設定表示185ms、単元切替最大9ms、最初の通史113ms。一覧171,617 B、レビュー索引328,192 B。設定では本文GET 0件、通史3題で閲覧した3件のみ取得。実回線・端末の時間とは区別する。 |
 | Worker | 現行→候補の更新は開いているタブを維持し、閉じて再表示後に新キャッシュ28件へ切替。キャッシュ済み画面は通信切断中も再表示。未取得の一覧は503・再試行、再接続で回復。キャッシュからCSSを意図的に消した場合の503も確認。従前の隔離UI試験はWorkerを置換しており、当時の具体的なエラーはログ未確認。 |
-| 退避・残件 | 305ファイルの退避ZIPを検証し、旧コードと承認済み入力からの全バイト再生成も確認。iPhone Safari・ホーム画面PWA、本番ログイン・履歴書込み、mainマージ、Pages本番反映は未実施。 [適用と切り戻し](../UNIFIED_STUDY_UI.md#276原文の配信候補と切り戻し)・[実機チェック](IPHONE-CHECKLIST.md#c-5統合uiの確認) |
+| 退避 | 305ファイルの退避ZIPを検証し、旧コードと承認済み入力からの全バイト再生成も確認。 [適用と切り戻し](../UNIFIED_STUDY_UI.md#276原文の配信候補と切り戻し) |
 
 ## C-5 学習画面の共通化・流れの統合（2026-12-03 JST）
 
