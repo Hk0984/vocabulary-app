@@ -1,5 +1,17 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-6 本番導入前の最終確認（2026-12-03 JST）
+
+PR #15の前回HEAD `ae98753d0c64b53d83849ac4a57bfff595ad6065` から、ロック・サスペンド時の計測、同期読込の合流、競合解消、通史CSV、目標値、Rules生成と旧版復元を修正した。候補 `c68c1371aada1ea47b80` の311ファイルは276原文、859パターン、既存接続設定を保持。同期無効中の既存学習と端末記録、旧版復元時の307ファイル一致も確認した。 [検証結果](STATUS.md)・[Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)
+
+次は最終HEADのmainマージを個別承認し、マージ後の公開なしActionsで再生成して候補と全ファイルを照合する。本番Rulesの退避と差分確認、同期停止中のRules・Pages適用、同期有効化と実機確認は利用者の管理端末で順に行う。 [帰宅後の操作](../STUDY_PROGRESS.md#公開と復旧)
+
+## C-6 総合学習記録・進捗管理（2026-12-03 JST）
+
+起点 main `eef87512bf0f249b94aacea4bdc06a21190b48bf`、作業ブランチ `codex/study-progress-management`。PR #14公開後の「学習状況」に、自動時間・外部学習、目標、分析、3形式の出力を追加。通常の採点、既存進捗と長文履歴・弱点分析を従来経路で使用する。新機能の時間・成績は開始後の記録だけを表示する。 [仕様と運用](../STUDY_PROGRESS.md)
+
+候補 `d7b95f540a5709c9f41c` は公開なしActionsとローカルの311ファイルが全バイト一致。公開中 `b0549f71ebc31e106514` の276原文・859パターンと公開接続設定を保持。新専用Rulesと既存Rulesのエミュレータ、隔離Chromium、Node、Botを確認。次回は適用中Rulesの照合・退避、iPhone実機、個別承認後のRules・Web公開・同期開始を進める。 [Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[検証と保留](STATUS.md)・[iPhone確認](IPHONE-CHECKLIST.md#総合学習記録の確認)
+
 ## C-5 教材276原文との統合（2026-12-03 JST）
 
 現行 `629c37d4ecfcdff13c5c` の305ファイルを退避。PR #14の新UIへ、同じ承認済み公開スナップショットを再適用した候補は `b0549f71ebc31e106514`（307ファイル）。原文276件・859パターン・教材あり15単元の維持と、従来教材・長文履歴への導線をローカル検証。候補はGitHub Actionsと全バイト一致。 [検証と根拠](STATUS.md)・[Draft PR #14](https://github.com/Hk0984/vocabulary-app/pull/14)

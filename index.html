@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="history-flow-v2.css">
     <link rel="stylesheet" href="study-ui.css">
+    <link rel="stylesheet" href="study-progress.css">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
@@ -497,6 +498,121 @@
     <section id="progressPage" style="display:none;">
 
         <h2>学習状況</h2>
+        <div id="learningDashboard" class="learning-dashboard">
+            <p id="learningAccess" class="study-muted">メール・パスワードでログインすると、学習時間や目標を記録できます。</p>
+            <div id="learningAccount" hidden>
+                <div class="learning-toolbar">
+                    <div class="study-segments" role="group" aria-label="学習記録の表示">
+                        <button type="button" data-learning-tab="overview" aria-pressed="true">概要</button>
+                        <button type="button" data-learning-tab="analysis" aria-pressed="false">分析</button>
+                        <button type="button" data-learning-tab="records" aria-pressed="false">記録</button>
+                    </div>
+                    <button type="button" id="learningAdd">外部学習を記録</button>
+                </div>
+                <div class="learning-toolbar learning-sync">
+                    <p id="learningSyncStatus" class="study-muted" role="status"></p>
+                    <button type="button" id="learningSync" class="study-link">同期・再読み込み</button>
+                </div>
+                <div id="learningConflicts" class="learning-section" hidden></div>
+                <form id="learningEntry" class="learning-section" hidden>
+                    <h3 id="learningEntryTitle">外部学習を記録</h3>
+                    <button type="button" id="learningReuse" class="study-link" hidden>前回の科目・教材を使う</button>
+                    <div class="learning-fields">
+                        <label>学習日 <input name="date" type="date" required></label>
+                        <label>学習時間（分） <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" required></label>
+                        <label>科目 <input name="subject" list="learningSubjects" maxlength="40" required></label>
+                        <label>教材名・学習範囲 <input name="material" list="learningMaterials" maxlength="80" required></label>
+                        <label class="learning-wide">メモ（任意） <textarea name="note" maxlength="1000" rows="2"></textarea></label>
+                    </div>
+                    <details class="study-details" id="learningScoreFields">
+                        <summary>問題数・正答数（任意）</summary>
+                        <div class="learning-fields">
+                            <label>出題数 <input name="offered" type="number" inputmode="numeric" min="1" max="100000"></label>
+                            <label>解答数 <input name="answered" type="number" inputmode="numeric" min="0" max="100000"></label>
+                            <label>正答数 <input name="correct" type="number" inputmode="numeric" min="0" max="100000"></label>
+                        </div>
+                    </details>
+                    <p id="learningEntryError" role="alert" hidden></p>
+                    <div class="learning-toolbar justify-start">
+                        <button type="submit">記録を保存</button>
+                        <button type="button" id="learningCancel" class="study-link">キャンセル</button>
+                    </div>
+                </form>
+                <datalist id="learningSubjects"></datalist>
+                <datalist id="learningMaterials"></datalist>
+                <div id="learningRange" class="learning-toolbar learning-section" hidden>
+                    <label>期間 <select id="learningPeriod"><option value="week">今週</option><option value="month" selected>今月</option><option value="90">過去90日</option><option value="custom">指定期間</option></select></label>
+                    <div id="learningCustom" class="learning-toolbar" hidden>
+                        <label>開始日 <input type="date" id="learningFrom"></label>
+                        <label>終了日 <input type="date" id="learningTo"></label>
+                        <button type="button" id="learningApply">表示</button>
+                    </div>
+                    <p id="learningRangeError" class="study-muted" role="alert" hidden></p>
+                </div>
+                <section id="learningOverview" aria-label="概要">
+                    <dl id="learningTotals" class="learning-totals"></dl>
+                    <div id="learningSplit" class="learning-split"></div>
+                    <div class="learning-section">
+                        <div class="learning-toolbar"><h3>目標</h3></div>
+                        <ul id="learningGoalList" class="learning-list"></ul>
+                        <details id="learningGoalEditor" class="study-details">
+                            <summary>目標・科目を編集</summary>
+                            <form id="learningGoalForm" class="learning-fields">
+                                <label>1日（分） <input name="daily" type="number" min="0" max="1440" required></label>
+                                <label>1週間（分） <input name="weekly" type="number" min="0" max="10080" required></label>
+                                <p class="study-muted learning-wide">0分にすると、目標を未設定にできます。</p>
+                                <button type="submit">総学習時間の目標を保存</button>
+                            </form>
+                            <form id="learningSubjectGoal" class="learning-fields learning-section">
+                                <label>科目 <input name="subject" list="learningSubjects" maxlength="40" required></label>
+                                <label>1週間（分、科目のみ追加する場合は0） <input name="minutes" type="number" min="0" max="10080" required></label>
+                                <button type="submit">科目・目標を保存</button>
+                                <button type="button" id="learningGoalCancel" class="study-link" hidden>編集を終了</button>
+                            </form>
+                            <ul id="learningSubjectsList" class="learning-list"></ul>
+                        </details>
+                    </div>
+                    <div class="learning-section">
+                        <div class="learning-toolbar"><h3>最近の記録</h3><button id="learningAll" type="button" class="study-link">一覧へ</button></div>
+                        <ul id="learningRecent" class="learning-list"></ul>
+                    </div>
+                </section>
+                <section id="learningAnalysis" aria-label="分析" hidden>
+                    <div class="learning-toolbar">
+                        <h3>学習時間の推移</h3>
+                        <label>表示単位 <select id="learningStep"><option value="day">日別</option><option value="week">週別</option><option value="month">月別</option></select></label>
+                    </div>
+                    <div id="learningTrend"></div>
+                    <div id="learningBreakdown" class="learning-section"></div>
+                    <div class="learning-section">
+                        <div class="learning-toolbar"><h3>学習成果</h3><label>集計単位 <select id="learningScoreGroup"><option value="outcomes">全体</option><option value="subjects">科目</option><option value="materials">教材</option><option value="genres">ジャンル・単元</option></select></label></div>
+                        <p class="study-muted">この機能で記録した成績を集計します。以前の履歴は下の「従来のジャンル別成績」などから確認できます。</p>
+                        <div id="learningScores"></div>
+                        <details class="study-details"><summary>正答率の推移</summary><div id="learningAccuracy"></div></details>
+                    </div>
+                </section>
+                <section id="learningRecords" aria-label="記録" hidden>
+                    <h3>学習記録</h3>
+                    <ul id="learningRecordList" class="learning-list"></ul>
+                    <button id="learningMore" type="button" class="study-link" hidden>さらに表示</button>
+                </section>
+                <details id="learningExport" class="study-details learning-section" hidden>
+                    <summary>表示期間の記録・集計を出力</summary>
+                    <p class="study-muted">JSONとCSVには外部学習のメモが含まれます。共有前に内容を確認してください。</p>
+                    <div class="learning-toolbar justify-start" id="learningExportActions">
+                        <button type="button" class="secondary-button" data-format="json">JSON</button>
+                        <button type="button" class="secondary-button" data-format="csv">CSV</button>
+                        <button type="button" class="secondary-button" data-format="text">ChatGPT用テキスト</button>
+                    </div>
+                    <label id="learningExportPreview" hidden>コピーするテキスト <textarea id="learningExportText" rows="7" readonly></textarea></label>
+                </details>
+                <div class="learning-section learning-toolbar justify-start">
+                    <a href="#flowV2DemoTitle" id="learningWeakness">長文履歴・弱点分析</a>
+                    <button type="button" class="study-link" id="learningReview">誤答復習へ</button>
+                    <a href="#progressSheetList">従来のジャンル別成績</a>
+                </div>
+            </div>
+        </div>
         <p id="flowV2HistoryUnavailable" class="study-muted">長文履歴は、保存機能が有効なときにログインして利用できます。</p>
         <p id="flowV2DemoStatus" role="status" hidden></p>
         <details id="flowV2Demo" class="flow-v2-details" hidden>
@@ -926,6 +1042,9 @@
 <script src="history-config.js"></script>
 <script src="history-classification.js"></script>
 <script src="study-ui.js"></script>
+<script src="study-progress-core.js"></script>
+<script src="study-progress-store.js"></script>
+<script src="study-progress.js"></script>
 <script src="history_questions.js"></script>
 <script src="attribute-tags.js"></script>
 <script src="history-flow.js"></script>

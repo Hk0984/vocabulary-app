@@ -1,5 +1,29 @@
 # 現在の状態
 
+## C-6 最終確認・公開準備（2026-12-03 12:29 JST）
+
+開始時のPR #15は `ae98753d0c64b53d83849ac4a57bfff595ad6065`。main `eef87512bf0f249b94aacea4bdc06a21190b48bf`、本番 `b0549f71ebc31e106514`／307ファイルを再確認。候補 `c68c1371aada1ea47b80`／311ファイルのmanifest SHA-256は `9c3fe37a3e27b7d9b23a9e2a8f2607a5e31861e1ee74abfc7b6fe5280ef05e3d`。276原文、859パターン、カタログ、レビュー索引、旧教材の静的資産、公開接続設定の一致を確認した。
+
+- 90秒の無操作判定を維持し、30秒超の計測中断と時計の大きな変化を除外する。再読み込み時だけ元タブの途中記録を引き継ぐ。同期付き読込では設定確認を1回にし、同時に要求された包含範囲の読込を共有する。競合を解消するときは読込済みの新版を優先する。
+- Node 200件、ループバックの現行Rules 6件・改善Rules 10件・C-6候補Rules 4件成功。Chromiumはダッシュボード1件、承認済み教材を使う回帰とWorker更新2件成功。同期停止中の採点と端末記録、再送・再読み込み、375／402／1280pxの表示を確認。Botと長文単独Rulesは関連部分に変更がないため先行検証を使用した。
+- 候補RulesのSHA-256は `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537`。復旧元 `b0549f71ebc31e106514` を再生成し、照合済みの旧版と307ファイルすべてが一致。復旧側の許可リストはC-6の追加4資産を認識し、未指定の名前を拒否する。
+- mainマージの個別承認待ち。適用中の本番Rulesの内容、実iPhoneの画面ロック・Safari・PWA、実アカウントの端末間同期は管理端末で確認する。 [操作手順](../STUDY_PROGRESS.md#公開と復旧)・[Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)
+
+## C-6 総合学習記録・進捗管理（2026-12-03 JST）
+
+起点 `eef87512bf0f249b94aacea4bdc06a21190b48bf`。C-5公開版 `b0549f71ebc31e106514` は本番manifestで確認済み。総合学習記録の候補 `d7b95f540a5709c9f41c` の311ファイルを作成。検証済み本番との差分は新規4ファイル、既存6ファイル、manifestで、削除0件。内容・版・ハッシュが一致する276原文、859パターン、カタログ、レビュー索引、解説地図、公開接続設定を保持。旧61問と一問一答1,551問は公開データの隔離再生を確認した。
+
+| 環境 | 検証結果 |
+| --- | --- |
+| Node・Python | Node 196件、Bot 159件成功。JST境界、同一採点の二重計上、背景・無操作、端末記録、再送・競合、削除、CSV、公開資産・Service Workerの検査。 |
+| Auth／Firestore・ループバック | 新規4件、既存6件・改善版10件・長文8件成功。管理用設定、UID・匿名の境界、同一アカウントの2クライアント、過去の版からの更新拒否、既存進捗と長文権限の維持。 |
+| 隔離Chromium | 合成データ22件成功。別実行の候補2件を除き、実Sheets接続1件は未実施。375・402・1280pxで通常単語帳、一問一答、旧形式と長文2.0の記録、外部学習の編集・削除、目標、出力、再読み込み後の同期とUID切替を確認。公開データを使う候補2件、既存の履歴デモのループバックHTTPS／SDK 2件も成功。実Worker更新と通信復帰を確認。 |
+| 本番・実機 | mainへのマージ、Pages公開、Rules適用、同期の本番有効化、iPhone Safari／ホーム画面PWA、実アカウント同期は未実施。 [公開と復旧](../STUDY_PROGRESS.md#公開と復旧)・[実機チェック](IPHONE-CHECKLIST.md#総合学習記録の確認) |
+
+公開候補manifestのSHA-256は `99aa38c33e6c163d1bf94777d7eb299c4865da664e83baf83972dfdea00a27b1`。生成した候補RulesのSHA-256は `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537`。公開前に適用中Rulesを照合し、同期スイッチを無効に保って開始する。 [本番基準の公開記録](https://github.com/Hk0984/vocabulary-app/actions/runs/46978585575)
+
+ソフトウェアの対象コミット `2314649a4969fa8a13e4946add2c826e7e74f36b` で公開なしActionsが成功。成果物ZIPのSHA-256と311ファイルのローカル候補との全バイト一致を確認した。 [Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47025331691)
+
 ## C-5 現行276原文を維持する公開候補（2026-12-03 JST）
 
 現行main `52fddb636d893a5500456cc660ff27f94b9a083c`、UI実装 `395c778f1d6276d3702c72b1191f41b53d163fe8`、試験と記録は同じPRブランチで追記。現行本番は `629c37d4ecfcdff13c5c`／305ファイル（manifestに記載された304件と `release.json`）。候補は `b0549f71ebc31e106514`／307ファイル。ローカル生成と公開なしActionsの成果物は全バイト一致。 [現行配信](https://github.com/Hk0984/vocabulary-app/actions/runs/46893312353)・[候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/46931920570)・[Draft PR #14](https://github.com/Hk0984/vocabulary-app/pull/14)

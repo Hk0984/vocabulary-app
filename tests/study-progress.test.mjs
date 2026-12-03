@@ -1,0 +1,272 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import '../study-progress-core.js';
+import '../study-progress-store.js';
+import { buildStudyProgressRules } from '../scripts/build-study-progress-rules.mjs';
+
+const core = globalThis.StudyProgressCore;
+const { store } = globalThis.StudyProgressStorage;
+const dated = value => Date.parse(value + '+09:00');
+const day = core.parseDay('2026-11-30');
+const raw = fields => ({ ...core.empty(), id: core.id(), day, source: 'manual', kind: 'manual', subject: '数学',
+    material: '問題集', genre: '外部学習', unit: '', format: '外部学習', note: '', activeMs: 1_800_000, ...fields });
+const meta = { subject: '世界史', material: '世界史の流れ', genre: '穴埋め', unit: '古代', kind: 'long', format: '混合形式' };
+
+class MemoryStorage {
+    data = new Map();
+    get length() { return this.data.size; }
+    key(index) { return [...this.data.keys()][index]; }
+    getItem(key) { return this.data.get(key) ?? null; }
+    setItem(key, value) { this.data.set(key, value); }
+    removeItem(key) { this.data.delete(key); }
+}
+
+function fakeCloud() {
+    const db = { record: new Map(), goal: new Map() };
+    const fixture = {
+        allowed: true,
+        loseAck: false,
+        savedWrites: 0,
+        flagReads: 0,
+        listReads: 0,
+        async enabled() { fixture.flagReads++; return fixture.allowed; },
+        async write({ type, id, payload }) {
+            const remote = db[type].get(id);
+            if (remote?.mutation === payload.mutation) return { saved: remote };
+            if ((remote?.revision ?? 0) !== payload.revision - 1) return { conflict: remote ?? null };
+            db[type].set(id, payload);
+            fixture.savedWrites++;
+            if (fixture.loseAck) throw Error('connection lost after commit');
+            return { saved: payload };
+        },
+        async goals() { return [...db.goal.values()].filter(row => !row.deleted); },
+        async list(from, to) {
+            fixture.listReads++;
+            return { records: [...db.record.values()].filter(row => row.day >= from && row.day <= to), partial: false };
+        }
+    };
+    return fixture;
+}
+
+test('JST dates validate and weeks begin on Monday even across month and year boundaries', () => {
+    assert.equal(core.dayOf(dated('2026-11-29T23:59:59')), day - 1);
+    assert.equal(core.dayOf(dated('2026-11-30T00:00:00')), day);
+    assert.equal(core.monday(day), day);
+    assert.equal(core.monday(day + 6), day);
+    assert.equal(core.dateOf(core.month(day + 1)), '2026-12-01');
+    assert.equal(core.parseDay('2026-02-30'), null);
+    assert.equal(core.parseDay('1999-12-31'), null);
+    assert.ok(core.parseDay('2024-02-29'));
+});
+
+test('counts active time across JST midnight, pauses hidden and idle time, and records one grade', () => {
+    let wall = dated('2026-11-29T23:59:50'), monotonic = 0;
+    const advance = ms => { wall += ms; monotonic += ms; };
+    const tracker = core.recorder({ wall: () => wall, monotonic: () => monotonic });
+    tracker.start('flow');
+    tracker.present(meta, { blanks: 3, original: 'passage-a' });
+    advance(20_000);
+    tracker.grade(false, 3, 2);
+    tracker.grade(true, 3, 3);
+    tracker.foreground(false);
+    advance(300_000);
+    tracker.foreground(true);
+    for (let step = 0; step < 18; step++) { advance(10_000); tracker.tick(); }
+    tracker.interact();
+    advance(5_000);
+    tracker.pause();
+    advance(20_000);
+    tracker.present(meta, { blanks: 2, original: 'passage-a' });
+    tracker.grade(true, 2, 2);
+    const [yesterday, today] = tracker.finish();
+    assert.equal(yesterday.day, day - 1);
+    assert.equal(yesterday.activeMs, 10_000);
+    assert.equal(yesterday.offered, 1);
+    assert.equal(yesterday.answered, 1);
+    assert.equal(yesterday.correct, 0);
+    assert.equal(yesterday.slots, 3);
+    assert.equal(yesterday.slotCorrect, 2);
+    assert.equal(today.day, day);
+    assert.equal(today.activeMs, 105_000);
+    assert.equal(today.offered, 1);
+    assert.equal(today.originals, 1);
+    assert.equal(today.correct, 1);
+    assert.equal(today.slots, 2);
+    assert.equal(yesterday.sessionId, today.sessionId);
+    assert.notEqual(yesterday.id, today.id);
+});
+
+test('suspended timers and clock jumps exclude elapsed time without losing short interactions', () => {
+    let wall = dated('2026-11-30T12:00:00'), monotonic = 0;
+    const tracker = core.recorder({ wall: () => wall, monotonic: () => monotonic });
+    tracker.start('flow');
+    tracker.present(meta, { blanks: 2 });
+    for (let step = 0; step < 100; step++) {
+        monotonic = (step + 1) / 2;
+        wall = dated('2026-11-30T12:00:00') + Math.floor(monotonic);
+        tracker.interact();
+    }
+    wall += 300_000;
+    monotonic += 300_000;
+    tracker.tick();
+    wall += 300_000;
+    monotonic += 50;
+    tracker.foreground(false);
+    tracker.foreground(true);
+    wall += 1000;
+    monotonic += 1000;
+    tracker.grade(true, 2, 2);
+    tracker.grade(true, 2, 2);
+    const [row] = tracker.finish();
+    assert.equal(row.activeMs, 1050);
+    assert.equal(row.answered, 1);
+    assert.equal(row.correct, 1);
+});
+
+test('one original with two different patterns stays separate from blanks and quiz results', () => {
+    const tracker = core.recorder();
+    tracker.start('flow');
+    tracker.present(meta, { original: 'one', blanks: 3 });
+    tracker.grade(false, 3, 2);
+    tracker.present({ ...meta, format: '記述' }, { original: 'one', blanks: 2 });
+    tracker.grade(true, 2, 2);
+    tracker.present({ ...meta, kind: 'quiz', format: '同時代判定' });
+    tracker.grade(true);
+    const records = tracker.finish();
+    const today = core.dayOf(Date.now());
+    const report = core.summarize([...records, raw({ day: today })], today, today, 'week');
+    const outcomes = Object.fromEntries(report.outcomes);
+    const long = outcomes['穴埋めパターン'].kinds.long;
+    assert.deepEqual([long.originals, long.offered, long.answered, long.correct, long.slots, long.slotCorrect], [1, 2, 2, 1, 5, 4]);
+    assert.equal(outcomes['問題'].kinds.quiz.answered, 1);
+    assert.equal(outcomes['外部学習の問題'].kinds.manual.answered, 0);
+    const json = JSON.parse(core.exportReport(report, [], 'json'));
+    assert.equal(json.records.find(row => row.kind === 'manual').accuracy, null);
+    assert.equal(json.outcomes.find(([label]) => label === '穴埋めパターン')[1].kinds.long.slotAccuracy, 80);
+    assert.match(core.exportReport(report, [], 'text'), /空欄 出題 5／解答 5／正答 4（80%）/);
+});
+
+test('exports selected records only, neutralizes CSV formulas and leaves notes out of pasted summaries', () => {
+    const report = core.summarize([raw({ material: '=1+1', note: '非公開メモ' }), raw({ day: day - 1 })], day, day);
+    const goals = [core.goalProgress({ scope: 'weekly', minutes: 140 }, 1_800_000, 1 / 7)];
+    assert.deepEqual(goals[0], { label: '1週間', targetMinutes: 20, actualMinutes: 30, remainingMinutes: 0, rate: 150 });
+    assert.equal(report.records.length, 1);
+    assert.match(core.exportReport(report, goals, 'csv'), /"'=1\+1"/);
+    assert.match(core.exportReport(report, goals, 'csv'), /非公開メモ/);
+    assert.doesNotMatch(core.exportReport(report, goals, 'text'), /非公開メモ|（0%/u);
+});
+
+test('reading counts survive CSV export and the last seconds of a target are still shown', () => {
+    const record = { ...raw(), source: 'app', kind: 'reading', offered: 3, originals: 2, format: '通史' };
+    const report = core.summarize([record], day, day);
+    assert.match(core.exportReport(report, [], 'csv'), /"通史","30","3","","","","2"/u);
+    const goal = core.goalProgress({ scope: 'daily', minutes: 1 }, 59_999);
+    assert.equal(goal.remainingMinutes, 0.1);
+    assert.equal(goal.rate, 99);
+});
+
+test('UID-specific offline persistence survives reload, lost acknowledgements and disabled sync', async () => {
+    let online = false;
+    const storage = new MemoryStorage(), backend = fakeCloud();
+    const make = uid => store({ storage, uid, backend, online: () => online });
+    const row = raw();
+    const alice = make('alice');
+    alice.save('record', row);
+    alice.save('goal', { id: 'daily', minutes: 60, scope: 'daily', name: '' });
+    await alice.flush();
+    assert.equal(alice.status().state, 'offline');
+    assert.equal(make('bob').items('record').length, 0);
+    const restored = make('alice');
+    assert.equal(restored.items('record').length, 1);
+    online = true;
+    backend.allowed = false;
+    await restored.flush();
+    assert.equal(restored.status().state, 'disabled');
+    backend.allowed = true;
+    backend.loseAck = true;
+    await restored.flush();
+    assert.equal(restored.status().pending, 2);
+    assert.equal(restored.status().state, 'error');
+    backend.loseAck = false;
+    await restored.flush();
+    assert.equal(backend.savedWrites, 2);
+    assert.equal(restored.status().pending, 0);
+    restored.clearCache();
+    assert.equal(restored.items('record').length, 0);
+    await restored.load([[day, day]]);
+    assert.equal(restored.items('record')[0].id, row.id);
+    assert.equal(restored.items('goal')[0].minutes, 60);
+});
+
+test('competing edits surface a conflict; explicit resolution or deletion preserves revision order', async () => {
+    const backend = fakeCloud();
+    const make = () => store({ storage: new MemoryStorage(), uid: 'alice', backend, online: () => true });
+    const a = make(), b = make();
+    const row = raw();
+    a.save('record', row);
+    await a.flush();
+    await b.load([[day, day]]);
+    a.save('record', { ...row, note: 'first device' });
+    b.save('record', { ...row, note: 'second device' });
+    await a.flush();
+    await b.flush();
+    assert.equal(b.status().conflicts[0].row.note, 'first device');
+    b.resolve('record', row.id, true);
+    await b.flush();
+    await a.load([[day, day]]);
+    assert.equal(a.items('record')[0].note, 'second device');
+    assert.equal(a.items('record')[0].revision, 3);
+    a.save('record', { ...row, note: '古い画面の編集' }, false, 2);
+    await a.flush();
+    assert.equal(a.status().conflicts[0].row.note, 'second device');
+    b.save('record', { ...row, note: '更新版' });
+    await b.flush();
+    await a.load([[day, day]]);
+    a.resolve('record', row.id, false);
+    assert.equal(a.items('record')[0].note, '更新版');
+    a.save('record', a.items('record')[0], true);
+    await a.flush();
+    await b.load([[day, day]]);
+    assert.deepEqual(b.items('record'), []);
+    const [tombstone] = b.items('record', true);
+    assert.deepEqual(Object.keys(tombstone).sort(), ['day', 'deleted', 'id', 'mutation', 'revision', 'source']);
+});
+
+test('only the owning restored tab recovers a checkpoint and completion is idempotent', async () => {
+    const storage = new MemoryStorage(), backend = fakeCloud();
+    const make = () => store({ storage, uid: 'alice', backend, online: () => true });
+    const a = make();
+    const tracker = core.recorder({ checkpoint: (session, rows) => a.checkpoint(session, rows, 'tab') });
+    tracker.start('flow');
+    tracker.present(meta, { original: 'one', blanks: 2 });
+    tracker.grade(true, 2, 2);
+    const b = make();
+    b.recover('another');
+    assert.equal(b.status().pending, 0);
+    b.recover('tab');
+    b.recover('tab');
+    assert.equal(b.status().pending, 1);
+    b.finish(tracker.runId(), tracker.finish());
+    assert.equal(b.status().pending, 1);
+    await b.flush();
+    assert.equal(backend.savedWrites, 1);
+});
+
+test('sync and overlapping views share one setting read and one record query', async () => {
+    const backend = fakeCloud();
+    const local = store({ storage: new MemoryStorage(), uid: 'alice', backend, online: () => true });
+    local.save('record', raw());
+    await Promise.all([local.load([[day - 29, day]]), local.load([[day - 6, day]])]);
+    assert.equal(backend.flagReads, 1);
+    assert.equal(backend.listReads, 1);
+    assert.equal(backend.savedWrites, 1);
+    assert.equal(local.status().pending, 0);
+});
+
+test('Rules verification accepts Windows line endings and rejects permission differences', async () => {
+    const base = await readFile(new URL('../docs/firestore.history-release.rules', import.meta.url), 'utf8');
+    const windows = '\ufeff' + base.trimEnd().replaceAll('\n', '\r\n');
+    assert.equal(await buildStudyProgressRules(windows), await buildStudyProgressRules(base));
+    await assert.rejects(buildStudyProgressRules(base.replace('request.auth != null', 'true')), /do not match/);
+});

@@ -108,6 +108,7 @@ test('artifact contains exactly the reviewed web assets and excludes operational
     const result = await buildWeb(options);
     const catalog = JSON.parse(await readFile(path.join(root, 'history-flow-v2-catalog.json'), 'utf8'));
     const expected = ['index.html','style.css','script.js','study-ui.css','study-ui.js','history-config.js','history_questions.js',
+        'study-progress.css','study-progress-core.js','study-progress-store.js','study-progress.js',
         'history-classification.js','history-regions.json',
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',

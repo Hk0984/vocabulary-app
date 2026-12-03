@@ -176,6 +176,54 @@ before(async () => {
         } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
+        if (location.search === '?learning-dashboard') {
+            const app = { options: { projectId: 'isolated-learning-test' } };
+            const registered = uid => ({ uid, isAnonymous: false, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
+            const auth = { app, currentUser: registered('learning-fixture'), setPersistence: async () => {},
+                onAuthStateChanged(next) {
+                    globalThis.learningAccount = uid => { auth.currentUser = uid ? registered(uid) : null; next(auth.currentUser); };
+                    queueMicrotask(() => next(auth.currentUser));
+                }
+            };
+            let sync = false;
+            globalThis.learningNetwork = value => {
+                sync = value;
+                Object.defineProperty(navigator, 'onLine', { configurable: true, value });
+            };
+            const firestore = () => ({ app, collection: name => collectionFor(name),
+                async runTransaction(work) {
+                    return work({ get: async ref => ref.snapshot(), set: (ref, data) => ref.write(data) });
+                }
+            });
+            function collectionFor(path) {
+                const key = 'learning-test:' + path + '/';
+                const filters = [];
+                const makeDoc = id => ({ id, snapshot: () => {
+                    const value = JSON.parse(sessionStorage.getItem(key + id));
+                    return { id, exists: value !== null, data: () => value };
+                }, write: value => sessionStorage.setItem(key + id, JSON.stringify(value)),
+                    collection: name => collectionFor(path + '/' + id + '/' + name),
+                    async get() {
+                        return path === 'studyProgressSettings' ? { id, exists: true, data: () => ({ enabled: sync }) } : this.snapshot();
+                    }
+                });
+                const result = { doc: makeDoc, orderBy: () => result, limit: () => result,
+                    where(field, op, value) { filters.push([field, op, value]); return result; },
+                    async get() {
+                        const IDs = Object.keys(sessionStorage).filter(name => name.startsWith(key)).map(name => name.slice(key.length));
+                        const docs = IDs.map(id => makeDoc(id).snapshot()).filter(doc => filters.every(([field, op, value]) => {
+                            const actual = doc.data()[field];
+                            return op === '==' ? actual === value : op === '>=' ? actual >= value : actual <= value;
+                        }));
+                        return { docs, forEach: action => docs.forEach(action) };
+                    }
+                };
+                return result;
+            }
+            const authFactory = () => auth;
+            authFactory.Auth = mockAuth.Auth;
+            globalThis.firebase = { initializeApp: () => app, auth: authFactory, firestore };
+        }
         if (location.search === '?history-production') {
             const app = { options: { projectId: 'vocab-app-f6f57' } };
             const callbacks = [], attempts = new Map(), readUsers = [];
@@ -1209,21 +1257,23 @@ test('release candidate worker preserves the shell through an update and network
         served = artifact;
         await evaluate("navigator.serviceWorker.ready.then(registration => registration.update()).then(() => true)");
         await waitFor("navigator.serviceWorker.ready.then(registration => !!registration.waiting)", 'The update did not wait for the open tab');
-        assert.equal(await evaluate("document.querySelector('script[src=\"study-ui.js\"]') === null"), true);
+        assert.equal(await evaluate("!!document.querySelector('script[src=\"study-progress.js\"]')"),
+            previous.files.some(file => file.name === 'study-progress.js'));
         await send('Page.navigate', { url: 'about:blank' });
         await waitFor("location.href === 'about:blank'", 'The old application tab was not closed');
         await delay(350);
         await send('Page.navigate', { url: workerOrigin + '/' });
         await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && navigator.serviceWorker.controller?.state === 'activated' &&
-            !!document.querySelector('script[src="study-ui.js"]')`, 'The new worker did not control the reopened shell');
+            !!document.querySelector('script[src="study-progress.js"]')`, 'The new worker did not control the reopened shell');
         const cacheKeys = await evaluate(`caches.keys().then(keys => keys.filter(key => key.startsWith('vocab-app:')))`);
         assert.deepEqual(cacheKeys, [`vocab-app:${workerOrigin}/:${candidate.buildId}`]);
         const cached = await evaluate("caches.open(" + JSON.stringify(cacheKeys[0]) + ").then(cache => cache.keys()).then(keys => keys.map(key => key.url))");
         assert.ok(cached.some(url => url.endsWith('/study-ui.css')) && cached.some(url => url.endsWith('/study-ui.js')));
+        assert.ok(cached.some(url => url.endsWith('/study-progress.js')) && cached.some(url => url.endsWith('/study-progress.css')));
         assert.ok(!cached.some(url => url.includes(passagePath) || url.endsWith(catalogFile)));
         offline = true;
         await send('Page.reload');
-        await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && !!window.StudyUI`,
+        await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && !!window.StudyProgress`,
             'The installed shell did not reload without a network');
         assert.equal(await evaluate("fetch('./study-ui.css').then(response => response.status)"), 200);
         assert.equal(await evaluate("fetch('./" + catalogFile + "').then(response => response.status)"), 503);
@@ -1243,4 +1293,170 @@ test('release candidate worker preserves the shell through an update and network
         await send('Network.setBypassServiceWorker', { bypass: true });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     }
+});
+
+test('learning dashboard records external and app study, restores the outbox and isolates signed-in accounts', async () => {
+    await open(402, 874, 'light', '?learning-dashboard');
+    await waitFor(visible(home), 'The shared home was not available');
+    await click(progress);
+    await waitFor(visible('#learningAccount'), 'The dashboard did not open for a registered user');
+    await waitFor(`${node('#learningSyncStatus')}.textContent.includes('同期は現在利用できません')`, 'The disabled setting was not shown');
+    await click(home);
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings could not load with sync disabled');
+    await click('#beginStudyButton');
+    await click('#choices button');
+    await waitFor(enabled('#nextButton'), 'Vocabulary did not grade with sync disabled');
+    await click('#studyPage .study-toolbar button:first-child');
+    await click(progress);
+    await waitFor(`${node('#learningRecent')}.textContent.includes('英単語・熟語')`, 'Disabled sync did not preserve a local attempt');
+    await evaluate("learningNetwork(false); dispatchEvent(new Event('offline'))");
+    const write = async (days, subject, material, minutes, score, note = '') => {
+        await click('#learningAdd');
+        await evaluate(`(() => {
+            const form = document.getElementById('learningEntry');
+            const core = StudyProgressCore;
+            const values = ${JSON.stringify({ subject, material, minutes, note, ...score })};
+            values.date = core.dateOf(core.dayOf(Date.now()) - ${days});
+            for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
+        })()`);
+        await click('#learningEntry button[type=submit]');
+        await waitFor(`!${visible('#learningEntry')}`, 'The external record did not save');
+    };
+    await write(0, '数学', '青チャート・数列', 45, { offered: 15, answered: 12, correct: 10 });
+    await write(0, '世界史', '授業プリント・宋', 20, null, '<img src=x onerror=alert(1)>');
+    await write(1, '英語', '英文解釈・第3章', 35, { offered: 10, answered: 10, correct: 8 });
+    await write(2, '世界史', '世界史探究・復習', 30, { offered: 12, answered: 10, correct: 7 });
+
+    await click('#learningAdd');
+    await click('#learningReuse');
+    assert.equal(await evaluate("document.querySelector('#learningEntry [name=subject]').value"), '世界史');
+    await click('#learningCancel');
+    await click('#learningGoalEditor summary');
+    await evaluate(`(() => {
+        const form = document.getElementById('learningGoalForm');
+        const fields = form.elements;
+        fields.daily.value = '90'; fields.weekly.value = '420';
+        form.requestSubmit();
+    })()`);
+    await evaluate(`(() => {
+        const fields = document.getElementById('learningSubjectGoal').elements;
+        fields.subject.value = '世界史'; fields.minutes.value = '120';
+    })()`);
+    await click('#learningSubjectGoal button[type=submit]');
+    await click('#learningGoalEditor summary');
+    assert.match(await content('#learningTotals'), /65(?:\.\d)?分/);
+    assert.match(await content('#learningGoalList'), /残り 25分/);
+    assert.match(await content('#learningSyncStatus'), /オフライン/);
+    assert.ok(await noOverflow());
+    await evaluate('window.scrollTo(0, 0)');
+    await screenshot('study-progress-overview-402-light');
+
+    await click('[data-learning-tab=analysis]');
+    await evaluate("document.getElementById('learningPeriod').value='90'; document.getElementById('learningPeriod').dispatchEvent(new Event('change')); document.getElementById('learningScoreGroup').value='materials'; document.getElementById('learningScoreGroup').dispatchEvent(new Event('change'))");
+    assert.match(await content('#learningBreakdown'), /科目別/);
+    assert.match(await content('#learningScores'), /83%/);
+    assert.doesNotMatch(await content('#learningScores'), /授業プリント・宋/);
+    await click('#learningExport summary');
+    await click('[data-format=text]');
+    const report = await evaluate("document.getElementById('learningExportText').value");
+    assert.match(report, /日本時間/);
+    assert.match(report, /青チャート/);
+    assert.doesNotMatch(report, /onerror/);
+    await click('#learningExport summary');
+    await evaluate("document.getElementById('learningStep').value='week'; document.getElementById('learningStep').dispatchEvent(new Event('change')); window.scrollTo(0, 0)");
+    await screenshot('study-progress-analysis-402-light');
+
+    await click('[data-learning-tab=records]');
+    assert.equal(await evaluate("document.querySelector('#learningRecordList img')"), null);
+    const edited = await evaluate("[...document.querySelectorAll('#learningRecordList > li')].findIndex(li => li.textContent.includes('授業プリント')) + 1");
+    await click(`#learningRecordList li:nth-child(${edited}) button:first-child`);
+    await evaluate("const fields = document.getElementById('learningEntry').elements; fields.minutes.value='25'; fields.note.value='授業ノートと関連する問題を復習。'");
+    await click('#learningEntry button[type=submit]');
+    assert.match(await content('#learningRecordList'), /25分/);
+    await evaluate('window.confirm = () => true');
+    const removable = await evaluate("[...document.querySelectorAll('#learningRecordList > li')].findIndex(li => li.textContent.includes('英文解釈')) + 1");
+    await click(`#learningRecordList li:nth-child(${removable}) button:nth-child(2)`);
+    assert.doesNotMatch(await content('#learningRecordList'), /英文解釈/);
+
+    await open(375, 812, 'dark', '?learning-dashboard');
+    await click(progress);
+    await waitFor(`${node('#learningSyncStatus')}.textContent.includes('未同期')`, 'Pending records did not survive a reload');
+    assert.ok(await noOverflow());
+    await evaluate("learningNetwork(true); dispatchEvent(new Event('online'))");
+    await waitFor(`${node('#learningSyncStatus')}.textContent.includes('同期できます')`, 'Pending records did not synchronize');
+    await click('[data-learning-tab=records]');
+    assert.match(await content('#learningRecordList'), /25分/);
+    assert.doesNotMatch(await content('#learningRecordList'), /英文解釈/);
+
+    await click(home);
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
+    await click('#beginStudyButton');
+    await click('#choices button');
+    await click('#studyPage .study-toolbar button:first-child');
+    await click(progress);
+    await waitFor(`${node('#learningRecordList')}.textContent.includes('英単語・熟語')`, 'The interrupted vocabulary session was not recorded');
+    assert.match(await content('#learningRecordList'), /解答 1問/);
+    assert.ok(await noOverflow());
+    await evaluate('window.scrollTo(0, 0)');
+    await screenshot('study-progress-records-375-dark');
+
+    await click(home);
+    await click('[data-study-genre=history_questions]');
+    await waitFor(enabled('#beginStudyButton'), 'One-question settings did not load');
+    await click('#beginStudyButton');
+    await waitFor(enabled('#historyChoices button'), 'One-question practice did not open');
+    await click('#historyChoices button');
+    await click('#historyQuiz .study-toolbar button:first-child');
+    await click(progress);
+    await waitFor(`${node('#learningRecordList')}.textContent.includes('世界史一問一答')`, 'One-question practice was not recorded');
+
+    await openFlow();
+    await click(course);
+    await waitFor(enabled('#flowV2Start'), 'The flow settings did not load');
+    await selectSetting('unit', '');
+    await selectSetting('mode', 'normal');
+    await selectSetting('count', '1');
+    await selectSetting('format', 'contemporary');
+    await click('#flowV2Start');
+    await waitFor(enabled('#flowV2FChoices button'), 'Legacy practice did not open');
+    await click('#flowV2FChoices button');
+    await click('#flowV2FNext');
+    await click(progress);
+    await waitFor(`${node('#learningRecordList')}.textContent.includes('同時代判定')`, 'Legacy practice was not recorded');
+
+    await openFlow();
+    await click(course);
+    await waitFor(enabled('#flowV2Start'), 'The flow settings did not reopen');
+    await filterMing();
+    await click('#flowV2Start');
+    await waitFor(visible(blank('old_capital')), 'The mixed passage did not open');
+    await selectBlank('old_capital');
+    await click(dataChoice('南京'));
+    await selectBlank('capital');
+    await click(dataChoice('北京'));
+    await selectBlank('commander');
+    await typeAnswer('鄭和');
+    await selectBlank('policy_summary');
+    await click('#flowV2Options button[data-choice]');
+    await click('#flowV2Submit');
+    await click('#flowV2Next');
+    await click(progress);
+    await waitFor(`${node('#learningRecordList')}.textContent.includes('空欄 出題 4／解答 4')`, 'Long passage outcomes were not recorded separately');
+
+    await open(1280, 900, 'dark', '?learning-dashboard');
+    await evaluate("learningNetwork(true)");
+    await click(progress);
+    await waitFor(`${node('#learningRecent')}.textContent.includes('授業プリント')`, 'Synced entries did not load');
+    await click('[data-learning-tab=analysis]');
+    assert.ok(await noOverflow());
+    await evaluate('window.scrollTo(0, 0)');
+    await screenshot('study-progress-analysis-1280-dark');
+
+    await evaluate("learningAccount('different-fixture')");
+    await waitFor(visible(home), 'Account switch did not return to study home');
+    await click(progress);
+    await waitFor(`${node('#learningRecent')}.textContent.includes('学習記録はありません')`, 'The other account saw previous records');
+    assert.doesNotMatch(await content('#learningTotals'), /70分/);
 });

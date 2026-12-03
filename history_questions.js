@@ -357,6 +357,7 @@
     let drillOptions, missed = [];
 
     async function startHistoryQuiz(options = {}) {
+        root.StudyProgress?.finish();
         const thisRequest = ++requestId;
         drillOptions = options;
         missed = [];
@@ -436,6 +437,8 @@
 
     function renderQuestion() {
         const question = questions[currentIndex];
+        if (currentIndex === 0) root.StudyProgress?.start('qa');
+        root.StudyProgress?.present({ kind: 'quiz', subject: '世界史', material: '世界史一問一答', genre: '一問一答', format: '四択' });
         answered = false;
         document.body?.classList.add('study-active');
         const meter = element('historyProgressBar');
@@ -484,6 +487,7 @@
         answered = true;
         const question = questions[currentIndex];
         const correct = question.choices[selectedIndex].correct;
+        root.StudyProgress?.grade(correct);
         if (correct) correctCount += 1;
         else missed.push(question);
         const choiceButtons = element("historyChoices").querySelectorAll("button");
@@ -538,6 +542,7 @@
         answered = false;
         currentIndex += 1;
         if (currentIndex >= questions.length) {
+            root.StudyProgress?.finish();
             element("historyQuiz").style.display = "none";
             document.body?.classList.remove('study-active');
             setStatus('', false);

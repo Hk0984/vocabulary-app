@@ -1,0 +1,574 @@
+(function (root) {
+    'use strict';
+
+    const core = root.StudyProgressCore;
+    const storage = root.StudyProgressStorage;
+    const element = id => document.getElementById('learning' + id);
+    const dashboard = document.getElementById('learningDashboard');
+    if (!dashboard) return;
+    const form = element('Entry');
+    const goalsForm = element('GoalForm');
+    const subjectForm = element('SubjectGoal');
+    const field = (form, name) => form.elements.namedItem(name);
+    const tabButtons = [...dashboard.querySelectorAll('[data-learning-tab]')];
+    const labels = { overview: 'Overview', analysis: 'Analysis', records: 'Records' };
+    const [recordType, goalType] = ['record', 'goal'];
+    const local = name => { try { return root[name]; } catch (_) { return undefined; } };
+    const today = () => core.dayOf(Date.now());
+    const visible = () => document.visibilityState === 'visible' && document.hasFocus();
+    let owner = core.id();
+    try {
+        const tab = local('sessionStorage');
+        if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+            owner = tab?.getItem(storage.base + 'tab') ?? owner;
+        }
+        tab?.setItem(storage.base + 'tab', owner);
+    } catch (_) { /* Recovery can still use the durable draft if available. */ }
+    const studyPages = { vocabulary: 'studyPage', qa: 'historyPage', flow: 'flowV2Page', legacy: 'flowPage' };
+    let account, view = 'overview', screenOpen = false, pageId, range, cache, edit, editGoal, readNumber = 0, pageSize = 30;
+    let refreshTimer, timer;
+    const totalGoalDraft = new Map();
+    const tracker = core.recorder({ checkpoint: (session, rows) => account?.store.checkpoint(session, rows, owner) });
+
+    function node(tag, text, className) {
+        const item = document.createElement(tag);
+        if (text !== undefined) item.textContent = text;
+        if (className) item.className = className;
+        return item;
+    }
+
+    function button(text, action, style = 'study-link') {
+        const control = node('button', text, style);
+        control.type = 'button';
+        control.addEventListener('click', action);
+        return control;
+    }
+
+    function selectedRange() {
+        const day = today();
+        const period = element('Period').value;
+        if (period === 'custom' && range) return range;
+        const [week] = core.ranges(day).week;
+        return [period === 'week' ? week : period === '90' ? day - 89 : core.month(day), day];
+    }
+
+    function requiredRange() {
+        const [start, end] = selectedRange();
+        const day = today();
+        const recent = Math.min(core.month(day), day - 29);
+        if (view === 'overview') return [[recent, day]];
+        return end < recent - 1 ? [[recent, day], [start, end]] : [[Math.min(start, recent), day]];
+    }
+
+    function profile() {
+        return account?.store.items(goalType) ?? [];
+    }
+
+    const goalBy = scope => profile().find(goal => goal.scope === scope);
+    const duration = ms => core.times(ms).toLocaleString('ja-JP') + '分';
+    const byDate = (a, b) => b.day - a.day || (b.endedAt ?? b.loggedAt ?? 0) - (a.endedAt ?? a.loggedAt ?? 0) || b.id.localeCompare(a.id);
+
+    function goalsFor(records, from, to, exact = false) {
+        const currentDays = core.ranges(today());
+        const totals = (period, subject) => records.reduce((total, row) => total +
+            (row.day >= period[0] && row.day <= period[1] && (!subject || row.subject === subject) ? row.activeMs : 0), 0);
+        const days = to - from + 1;
+        return profile().filter(goal => goal.minutes > 0)
+            .sort((a, b) => a.id === 'daily' ? -1 : b.id === 'daily' ? 1 : a.id === 'weekly' ? -1 : b.id === 'weekly' ? 1 : a.name.localeCompare(b.name, 'ja'))
+            .map(goal => {
+                const period = exact ? currentDays[goal.scope === 'daily' ? 'today' : 'week'] : [from, to];
+                return core.goalProgress(goal, totals(period, goal.name), exact ? 1 : days / (goal.scope === 'daily' ? 1 : 7));
+            });
+    }
+
+    function resetForm() {
+        form.hidden = true;
+        form.reset();
+        edit = undefined;
+        element('EntryError').hidden = true;
+        element('ScoreFields').open = false;
+    }
+
+    function startEdit(row) {
+        resetForm();
+        edit = row;
+        form.hidden = false;
+        element('Reuse').hidden = Boolean(row) || !recentEntry();
+        element('EntryTitle').textContent = row ? '外部学習を編集' : '外部学習を記録';
+        field(form, 'date').value = core.dateOf(row?.day ?? today());
+        field(form, 'date').max = core.dateOf(today());
+        field(form, 'date').min = '2000-01-01';
+        for (const name of ['subject', 'material', 'note']) field(form, name).value = row?.[name] ?? '';
+        if (row) field(form, 'minutes').value = core.times(row.activeMs);
+        if (row?.offered) {
+            for (const name of ['offered', 'answered', 'correct']) field(form, name).value = row[name];
+            element('ScoreFields').open = true;
+        }
+        field(form, row ? 'material' : 'subject').focus();
+    }
+
+    function recentEntry() {
+        return account?.store.items(recordType).filter(row => row.source === 'manual')
+            .sort((a, b) => (b.loggedAt ?? 0) - (a.loggedAt ?? 0) || byDate(a, b))[0];
+    }
+
+    function refreshOptions(records) {
+        const recent = records.filter(row => row.source === 'manual').sort(byDate);
+        const options = (id, names) => element(id).replaceChildren(...[...new Set(names)].slice(0, 40).map(name => {
+            const option = node('option');
+            option.value = name;
+            return option;
+        }));
+        options('Subjects', [...recent.map(row => row.subject).slice(0, 10), ...core.subjects,
+            ...profile().filter(goal => goal.scope === 'subject').map(goal => goal.name), ...recent.map(row => row.subject)]);
+        options('Materials', recent.map(row => row.material));
+    }
+
+    function syncStatus() {
+        if (!account) return;
+        const { state, pending, conflicts, durable } = account.store.status();
+        const messages = {
+            disabled: '同期は現在利用できません。この端末に記録します。',
+            offline: 'オフラインです。この端末に記録します。',
+            error: '同期できませんでした。通信を確認して再試行できます。',
+            syncing: '同期中…',
+            ready: cache?.partial ? '取得できた記録を表示しています。件数上限に達した場合は期間を絞ってください。' : '同期できます。',
+            idle: 'この端末の記録を表示しています。'
+        };
+        element('SyncStatus').textContent = [messages[state], pending ? `未同期 ${pending}件` : '',
+            !durable ? '端末に保存できません。閉じる前に同期してください。' : ''].filter(Boolean).join(' ');
+        const conflictsPanel = element('Conflicts');
+        conflictsPanel.hidden = !conflicts.length;
+        conflictsPanel.replaceChildren(...conflicts.flatMap(({ type, id, row }) => {
+            const existing = account.store.items(type, true).find(item => item.id === id);
+            const desc = existing?.material ?? existing?.name ?? row?.material ?? row?.name ?? (id === 'daily' ? '1日の目標' : '1週間の目標');
+            const resolve = keep => {
+                account.store.resolve(type, id, keep);
+                changed();
+            };
+            return [node('p', `${desc || '学習目標'}は別の端末で更新されました。`), button('同期先の内容を使う', () => resolve(false)),
+                button('この端末の編集を適用', () => resolve(true))];
+        }));
+    }
+
+    function stat(name, value) {
+        const item = node('div');
+        item.append(node('dt', name), node('dd', duration(value)));
+        return item;
+    }
+
+    function rows(target, entries, canEdit = false) {
+        target.replaceChildren(...entries.map(row => {
+            const item = node('li');
+            const head = node('div', undefined, 'learning-row');
+            const names = node('div');
+            names.append(node('strong', row.material), node('p', [core.dateOf(row.day), row.subject, row.unit, row.format].filter(Boolean).join(' · '), 'study-muted'));
+            head.append(names, node('span', duration(row.activeMs)));
+            item.append(head);
+            if (row.offered) item.append(node('p', core.outcomeText(row.kind, row), 'study-muted'));
+            if (row.note) item.append(node('p', row.note, 'learning-note'));
+            if (canEdit && row.source === 'manual') {
+                const actions = node('div', undefined, 'learning-toolbar justify-start');
+                actions.append(button('編集', () => startEdit(row)), button('削除', () => {
+                    if (!root.confirm(`「${row.material}」の記録を削除しますか？`)) return;
+                    account.store.save(recordType, row, true, row.revision);
+                    if (edit?.id === row.id) resetForm();
+                    changed();
+                }));
+                item.append(actions);
+            }
+            return item;
+        }));
+        if (!entries.length) target.append(node('li', '表示期間に学習記録はありません。', 'study-muted'));
+    }
+
+    function overview(records) {
+        const day = today();
+        const periods = core.ranges(day);
+        const [daily, weekly, monthly] = Object.values(periods).map(([from, to]) => core.summarize(records, from, to).total);
+        element('Totals').replaceChildren(stat('今日', daily.activeMs), stat('今週', weekly.activeMs), stat('今月', monthly.activeMs));
+        const split = element('Split');
+        const meter = node('progress');
+        meter.max = Math.max(1, monthly.activeMs);
+        meter.value = monthly.app;
+        meter.setAttribute('aria-label', '今月の学習時間に占めるアプリ内学習');
+        split.replaceChildren(node('span', `今月  アプリ内 ${duration(monthly.app)} ／ 外部 ${duration(monthly.manual)}`), meter);
+        const goals = goalsFor(records, day, day, true);
+        element('GoalList').replaceChildren(...goals.map(goal => {
+            const item = node('li');
+            const progress = node('progress');
+            progress.max = goal.targetMinutes;
+            progress.value = Math.min(goal.actualMinutes, goal.targetMinutes);
+            progress.setAttribute('aria-label', goal.label + 'の達成度');
+            item.append(node('strong', goal.label), node('span', ` ${goal.actualMinutes} / ${goal.targetMinutes}分 · ${goal.rate}%`),
+                progress, node('p', goal.remainingMinutes ? `残り ${goal.remainingMinutes}分` : '達成', 'study-muted'));
+            return item;
+        }));
+        if (!goals.length) element('GoalList').append(node('li', '目標は未設定です。', 'study-muted'));
+        if (!element('GoalEditor').open) fillGoalForm();
+        const subjects = profile().filter(goal => goal.scope === 'subject');
+        element('SubjectsList').replaceChildren(...subjects.map(goal => {
+            const item = node('li', undefined, 'learning-row');
+            item.append(node('span', goal.name + (goal.minutes ? ` · 週${goal.minutes}分` : '')), button('編集', () => {
+                editGoal = goal;
+                field(subjectForm, 'subject').value = goal.name;
+                field(subjectForm, 'minutes').value = goal.minutes;
+                element('GoalCancel').hidden = false;
+                field(subjectForm, 'subject').focus();
+            }), button('一覧から外す', () => {
+                account.store.save(goalType, goal, true, goal.revision);
+                if (editGoal?.id === goal.id) clearSubjectForm();
+                changed();
+            }));
+            return item;
+        }));
+        rows(element('Recent'), [...records].sort(byDate).slice(0, 5));
+    }
+
+    function fillGoalForm() {
+        for (const scope of ['daily', 'weekly']) {
+            const goal = goalBy(scope);
+            totalGoalDraft.set(scope, goal);
+            field(goalsForm, scope).value = goal?.minutes ?? 0;
+        }
+    }
+
+    function clearSubjectForm() {
+        editGoal = undefined;
+        subjectForm.reset();
+        element('GoalCancel').hidden = true;
+    }
+
+    function bars(entries, nameOf = name => name) {
+        const list = node('ul', undefined, 'learning-bars');
+        const max = Math.max(1, ...entries.map(([, row]) => row.activeMs));
+        for (const [name, row] of entries) {
+            const item = node('li');
+            const bar = node('span', undefined, 'learning-bar');
+            bar.style.setProperty('--share', row.activeMs / max * 100 + '%');
+            bar.setAttribute('aria-hidden', 'true');
+            item.append(node('span', nameOf(name)), bar, node('span', duration(row.activeMs)));
+            list.append(item);
+        }
+        if (!entries.length) return node('p', '表示期間に学習記録はありません。', 'study-muted');
+        return list;
+    }
+
+    function scores(entries, includeEmpty = false) {
+        const list = node('ul', undefined, 'learning-list');
+        for (const [name, value] of entries) {
+            const outcomes = Object.entries(value.kinds).filter(([kind, row]) => kind !== 'reading' && row.offered);
+            if (!outcomes.length && !includeEmpty) continue;
+            const row = node('li');
+            row.append(node('strong', name), ...outcomes.map(([kind, metrics]) => node('p', core.outcomeText(kind, metrics), 'study-muted')));
+            if (!outcomes.length) row.append(node('p', '対象の解答なし', 'study-muted'));
+            list.append(row);
+        }
+        if (!list.children.length) return node('p', '集計できる成績はありません。', 'study-muted');
+        return list;
+    }
+
+    function analysis(report) {
+        const points = report.records.length ? report.series : [];
+        const trend = element('Trend');
+        const shown = points.length > 31 ? points.slice(-31) : points;
+        trend.replaceChildren(bars(shown));
+        if (points.length > 31) {
+            const details = node('details', undefined, 'study-details');
+            details.append(node('summary', '期間内の全データを表示'), bars(points));
+            trend.append(details);
+        }
+        const breakdown = element('Breakdown');
+        const share = [['アプリ内', { activeMs: report.total.app }], ['外部', { activeMs: report.total.manual }]];
+        breakdown.replaceChildren(node('h3', '学習時間の内訳'), node('h4', 'アプリ内・外部'), bars(share),
+            node('h4', '科目別'), bars(report.subjects), node('h4', '教材別'), bars(report.materials));
+        element('Scores').replaceChildren(scores(report[element('ScoreGroup').value]));
+        element('Accuracy').replaceChildren(scores(report.series));
+    }
+
+    function render() {
+        if (!account || !screenOpen) return;
+        syncStatus();
+        const records = account.store.items(recordType);
+        refreshOptions(records);
+        if (view === 'overview') { overview(records); return; }
+        const [from, to] = selectedRange();
+        const report = core.summarize(records, from, to, element('Step').value);
+        if (view === 'analysis') analysis(report);
+        else {
+            const entries = report.records.sort(byDate);
+            rows(element('RecordList'), entries.slice(0, pageSize), true);
+            element('More').hidden = entries.length <= pageSize;
+        }
+    }
+
+    async function load(force = false) {
+        if (!account || !screenOpen) return;
+        const ranges = requiredRange();
+        if (!force && cache && Date.now() - cache.checkedAt < 60_000 &&
+            ranges.every(([from, to]) => cache.ranges.some(([a, b]) => a <= from && b >= to))) {
+            render();
+            return;
+        }
+        const request = ++readNumber;
+        const work = account.store.load(ranges);
+        syncStatus();
+        const result = await work;
+        if (request !== readNumber) return;
+        cache = { ranges, ...result };
+        render();
+    }
+
+    function switchTab(tab) {
+        view = tab;
+        pageSize = 30;
+        tabButtons.forEach(control => control.setAttribute('aria-pressed', String(control.dataset.learningTab === tab)));
+        for (const [name, section] of Object.entries(labels)) element(section).hidden = name !== tab;
+        element('Range').hidden = tab === 'overview';
+        element('Export').hidden = tab === 'overview';
+        element('ExportPreview').hidden = true;
+        element('ExportText').value = '';
+        render();
+        void load();
+    }
+
+    function syncSoon() {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+            if (account) void account.store.flush();
+        }, 400);
+    }
+
+    function changed() {
+        render();
+        syncSoon();
+    }
+
+    function finish(sync = true) {
+        const session = tracker.runId();
+        const records = tracker.finish();
+        if (session && account) {
+            account.store.finish(session, records);
+            if (sync) syncSoon();
+        }
+        clearInterval(timer);
+        timer = undefined;
+    }
+
+    function start(channel) {
+        if (!account || pageId !== studyPages[channel]) return;
+        finish();
+        tracker.start(channel);
+        timer = setInterval(() => { foreground(); tracker.tick(); }, core.CAPTURE_INTERVAL);
+    }
+
+    function present(meta, options) {
+        tracker.present({
+            subject: core.label(meta.subject, 40), material: core.label(meta.material),
+            genre: core.label(meta.genre), unit: core.label(meta.unit, 80), kind: meta.kind, format: core.label(meta.format, 40)
+        }, options, visible());
+    }
+
+    function attach(db, user) {
+        const uid = user && !user.isAnonymous && (user.providerData ?? []).some(item => item.providerId === 'password') ? user.uid : null;
+        if (uid && account?.uid === uid) return;
+        finish(false);
+        account?.store.clearCache();
+        account = undefined;
+        switchTab('overview');
+        cache = range = undefined;
+        readNumber++;
+        clearTimeout(refreshTimer);
+        resetForm();
+        clearSubjectForm();
+        element('GoalEditor').open = false;
+        element('Export').open = false;
+        element('ExportPreview').hidden = true;
+        element('ExportText').value = '';
+        for (const id of ['Recent', 'RecordList', 'Subjects', 'Materials', 'Conflicts', 'Scores', 'Accuracy',
+            'GoalList', 'SubjectsList', 'Split', 'Totals', 'Trend', 'Breakdown']) {
+            element(id).replaceChildren();
+        }
+        element('Period').value = 'month';
+        element('Custom').hidden = true;
+        element('RangeError').hidden = true;
+        element('SyncStatus').textContent = '';
+        element('Access').hidden = Boolean(uid);
+        element('Account').hidden = !uid;
+        if (!uid) return;
+        const context = { uid };
+        const backend = typeof db?.collection === 'function' ? storage.cloud(db, uid) : undefined;
+        context.store = storage.store({ storage: local('localStorage'), backend, uid, current: () => account === context,
+            notify: render });
+        account = context;
+        context.store.recover(owner);
+        if (screenOpen) void load(true);
+        else syncSoon();
+    }
+
+    function page(id) {
+        pageId = id;
+        if (studyPages[tracker.channel()] !== id) finish();
+        screenOpen = id === 'progressPage';
+        if (screenOpen) { render(); void load(); }
+        else resetForm();
+    }
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!account) return;
+        const value = name => field(form, name).value.trim();
+        const day = core.parseDay(value('date'));
+        const score = ['offered', 'answered', 'correct'].map(value);
+        const [offered, answered, correct] = score.map(Number);
+        const subject = core.label(value('subject'), 40), material = core.label(value('material'));
+        if (day === null || day > today() || !subject || !material || (score.some(Boolean) &&
+            (!score.every(Boolean) || correct > answered || answered > offered))) {
+            const error = element('EntryError');
+            error.textContent = '学習日と内容を見直してください。成績を記録する場合は、出題数・解答数・正答数の3項目を入力してください。';
+            error.hidden = false;
+            return;
+        }
+        account.store.save(recordType, { ...core.empty(), id: edit?.id ?? core.id(), source: 'manual', kind: 'manual',
+            day, subject, material, genre: '外部学習', unit: '', format: '外部学習', activeMs: Number(value('minutes')) * 60_000,
+            loggedAt: edit?.loggedAt ?? Date.now(),
+            offered, answered, correct, note: core.label(value('note'), 1000) }, false, edit?.revision);
+        resetForm();
+        changed();
+        element('Add').focus();
+    });
+
+    goalsForm.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!account) return;
+        for (const scope of ['daily', 'weekly']) {
+            const minutes = Number(field(goalsForm, scope).value);
+            const draft = totalGoalDraft.get(scope);
+            if ((draft?.minutes ?? 0) !== minutes) {
+                account.store.save(goalType, { id: scope, scope, name: '', minutes }, false, draft?.revision ?? 0);
+            }
+        }
+        fillGoalForm();
+        changed();
+    });
+
+    subjectForm.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!account) return;
+        const name = core.label(field(subjectForm, 'subject').value, 40);
+        if (!name) return;
+        const subjects = profile().filter(goal => goal.scope === 'subject');
+        const existing = editGoal ?? subjects.find(goal => goal.name === name);
+        const control = field(subjectForm, 'subject');
+        if (subjects.some(goal => goal.name === name && goal.id !== existing?.id) || (!existing && subjects.length >= 40)) {
+            control.setCustomValidity('既存の科目と重複していないか、登録が40件以内かを確認してください。');
+            control.reportValidity();
+            return;
+        }
+        account.store.save(goalType, { id: existing?.id ?? core.id(), scope: 'subject', name, minutes: Number(field(subjectForm, 'minutes').value) },
+            false, existing?.revision);
+        clearSubjectForm();
+        changed();
+    });
+
+    field(subjectForm, 'subject').addEventListener('input', event => event.target.setCustomValidity(''));
+    element('GoalEditor').addEventListener('toggle', () => { if (!element('GoalEditor').open) fillGoalForm(); });
+    element('GoalCancel').addEventListener('click', clearSubjectForm);
+    element('Add').addEventListener('click', () => startEdit());
+    element('Reuse').addEventListener('click', () => {
+        const previous = recentEntry();
+        if (!previous) return;
+        field(form, 'subject').value = previous.subject;
+        field(form, 'material').value = previous.material;
+        field(form, 'minutes').focus();
+    });
+    element('Cancel').addEventListener('click', () => { resetForm(); element('Add').focus(); });
+    element('Sync').addEventListener('click', () => void load(true));
+    element('All').addEventListener('click', () => switchTab('records'));
+    element('More').addEventListener('click', () => { pageSize += 30; render(); });
+    element('Weakness').addEventListener('click', event => {
+        event.preventDefault();
+        const history = document.getElementById('flowV2Demo');
+        if (!history.hidden) {
+            history.open = true;
+            document.getElementById('flowV2DemoTitle').focus();
+            history.scrollIntoView({ block: 'start' });
+        } else document.getElementById('flowV2HistoryUnavailable').scrollIntoView({ block: 'center' });
+    });
+    element('Review').addEventListener('click', () => {
+        const review = document.getElementById('flowV2DemoReview');
+        if (!review.hidden) review.click();
+        else root.openStudyTop();
+    });
+    for (const control of tabButtons) control.addEventListener('click', () => switchTab(control.dataset.learningTab));
+    for (const name of ['Step', 'ScoreGroup']) element(name).addEventListener('change', render);
+    element('Period').addEventListener('change', () => {
+        const custom = element('Period').value === 'custom';
+        element('Custom').hidden = !custom;
+        element('RangeError').hidden = true;
+        if (custom) {
+            const current = range ?? core.ranges(today()).month;
+            element('From').value = core.dateOf(current[0]);
+            element('To').value = core.dateOf(current[1]);
+        }
+        pageSize = 30;
+        render();
+        if (!custom) void load();
+    });
+    element('Apply').addEventListener('click', () => {
+        const from = core.parseDay(element('From').value), to = core.parseDay(element('To').value);
+        const error = element('RangeError');
+        error.hidden = from !== null && to !== null && from <= to && to - from < 366 && to <= today();
+        if (!error.hidden) { error.textContent = '今日までの366日以内で、開始日と終了日を指定してください。'; return; }
+        range = [from, to];
+        pageSize = 30;
+        render();
+        void load();
+    });
+
+    element('ExportActions').addEventListener('click', event => {
+        const format = event.target.dataset.format;
+        if (!account || !format) return;
+        const [from, to] = selectedRange();
+        const records = account.store.items(recordType);
+        const report = core.summarize(records, from, to, element('Step').value);
+        if (!cache || cache.partial || account.store.status().state !== 'ready') report.coverage = '端末にある記録を集計しています。';
+        const output = core.exportReport(report, goalsFor(records, from, to), format);
+        if (format === 'text') {
+            const textarea = element('ExportText');
+            textarea.value = output;
+            element('ExportPreview').hidden = false;
+            textarea.focus();
+            textarea.select();
+            return;
+        }
+        const href = URL.createObjectURL(new Blob([output], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }));
+        const download = node('a');
+        download.href = href;
+        download.download = `学習記録_${report.from}_${report.to}.${format}`;
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(href), 30_000);
+    });
+
+    function foreground() { tracker.foreground(visible()); }
+    for (const event of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) {
+        document.addEventListener(event, tracker.interact, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', foreground);
+    document.addEventListener('freeze', () => tracker.foreground(false));
+    document.addEventListener('resume', foreground);
+    root.addEventListener('blur', () => tracker.foreground(false));
+    root.addEventListener('focus', () => { foreground(); if (screenOpen) void load(); else syncSoon(); });
+    root.addEventListener('pagehide', event => {
+        tracker.foreground(false);
+        if (!event.persisted) finish(false);
+    });
+    root.addEventListener('pageshow', () => { foreground(); syncSoon(); });
+    root.addEventListener('online', () => { if (screenOpen) void load(true); else syncSoon(); });
+    root.addEventListener('offline', () => { if (screenOpen) void load(true); });
+    root.addEventListener('storage', event => {
+        if (account && event.key?.startsWith(storage.base + encodeURIComponent(account.uid) + ':')) render();
+    });
+
+    root.StudyProgress = { attach, page, start, present, finish, pause: tracker.pause, grade: tracker.grade };
+})(window);

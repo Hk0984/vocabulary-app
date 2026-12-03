@@ -1,0 +1,60 @@
+.learning-dashboard { margin-block: .8rem 1.4rem; font-variant-numeric: tabular-nums; }
+.learning-dashboard [hidden] { display: none !important; }
+.learning-dashboard h3 { margin: 0; font-size: 1.05rem; }
+.learning-dashboard h4 { margin-block: .85rem .4rem; font-size: .93rem; }
+.learning-dashboard p { margin-block: .25rem; }
+.learning-dashboard button { min-height: 44px; width: auto; margin: 0; }
+.learning-dashboard :is(input, select, textarea) {
+    min-width: 0; width: 100%; min-height: 44px; margin: 0;
+    color: var(--text); background: var(--surface);
+    font-size: 1rem; border: var(--study-line); border-radius: 8px; padding: 7px 9px;
+}
+.learning-dashboard textarea { resize: vertical; }
+.learning-dashboard label { display: grid; gap: 4px; min-width: 0; font-size: .88rem; }
+.learning-dashboard a {
+    color: var(--study-accent); min-height: 44px; display: inline-flex; align-items: center; padding-inline: 4px;
+    text-underline-offset: .2em; text-decoration: underline;
+}
+.learning-dashboard :focus-visible { outline: 2px solid var(--study-accent); outline-offset: 2px; }
+.learning-toolbar, .learning-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.learning-toolbar { flex-wrap: wrap; }
+.learning-toolbar.justify-start { justify-content: flex-start; }
+.learning-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.learning-row > span:last-child { white-space: nowrap; flex: none; }
+.learning-section { border-top: var(--study-line); padding-top: .85rem; margin-top: .9rem; }
+.learning-sync { margin-block: .35rem; }
+.learning-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-block: .7rem; }
+.learning-fields > button { justify-self: start; }
+.learning-wide { grid-column: 1 / -1; }
+.learning-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: .6rem 0; }
+.learning-totals > div { min-width: 0; padding: .6rem; border-left: var(--study-line); }
+.learning-totals > div:first-child { border-left: 0; }
+.learning-totals dt, .learning-split { color: var(--muted); font-size: .88rem; }
+.learning-totals dd { margin: .1rem 0 0; font-size: clamp(1.05rem, 4vw, 1.4rem); font-weight: 650; overflow-wrap: anywhere; }
+.learning-dashboard progress {
+    width: 100%; height: .55rem; display: block; margin: .4rem 0; border: 0; border-radius: .5rem;
+    background: var(--surface-subtle); accent-color: var(--study-accent);
+}
+.learning-dashboard progress::-webkit-progress-bar { background: var(--surface-subtle); border-radius: .5rem; }
+.learning-dashboard progress::-webkit-progress-value { background: var(--study-accent); border-radius: .5rem; }
+.learning-dashboard progress::-moz-progress-bar { background: var(--study-accent); border-radius: .5rem; }
+.learning-list, .learning-bars { list-style: none; margin: 0; padding: 0; }
+.learning-list li { border-bottom: var(--study-line); padding: .65rem 0; overflow-wrap: anywhere; }
+.learning-list li:last-child { border-bottom: 0; }
+.learning-note { white-space: pre-wrap; }
+.learning-bars > li {
+    display: grid; grid-template-columns: minmax(6.5rem, 1fr) minmax(1.5rem, 2fr) max-content;
+    align-items: center; gap: .55rem; min-height: 29px; padding: .1rem 0;
+    font-size: .86rem; overflow-wrap: anywhere;
+}
+.learning-bar { height: .45rem; border-radius: .5rem; background: var(--surface-subtle); }
+.learning-bar::before { display: block; content: ''; height: 100%; width: var(--share); background: var(--study-accent); border-radius: inherit; }
+#learningExportPreview { margin-top: .6rem; }
+#learningAdd, .learning-dashboard form button[type="submit"], #learningApply { background: var(--study-accent); color: var(--study-accent-text); }
+#learningGoalForm > button { grid-column: 1 / -1; }
+@media (max-width: 450px) {
+    .learning-fields { grid-template-columns: minmax(0, 1fr); }
+    .learning-fields > button { width: 100%; }
+    #learningAdd { padding-inline: .55rem; }
+    .learning-bars > li { grid-template-columns: minmax(5.6rem, 1fr) minmax(1.4rem, 1.2fr) max-content; }
+}

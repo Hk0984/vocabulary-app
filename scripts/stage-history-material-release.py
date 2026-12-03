@@ -25,6 +25,8 @@ INPUT_NAMES = {'snapshot': ('history-flow-v2.json', 25 * 1024 * 1024), 'qa': ('p
 PASSAGE = re.compile(r'history-flow-v2-content/[a-z][a-z0-9_-]{0,63}\.json')
 HEX = re.compile(r'[0-9a-f]{64}')
 BUILD = re.compile(r'[0-9a-f]{20}')
+# Keep these names recognizable when a rollback builds the shell preceding C-6.
+C6_SHELL_ASSETS = {'study-progress.css', 'study-progress-core.js', 'study-progress-store.js', 'study-progress.js'}
 MAX_ASSET = 32 * 1024 * 1024
 MAX_TOTAL = 96 * 1024 * 1024
 
@@ -51,7 +53,7 @@ def fetch(url, limit, *, token=None):
 def known_assets():
     data = release.run_node(['--input-type=module', '-e',
         "import {WEB_FILES,HISTORY_REVIEW_INDEX} from './scripts/build-web.mjs'; console.log(JSON.stringify([...WEB_FILES,HISTORY_REVIEW_INDEX]));"])
-    return set(json.loads(data)) | {'history-quiz-details.json'}
+    return set(json.loads(data)) | {'history-quiz-details.json'} | C6_SHELL_ASSETS
 
 
 def manifest(data):

@@ -45,6 +45,7 @@
         const count=settings().count;
         const ordered=el('flow_order').value==='registered'?pool:root.HistoryFlow.shuffle(pool);
         active=root.HistoryFlow.session(ordered.slice(0,count==='all'?pool.length:Number(count)));
+        root.StudyProgress?.start('legacy');
         el('flowSettings').hidden=true;el('flowQuiz').hidden=false;el('flowActions').hidden=true;render();
     }
     function render() {
@@ -52,6 +53,7 @@
         const live=()=>active===session&&pageGeneration===page&&session.current===q;
         const container=el('flowChoices');container.replaceChildren();el('flowNext').hidden=true;el('flowExplanation').textContent='';
         if(!q){
+            root.StudyProgress?.finish();
             const s=session.summary;el('flowQuiz').hidden=true;el('flowActions').hidden=false;
             say(`出題数 ${s.total}問／正解 ${s.correct}問／不正解 ${s.incorrect}問／正答率 ${s.accuracy}%`);return;
         }
@@ -59,9 +61,14 @@
             ? q.question.replace(/\{[^{}]+\}/g, token => '（' + (q.blanks.findIndex(blank => token === '{'+blank.id+'}') + 1) + '）')
             : q.question;
         const options=session.options(), selected=[];
+        const blanks = q.type === 'cloze' ? q.blanks.length : 0;
+        root.StudyProgress?.present({ subject: '世界史', material: '世界史の流れ（旧形式）', genre: '世界史の流れ',
+            kind: blanks ? 'long' : 'quiz', format: blanks ? '複数空欄補充' : q.type === 'ordering' ? '並べ替え' : '同時代判定' },
+            { blanks, original: blanks ? q.id : '' });
         const result=(answer, selectedButton)=>{
             if(!live())return;
             const correct=session.submit(answer);if(correct===null)return;
+            root.StudyProgress?.grade(correct, blanks, blanks ? session.lastGrade.points : 0);
             container.querySelectorAll('button').forEach(b=>{b.disabled=true;});
             selectedButton?.classList.add('quiz-selected');
             if (q.type === 'cloze') {
@@ -132,7 +139,7 @@
     document.addEventListener('DOMContentLoaded',()=>{
         el('flowStart').addEventListener('click',start);
         el('flowRetry').addEventListener('click',start);
-        el('flowChange').addEventListener('click',()=>{active=null;el('flowActions').hidden=true;el('flowQuiz').hidden=true;el('flowSettings').hidden=false;update();});
+        el('flowChange').addEventListener('click',()=>{root.StudyProgress?.finish();active=null;el('flowActions').hidden=true;el('flowQuiz').hidden=true;el('flowSettings').hidden=false;update();});
         el('flowSettings').addEventListener('change',()=>{if(master)update();});
     });
 })(window);
