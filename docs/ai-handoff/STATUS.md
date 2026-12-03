@@ -8,10 +8,12 @@
 | --- | --- |
 | Node・Python | Node 196件、Bot 159件成功。JST境界、同一採点の二重計上、背景・無操作、端末記録、再送・競合、削除、CSV、公開資産・Service Workerの検査。 |
 | Auth／Firestore・ループバック | 新規4件、既存6件・改善版10件・長文8件成功。管理用設定、UID・匿名の境界、同一アカウントの2クライアント、過去の版からの更新拒否、既存進捗と長文権限の維持。 |
-| 隔離Chromium | 375・402・1280pxで合成データを使い、通常単語帳、一問一答、旧形式と長文2.0の記録、外部学習の編集・削除、目標、出力、再読み込み後の同期とUID切替を確認。公開データを使った候補の試験2件も成功。教材の遅延取得、旧版→候補の実Worker更新と通信復帰を確認。 |
+| 隔離Chromium | 合成データ22件成功。別実行の候補2件を除き、実Sheets接続1件は未実施。375・402・1280pxで通常単語帳、一問一答、旧形式と長文2.0の記録、外部学習の編集・削除、目標、出力、再読み込み後の同期とUID切替を確認。公開データを使う候補2件、既存の履歴デモのループバックHTTPS／SDK 2件も成功。実Worker更新と通信復帰を確認。 |
 | 本番・実機 | mainへのマージ、Pages公開、Rules適用、同期の本番有効化、iPhone Safari／ホーム画面PWA、実アカウント同期は未実施。 [公開と復旧](../STUDY_PROGRESS.md#公開と復旧)・[実機チェック](IPHONE-CHECKLIST.md#総合学習記録の確認) |
 
 公開候補manifestのSHA-256は `99aa38c33e6c163d1bf94777d7eb299c4865da664e83baf83972dfdea00a27b1`。生成した候補RulesのSHA-256は `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537`。公開前に適用中Rulesを照合し、同期スイッチを無効に保って開始する。 [本番基準の公開記録](https://github.com/Hk0984/vocabulary-app/actions/runs/46978585575)
+
+ソフトウェアの対象コミット `2314649a4969fa8a13e4946add2c826e7e74f36b` で公開なしActionsが成功。成果物ZIPのSHA-256と311ファイルのローカル候補との全バイト一致を確認した。 [Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47025331691)
 
 ## C-5 現行276原文を維持する公開候補（2026-12-03 JST）
 

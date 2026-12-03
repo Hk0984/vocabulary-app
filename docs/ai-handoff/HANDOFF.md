@@ -4,7 +4,7 @@
 
 起点 main `eef87512bf0f249b94aacea4bdc06a21190b48bf`、作業ブランチ `codex/study-progress-management`。PR #14公開後の「学習状況」に、自動時間・外部学習、目標、分析、3形式の出力を追加。通常の採点、既存進捗と長文履歴・弱点分析を従来経路で使用する。新機能の時間・成績は開始後の記録だけを表示する。 [仕様と運用](../STUDY_PROGRESS.md)
 
-ローカル候補 `d7b95f540a5709c9f41c` は311ファイルで、公開中 `b0549f71ebc31e106514` の276原文・859パターンと公開接続設定を保持。新専用Rulesと既存Rulesのエミュレータ、隔離Chromium、Node、Botを確認。次回は適用中Rulesの照合・退避、iPhone実機、個別承認後のRules・Web公開・同期開始を進める。本番の認証、履歴、教材、接続設定には変更を加えていない。 [検証と保留](STATUS.md)・[iPhone確認](IPHONE-CHECKLIST.md#総合学習記録の確認)
+候補 `d7b95f540a5709c9f41c` は公開なしActionsとローカルの311ファイルが全バイト一致。公開中 `b0549f71ebc31e106514` の276原文・859パターンと公開接続設定を保持。新専用Rulesと既存Rulesのエミュレータ、隔離Chromium、Node、Botを確認。次回は適用中Rulesの照合・退避、iPhone実機、個別承認後のRules・Web公開・同期開始を進める。 [Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[検証と保留](STATUS.md)・[iPhone確認](IPHONE-CHECKLIST.md#総合学習記録の確認)
 
 ## C-5 教材276原文との統合（2026-12-03 JST）
 
