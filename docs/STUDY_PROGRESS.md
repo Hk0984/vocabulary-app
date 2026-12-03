@@ -33,6 +33,8 @@
 
 ## 公開と復旧
 
+PR #15はmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` にマージ済み。公開なしActionsで再生成した候補 `c68c1371aada1ea47b80` は、事前に検証した311ファイルすべてと一致した。作業開始時はmainと本番manifestを再確認し、変更があれば候補を照合し直す。 [mainの候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872)・[候補ZIP](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872/artifacts/15683835070)
+
 ### 1. 現行Rulesの確認・退避（本番操作の前に実施）
 
 1. 管理端末で Firebase Console の既存プロジェクト `vocab-app-f6f57` → **Firestore Database → (default) → Rules** を開く。公開履歴から現在有効な版の全文を取得する。編集中の内容とは別に、公開日時と取得できる場合はリリースIDを控える。
@@ -48,7 +50,7 @@ python3 scripts/stage-history-material-release.py backup --base b0549f71ebc31e10
 
 ### 2. 合意した候補Rulesを生成・検証
 
-PR #15のマージ承認後、マージ済みmainを取得する。Node 24とJava 21以上を使用する。BOM、CRLF、末尾改行の有無だけをそろえて退避Rulesを既知の版と比較する。それ以外の差分や権限の差分があれば、生成器は停止する。候補を公開する前に適用中の版を基準に検証をやり直す。
+マージ済みmainを取得する。Node 24とJava 21以上を使用する。BOM、CRLF、末尾改行の有無だけをそろえて退避Rulesを既知の版と比較する。それ以外の差分や権限の差分があれば、生成器は停止する。候補を公開する前に適用中の版を基準に検証をやり直す。
 
 ```sh
 mkdir -p dist
@@ -87,7 +89,7 @@ npm.cmd run test:rules:study
 | `material_qa_sha256` | `c882d7c26523edb4ce2baa12ba55270c30f24f3763496863cb2aa7d52a260810` |
 | `material_quiz_sha256` | 空欄 |
 | `material_base` | `b0549f71ebc31e106514`（現在の公開manifestで再確認） |
-| `material_review_build` | マージ後に照合したC-6候補ID |
+| `material_review_build` | `c68c1371aada1ea47b80` |
 
 `build`・`deploy`・`verify` の成功を確認する。Actionsは旧版の退避、現在のベース照合、新版全ファイルのハッシュ照合を行う。Pagesを開き、長文と通常学習を各1問解き、新画面の同期停止表示と既存学習を確認する。 [公開Actions](https://github.com/Hk0984/vocabulary-app/actions/workflows/web-release.yml)
 

@@ -1,10 +1,16 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-6 mainマージと公開なし再照合（2026-12-03 JST）
+
+承認HEAD `fbec036db9d7fc37bae1ca17093a56860cb5c9dc` をPR #15でmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` にマージ。両ツリーが一致。mainの公開なしActionsが成功し、候補 `c68c1371aada1ea47b80` はmanifestを含む311ファイルが事前候補と全バイト一致。276原文・859パターンを確認した。本番Pagesは `b0549f71ebc31e106514`。 [PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[mainの候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872)
+
+帰宅後は適用中Rulesの全文を退避して基準と照合する。同期設定を無効に保ち、必要な承認後にRulesとPagesを順に適用する。同期開始後にSafari・PWA、同一アカウントの別端末を確認する。Firestore本番操作とPages公開は未実施。 [導入・復旧手順](../STUDY_PROGRESS.md#公開と復旧)・[最終記録](STATUS.md)
+
 ## C-6 本番導入前の最終確認（2026-12-03 JST）
 
 PR #15の前回HEAD `ae98753d0c64b53d83849ac4a57bfff595ad6065` から、ロック・サスペンド時の計測、同期読込の合流、競合解消、通史CSV、目標値、Rules生成と旧版復元を修正した。候補 `c68c1371aada1ea47b80` の311ファイルは276原文、859パターン、既存接続設定を保持。同期無効中の既存学習と端末記録、旧版復元時の307ファイル一致も確認した。 [検証結果](STATUS.md)・[Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)
 
-次は最終HEADのmainマージを個別承認し、マージ後の公開なしActionsで再生成して候補と全ファイルを照合する。本番Rulesの退避と差分確認、同期停止中のRules・Pages適用、同期有効化と実機確認は利用者の管理端末で順に行う。 [帰宅後の操作](../STUDY_PROGRESS.md#公開と復旧)
+マージ・照合の結果と帰宅後の残作業は上記を参照する。 [帰宅後の操作](../STUDY_PROGRESS.md#公開と復旧)
 
 ## C-6 総合学習記録・進捗管理（2026-12-03 JST）
 
