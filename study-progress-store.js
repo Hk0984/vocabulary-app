@@ -103,7 +103,7 @@
             || a.time - b.time || a.payload.mutation.localeCompare(b.payload.mutation));
         const operationKey = op => key('op', op.payload.mutation);
         const conflictKey = (type, id) => key('conflict', type + ':' + id);
-        let working, state = 'idle', unsentError = false;
+        let working, reading, state = 'idle', unsentError = false;
 
         function items(type, includeDeleted = false) {
             const records = new Map(values(type).map(row => [row.id, row]));
@@ -127,9 +127,11 @@
         function resolve(type, id, keep) {
             const server = local.get(conflictKey(type, id));
             if (!server) return;
+            const cached = local.get(key(type, id));
+            const remote = server.row && cached?.revision > server.row.revision ? cached : server.row;
             const localValue = pending().filter(op => op.type === type && op.id === id).at(-1)?.payload;
             discard(type, id);
-            if (server.row) local.set(key(type, id), server.row);
+            if (remote) local.set(key(type, id), remote);
             else local.delete(key(type, id));
             local.delete(conflictKey(type, id));
             if (keep && localValue) {
@@ -167,28 +169,32 @@
             return working;
         }
 
+        async function sendPending() {
+            unsentError = true;
+            const unblocked = () => pending().filter(op => !local.get(conflictKey(op.type, op.id)));
+            for (let batch = unblocked(); batch.length; batch = unblocked()) {
+                for (const op of batch) {
+                    if (!current() || !online()) return;
+                    if (!local.get(operationKey(op)) || local.get(conflictKey(op.type, op.id))) continue;
+                    const result = await backend.write(op);
+                    if (!current()) return;
+                    if (Object.hasOwn(result, 'conflict')) {
+                        local.set(conflictKey(op.type, op.id), { type: op.type, id: op.id, row: result.conflict });
+                    } else {
+                        local.set(key(op.type, op.id), result.saved);
+                        local.delete(operationKey(op));
+                    }
+                }
+            }
+            unsentError = false;
+        }
+
         function flush() {
             if (!pending().length) return working ?? Promise.resolve();
             return guarded(async () => {
-                unsentError = true;
                 if (!await enabled()) return;
-                const unblocked = () => pending().filter(op => !local.get(conflictKey(op.type, op.id)));
-                for (let batch = unblocked(); batch.length; batch = unblocked()) {
-                    for (const op of batch) {
-                        if (!current() || !online()) { state = 'offline'; return; }
-                        if (!local.get(operationKey(op)) || local.get(conflictKey(op.type, op.id))) continue;
-                        const result = await backend.write(op);
-                        if (!current()) return;
-                        if (Object.hasOwn(result, 'conflict')) {
-                            local.set(conflictKey(op.type, op.id), { type: op.type, id: op.id, row: result.conflict });
-                        } else {
-                            local.set(key(op.type, op.id), result.saved);
-                            local.delete(operationKey(op));
-                        }
-                    }
-                }
-                unsentError = false;
-                state = 'ready';
+                await sendPending();
+                state = online() ? 'ready' : 'offline';
             });
         }
 
@@ -202,12 +208,23 @@
             }
         }
 
-        async function load(ranges) {
-            await flush();
+        function load(ranges) {
+            if (reading && ranges.every(([from, to]) => reading.ranges.some(([a, b]) => a <= from && b >= to))) {
+                return reading.promise;
+            }
+            const request = { ranges, promise: read(ranges).finally(() => { if (reading === request) reading = undefined; }) };
+            reading = request;
+            return request.promise;
+        }
+
+        async function read(ranges) {
             while (working) await working;
             let partial = true;
             await guarded(async () => {
                 if (!await enabled()) return;
+                try { await sendPending(); }
+                catch (_) { /* Still try to show remote records while the outbox remains pending. */ }
+                if (!check()) return;
                 const [results, goals] = await Promise.all([
                     Promise.all(ranges.map(([from, to]) => backend.list(from, to))), backend.goals()
                 ]);

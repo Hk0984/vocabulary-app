@@ -1300,6 +1300,16 @@ test('learning dashboard records external and app study, restores the outbox and
     await waitFor(visible(home), 'The shared home was not available');
     await click(progress);
     await waitFor(visible('#learningAccount'), 'The dashboard did not open for a registered user');
+    await waitFor(`${node('#learningSyncStatus')}.textContent.includes('同期は現在利用できません')`, 'The disabled setting was not shown');
+    await click(home);
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings could not load with sync disabled');
+    await click('#beginStudyButton');
+    await click('#choices button');
+    await waitFor(enabled('#nextButton'), 'Vocabulary did not grade with sync disabled');
+    await click('#studyPage .study-toolbar button:first-child');
+    await click(progress);
+    await waitFor(`${node('#learningRecent')}.textContent.includes('英単語・熟語')`, 'Disabled sync did not preserve a local attempt');
     await evaluate("learningNetwork(false); dispatchEvent(new Event('offline'))");
     const write = async (days, subject, material, minutes, score, note = '') => {
         await click('#learningAdd');
@@ -1335,7 +1345,7 @@ test('learning dashboard records external and app study, restores the outbox and
     })()`);
     await click('#learningSubjectGoal button[type=submit]');
     await click('#learningGoalEditor summary');
-    assert.match(await content('#learningTotals'), /65分/);
+    assert.match(await content('#learningTotals'), /65(?:\.\d)?分/);
     assert.match(await content('#learningGoalList'), /残り 25分/);
     assert.match(await content('#learningSyncStatus'), /オフライン/);
     assert.ok(await noOverflow());
@@ -1346,7 +1356,7 @@ test('learning dashboard records external and app study, restores the outbox and
     await evaluate("document.getElementById('learningPeriod').value='90'; document.getElementById('learningPeriod').dispatchEvent(new Event('change')); document.getElementById('learningScoreGroup').value='materials'; document.getElementById('learningScoreGroup').dispatchEvent(new Event('change'))");
     assert.match(await content('#learningBreakdown'), /科目別/);
     assert.match(await content('#learningScores'), /83%/);
-    assert.doesNotMatch(await content('#learningScores'), /（0%）/);
+    assert.doesNotMatch(await content('#learningScores'), /授業プリント・宋/);
     await click('#learningExport summary');
     await click('[data-format=text]');
     const report = await evaluate("document.getElementById('learningExportText').value");

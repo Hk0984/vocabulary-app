@@ -19,7 +19,9 @@
     let owner = core.id();
     try {
         const tab = local('sessionStorage');
-        owner = tab?.getItem(storage.base + 'tab') ?? owner;
+        if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+            owner = tab?.getItem(storage.base + 'tab') ?? owner;
+        }
         tab?.setItem(storage.base + 'tab', owner);
     } catch (_) { /* Recovery can still use the durable draft if available. */ }
     const studyPages = { vocabulary: 'studyPage', qa: 'historyPage', flow: 'flowV2Page', legacy: 'flowPage' };
@@ -106,7 +108,8 @@
     }
 
     function recentEntry() {
-        return account?.store.items(recordType).filter(row => row.source === 'manual').sort(byDate)[0];
+        return account?.store.items(recordType).filter(row => row.source === 'manual')
+            .sort((a, b) => (b.loggedAt ?? 0) - (a.loggedAt ?? 0) || byDate(a, b))[0];
     }
 
     function refreshOptions(records) {
@@ -356,7 +359,7 @@
         if (!account || pageId !== studyPages[channel]) return;
         finish();
         tracker.start(channel);
-        timer = setInterval(() => tracker.tick(), 10_000);
+        timer = setInterval(() => { foreground(); tracker.tick(); }, core.CAPTURE_INTERVAL);
     }
 
     function present(meta, options) {
@@ -552,6 +555,8 @@
         document.addEventListener(event, tracker.interact, { capture: true, passive: true });
     }
     document.addEventListener('visibilitychange', foreground);
+    document.addEventListener('freeze', () => tracker.foreground(false));
+    document.addEventListener('resume', foreground);
     root.addEventListener('blur', () => tracker.foreground(false));
     root.addEventListener('focus', () => { foreground(); if (screenOpen) void load(); else syncSoon(); });
     root.addEventListener('pagehide', event => {

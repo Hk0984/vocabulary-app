@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import '../study-progress-core.js';
 import '../study-progress-store.js';
+import { buildStudyProgressRules } from '../scripts/build-study-progress-rules.mjs';
 
 const core = globalThis.StudyProgressCore;
 const { store } = globalThis.StudyProgressStorage;
@@ -26,7 +28,9 @@ function fakeCloud() {
         allowed: true,
         loseAck: false,
         savedWrites: 0,
-        async enabled() { return fixture.allowed; },
+        flagReads: 0,
+        listReads: 0,
+        async enabled() { fixture.flagReads++; return fixture.allowed; },
         async write({ type, id, payload }) {
             const remote = db[type].get(id);
             if (remote?.mutation === payload.mutation) return { saved: remote };
@@ -38,6 +42,7 @@ function fakeCloud() {
         },
         async goals() { return [...db.goal.values()].filter(row => !row.deleted); },
         async list(from, to) {
+            fixture.listReads++;
             return { records: [...db.record.values()].filter(row => row.day >= from && row.day <= to), partial: false };
         }
     };
@@ -67,8 +72,7 @@ test('counts active time across JST midnight, pauses hidden and idle time, and r
     tracker.foreground(false);
     advance(300_000);
     tracker.foreground(true);
-    advance(180_000);
-    tracker.tick();
+    for (let step = 0; step < 18; step++) { advance(10_000); tracker.tick(); }
     tracker.interact();
     advance(5_000);
     tracker.pause();
@@ -91,6 +95,33 @@ test('counts active time across JST midnight, pauses hidden and idle time, and r
     assert.equal(today.slots, 2);
     assert.equal(yesterday.sessionId, today.sessionId);
     assert.notEqual(yesterday.id, today.id);
+});
+
+test('suspended timers and clock jumps exclude elapsed time without losing short interactions', () => {
+    let wall = dated('2026-11-30T12:00:00'), monotonic = 0;
+    const tracker = core.recorder({ wall: () => wall, monotonic: () => monotonic });
+    tracker.start('flow');
+    tracker.present(meta, { blanks: 2 });
+    for (let step = 0; step < 100; step++) {
+        monotonic = (step + 1) / 2;
+        wall = dated('2026-11-30T12:00:00') + Math.floor(monotonic);
+        tracker.interact();
+    }
+    wall += 300_000;
+    monotonic += 300_000;
+    tracker.tick();
+    wall += 300_000;
+    monotonic += 50;
+    tracker.foreground(false);
+    tracker.foreground(true);
+    wall += 1000;
+    monotonic += 1000;
+    tracker.grade(true, 2, 2);
+    tracker.grade(true, 2, 2);
+    const [row] = tracker.finish();
+    assert.equal(row.activeMs, 1050);
+    assert.equal(row.answered, 1);
+    assert.equal(row.correct, 1);
 });
 
 test('one original with two different patterns stays separate from blanks and quiz results', () => {
@@ -124,6 +155,15 @@ test('exports selected records only, neutralizes CSV formulas and leaves notes o
     assert.match(core.exportReport(report, goals, 'csv'), /"'=1\+1"/);
     assert.match(core.exportReport(report, goals, 'csv'), /非公開メモ/);
     assert.doesNotMatch(core.exportReport(report, goals, 'text'), /非公開メモ|（0%/u);
+});
+
+test('reading counts survive CSV export and the last seconds of a target are still shown', () => {
+    const record = { ...raw(), source: 'app', kind: 'reading', offered: 3, originals: 2, format: '通史' };
+    const report = core.summarize([record], day, day);
+    assert.match(core.exportReport(report, [], 'csv'), /"通史","30","3","","","","2"/u);
+    const goal = core.goalProgress({ scope: 'daily', minutes: 1 }, 59_999);
+    assert.equal(goal.remainingMinutes, 0.1);
+    assert.equal(goal.rate, 99);
 });
 
 test('UID-specific offline persistence survives reload, lost acknowledgements and disabled sync', async () => {
@@ -180,7 +220,11 @@ test('competing edits surface a conflict; explicit resolution or deletion preser
     a.save('record', { ...row, note: '古い画面の編集' }, false, 2);
     await a.flush();
     assert.equal(a.status().conflicts[0].row.note, 'second device');
+    b.save('record', { ...row, note: '更新版' });
+    await b.flush();
+    await a.load([[day, day]]);
     a.resolve('record', row.id, false);
+    assert.equal(a.items('record')[0].note, '更新版');
     a.save('record', a.items('record')[0], true);
     await a.flush();
     await b.load([[day, day]]);
@@ -207,4 +251,22 @@ test('only the owning restored tab recovers a checkpoint and completion is idemp
     assert.equal(b.status().pending, 1);
     await b.flush();
     assert.equal(backend.savedWrites, 1);
+});
+
+test('sync and overlapping views share one setting read and one record query', async () => {
+    const backend = fakeCloud();
+    const local = store({ storage: new MemoryStorage(), uid: 'alice', backend, online: () => true });
+    local.save('record', raw());
+    await Promise.all([local.load([[day - 29, day]]), local.load([[day - 6, day]])]);
+    assert.equal(backend.flagReads, 1);
+    assert.equal(backend.listReads, 1);
+    assert.equal(backend.savedWrites, 1);
+    assert.equal(local.status().pending, 0);
+});
+
+test('Rules verification accepts Windows line endings and rejects permission differences', async () => {
+    const base = await readFile(new URL('../docs/firestore.history-release.rules', import.meta.url), 'utf8');
+    const windows = '\ufeff' + base.trimEnd().replaceAll('\n', '\r\n');
+    assert.equal(await buildStudyProgressRules(windows), await buildStudyProgressRules(base));
+    await assert.rejects(buildStudyProgressRules(base.replace('request.auth != null', 'true')), /do not match/);
 });

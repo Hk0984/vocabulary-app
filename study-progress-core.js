@@ -4,6 +4,8 @@
     const DAY = 864e5;
     const JST = 9 * 36e5;
     const IDLE = 90_000;
+    const CAPTURE_INTERVAL = 10_000;
+    const MAX_SAMPLE_GAP = 3 * CAPTURE_INTERVAL;
     const subjects = ['英語', '数学', '国語', '世界史', '理科', 'その他'];
     const counts = ['offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect'];
     const metrics = ['activeMs', ...counts];
@@ -50,8 +52,12 @@
         const snapshot = () => [...groups.values()].filter(useful).map(row => ({ ...row }));
         function sample() {
             if (!run) return;
-            const now = monotonic();
-            let remaining = active && current ? Math.floor(Math.max(0, Math.min(now, touched + IDLE) - cursor)) : 0;
+            const now = Math.floor(monotonic());
+            const wallNow = wall();
+            const gap = now - cursor;
+            // A missed heartbeat or a wall/monotonic clock jump cannot identify foreground study.
+            const continuous = gap >= 0 && gap <= MAX_SAMPLE_GAP && Math.abs(wallNow - wallAt - gap) <= CAPTURE_INTERVAL;
+            let remaining = active && current && continuous ? Math.max(0, Math.min(now, touched + IDLE) - cursor) : 0;
             let at = wallAt;
             while (remaining > 0) {
                 const day = dayOf(at);
@@ -63,7 +69,7 @@
                 remaining -= elapsed;
             }
             cursor = now;
-            wallAt = wall();
+            wallAt = wallNow;
         }
 
         function keep() {
@@ -100,7 +106,7 @@
             }
             current = { row, meta, blanks, graded: false };
             active = foreground;
-            touched = cursor = monotonic();
+            touched = cursor = Math.floor(monotonic());
             wallAt = at;
             keep();
         }
@@ -179,11 +185,12 @@
     }
 
     function goalProgress(goal, actualMs, multiplier = 1) {
-        const targetMinutes = Math.round(goal.minutes * multiplier * 10) / 10;
+        const targetMs = goal.minutes * multiplier * 60_000;
+        const targetMinutes = times(targetMs);
         const actual = times(actualMs);
         return { label: goal.name || (goal.scope === 'daily' ? '1日' : '1週間'), targetMinutes, actualMinutes: actual,
-            remainingMinutes: Math.round(Math.max(0, targetMinutes - actual) * 10) / 10,
-            rate: targetMinutes ? Math.round(actualMs / (targetMinutes * 600)) : null };
+            remainingMinutes: Math.ceil(Math.max(0, targetMs - actualMs) / 6000) / 10,
+            rate: targetMs ? Math.floor(actualMs / targetMs * 100 + Number.EPSILON) : null };
     }
 
     const localTime = time => Number.isFinite(time) ? new Date(time + JST).toISOString().replace('T', ' ').slice(0, 19) : '';
@@ -221,10 +228,11 @@
                 ...report.outcomes.flatMap(([, row]) => Object.entries(row.kinds).map(([kind, score]) => '- ' + outcomeText(kind, score))),
                 '目標', ...goals.map(goal => `- ${goal.label} ${goal.actualMinutes}/${goal.targetMinutes}分（${goal.rate}%、残り${goal.remainingMinutes}分）`)].join('\n');
         }
-        const lines = [['種別', '日付・項目', '科目', '教材', 'ジャンル', '単元', '形式', '分', '出題', '解答', '正答・完答',
+        const lines = [['種別', '日付・項目', '科目', '教材', 'ジャンル', '単元', '形式', '分', '出題・閲覧', '解答', '正答・完答',
             '正答率%', '原文数', '空欄出題', '空欄解答', '空欄正答', '空欄正答率%', '開始JST', '終了JST', 'セッションID', 'メモ', '目標分', '残り分', '達成率%']];
-        const stats = (kind, row) => [row.offered, row.answered, row.correct, accuracy(row.correct, row.answered),
-            ...(kind === 'long' ? [row.originals, row.slotOffered, row.slots, row.slotCorrect, accuracy(row.slotCorrect, row.slots)] : [])];
+        const stats = (kind, row) => kind === 'reading' ? [row.offered, '', '', '', row.originals] :
+            [row.offered, row.answered, row.correct, accuracy(row.correct, row.answered),
+                ...(kind === 'long' ? [row.originals, row.slotOffered, row.slots, row.slotCorrect, accuracy(row.slotCorrect, row.slots)] : [])];
         const rangeLabel = report.from + '〜' + report.to;
         lines.push(['合計', rangeLabel, '', '', '', '', '', times(report.total.activeMs)],
             ['アプリ内', rangeLabel, '', '', '', '', '', times(report.total.app)],
@@ -234,7 +242,7 @@
             for (const [name, value] of rows) {
                 lines.push([group, name, '', '', '', '', '', times(value.activeMs)]);
                 for (const [kind, row] of Object.entries(value.kinds)) {
-                    if (kind === 'reading' || kind === 'manual' && !row.offered) continue;
+                    if (kind === 'manual' && !row.offered) continue;
                     lines.push([group + '成績', name, '', '', '', '', kinds[kind], times(row.activeMs), ...stats(kind, row)]);
                 }
             }
@@ -244,7 +252,7 @@
                 goal.targetMinutes, goal.remainingMinutes, goal.rate]);
         }
         for (const row of records) {
-            const values = row.kind === 'reading' || row.kind === 'manual' && !row.offered ? [] : stats(row.kind, row);
+            const values = row.kind === 'manual' && !row.offered ? [] : stats(row.kind, row);
             lines.push([row.source === 'app' ? 'アプリ内記録' : '外部記録', dateOf(row.day), row.subject, row.material, row.genre, row.unit,
                 row.format, times(row.activeMs), ...Array.from({ length: 9 }, (_, i) => values[i] ?? ''),
                 localTime(row.startedAt), localTime(row.endedAt), row.sessionId, row.note]);
@@ -257,6 +265,6 @@
         return '\uFEFF' + lines.map(row => Array.from({ length: lines[0].length }, (_, index) => cell(row[index])).join(',')).join('\r\n') + '\r\n';
     }
 
-    root.StudyProgressCore = { DAY, IDLE, subjects, kinds, dayOf, dateOf, startOf, monday, month, parseDay, label, id, empty,
+    root.StudyProgressCore = { DAY, IDLE, CAPTURE_INTERVAL, subjects, kinds, dayOf, dateOf, startOf, monday, month, parseDay, label, id, empty,
         times, vocabulary, recorder, ranges, summarize, goalProgress, formatAccuracy, outcomeText, exportReport };
 })(globalThis);
