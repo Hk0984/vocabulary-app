@@ -47,6 +47,7 @@
 | DEC-041・2026-12-03 | C-6のUID別パスを既存進捗・長文履歴から分離する。外部記録と目標は版番号で更新し、競合の採用内容は本人が選ぶ。同期の初期状態は停止とし、新機能の送信保留だけを対象にする。 | C-6 [保存と公開](../STUDY_PROGRESS.md#保存同期権限) |
 | DEC-042・2026-12-03 | 計測確認が30秒を超えて途切れた区間は学習時間から外し、無操作90秒の判定は維持する。Rulesの基準照合ではBOM、CRLF、末尾改行だけを正規化し、他の差異で停止する。 | C-6 [計測と導入](../STUDY_PROGRESS.md) |
 | DEC-043・2026-12-03 | PR #15の指定HEADをmainへマージし、公開なしで311ファイルの同一性を確認した。本番Rules、同期設定、Pagesの反映は利用者の帰宅後に行う。 | C-6 [候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872)・[導入手順](../STUDY_PROGRESS.md#公開と復旧) |
+| DEC-044・2026-12-03 | 利用者による本番Rulesの適用と同期停止を前提に、個別承認されたC-6のPages候補だけを公開した。同期は `false` のまま維持する。 | C-6 [公開Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47099758177)・[検証](STATUS.md) |
 
 `codex/history-flow-v2` の起点は `63b078042cf4effaae5b347e6edd8e8f575fa74f`。Phase 0の確認に基づく決定を上表に記録した。今回の指示で承認された作業ブランチへの共有とDraft PRを使用する。管理用の履歴・出典を含む教材の登録、公開接続、Firestoreの変更、実機確認用の外部配信は個別の結果と承認に従う。 [STATUS.md](STATUS.md)
 

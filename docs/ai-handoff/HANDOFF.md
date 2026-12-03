@@ -1,5 +1,11 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-6 Pages本番公開・同期停止（2026-12-03 JST）
+
+承認済み `c68c1371aada1ea47b80` をmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` から公開。manifestを含む311ファイルが承認候補と一致し、276原文・859パターンと既存の認証・履歴経路・接続設定を維持した。 [本番Pages](https://hk0984.github.io/vocabulary-app/)・[公開Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47099758177)・[検証](STATUS.md)
+
+本番Rulesの退避・照合・適用と、`studyProgressSettings/global.enabled` の boolean `false` は利用者が実施済み。今回のPages公開でFirestoreへの追加操作は行っていない。オンラインの隔離Chromiumでは、同期停止中の既存学習と端末内記録を模擬アカウントで確認。実機Safari・PWAと実アカウントの端末間同期は別途確認する。 [実機確認](IPHONE-CHECKLIST.md#総合学習記録の確認)・[復旧手順](../STUDY_PROGRESS.md#公開と復旧)
+
 ## C-6 mainマージと公開なし再照合（2026-12-03 JST）
 
 承認HEAD `fbec036db9d7fc37bae1ca17093a56860cb5c9dc` をPR #15でmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` にマージ。両ツリーが一致。mainの公開なしActionsが成功し、候補 `c68c1371aada1ea47b80` はmanifestを含む311ファイルが事前候補と全バイト一致。276原文・859パターンを確認した。本番Pagesは `b0549f71ebc31e106514`。 [PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[mainの候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872)

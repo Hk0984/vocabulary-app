@@ -1,5 +1,13 @@
 # 現在の状態
 
+## C-6 本番公開とオンライン照合（2026-12-03 JST）
+
+承認対象はmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` の `c68c1371aada1ea47b80`。公開なしActionsの成果物311ファイルと承認候補の一致、公開前のPages `b0549f71ebc31e106514`、旧版307ファイルの退避を確認した。正式公開Actionsの `build`・`deploy`・`verify` が成功。 [本番Pages](https://hk0984.github.io/vocabulary-app/)・[公開Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47099758177)
+
+- 本番から取得した全311ファイルは承認候補と一致。manifest SHA-256は `9c3fe37a3e27b7d9b23a9e2a8f2607a5e31861e1ee74abfc7b6fe5280ef05e3d`。原文276件・859パターン、カタログ、旧教材、接続設定、既存認証・履歴経路を照合した。
+- 実際のPages資産を使う隔離Chromium 2件成功。新Service Worker、混合出題・採点・誤答復習、通常学習、学習状況、同期停止時の端末内記録を確認した。Sheetsの公開データは再生し、認証・Firestoreはモックを利用した。実アカウントの同期とiPhone Safari・PWAは未実施。
+- 本番Rulesの退避・照合・適用と、`studyProgressSettings/global.enabled` の boolean `false`、既存学習の正常動作は利用者報告。今回の作業範囲はPages公開で、Firestoreへの追加操作は行っていない。 [復旧手順](../STUDY_PROGRESS.md#公開と復旧)
+
 ## C-6 mainマージ後の公開候補確定（2026-12-03 JST）
 
 PR #15の承認HEAD `fbec036db9d7fc37bae1ca17093a56860cb5c9dc` はmain `99aeeaaabbceee71a9a09b4998f8a489ded63183` にマージ済み。承認HEADとmainのツリーは一致。公開なしActionsの `build` が成功し、`deploy`・本番照合ジョブはスキップされた。 [PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)・[mainの候補Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/47029161872)
