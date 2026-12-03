@@ -54,6 +54,7 @@
     }
 
     function view(name, message = '') {
+        if (!name) root.StudyProgress?.pause();
         renderVersion += 1;
         for (const stage of ['Settings', 'Reading', 'Work', 'Summary']) node(stage).hidden = stage !== name;
         document.body.classList.toggle('study-active', name === 'Work' || name === 'Reading');
@@ -297,6 +298,7 @@
     }
 
     function clearStudyView() {
+        root.StudyProgress?.finish();
         reading = undefined;
         run = undefined;
         exerciseState = undefined;
@@ -393,6 +395,7 @@
             }
             node('ReadingText').append(...notes);
             view('Reading');
+            logStudy(entry, 'reading', '通史');
             focus(node('ReadingTitle'));
         } catch (_) {
             if (isCurrent(version)) loadFailed('長文を読み込めませんでした。接続を確認してください。', readCurrent);
@@ -405,6 +408,7 @@
         const entries = orderEntries(available, filters.order).slice(0, filters.count === 'all' ? available.length : Number(filters.count));
         if (!entries.length) return;
         reading = { entries, index: 0, filters };
+        root.StudyProgress?.start('flow');
         readCurrent();
     }
 
@@ -435,6 +439,7 @@
         if (!chosen.length) return;
         reading = undefined;
         run = { plan: chosen, filters, mode, index: 0, completed: [] };
+        root.StudyProgress?.start('flow');
         loadExercise();
     }
 
@@ -493,6 +498,13 @@
         node('Review').hidden = true;
     }
 
+    function logStudy(entry, kind, format, blanks = 0) {
+        const unit = catalog.units.find(item => item.id === entry.unit_id)?.title;
+        root.StudyProgress?.present({ kind, format, subject: '世界史',
+            material: entry.type ? '世界史の流れ（旧形式）' : '世界史の流れ 2.0', genre: '世界史の流れ', unit },
+            { blanks, original: kind === 'quiz' ? '' : studyKey(entry) });
+    }
+
     function renderSegments(target, segments, makeBlank) {
         let paragraph = element('p');
         target.replaceChildren(paragraph);
@@ -539,6 +551,9 @@
         node('BlankNav').replaceChildren(...navigation);
         selectBlank(exercise.blanks[0]);
         view('Work');
+        const types = new Set(exercise.blanks.map(blank => blank.format === 'choice' &&
+            isCausalAttribute(exerciseState.attributes.get(blank.id) ?? '') ? 'causal' : blank.format));
+        logStudy(run.plan[run.index].entry, 'long', types.size === 1 ? formatLabels[[...types][0]] : '混合形式', exercise.blanks.length);
         focus(node('WorkTitle'));
     }
 
@@ -689,6 +704,7 @@
         choices.replaceChildren(...options.map(item => button(item.text, 'choice', event => {
             if (state !== exerciseState || state.grade) return;
             const perfect = session.submit(item.id);
+            root.StudyProgress?.grade(perfect);
             state.grade = { perfect };
             const answer = options.find(option => option.id === entry.answer).text;
             attempts.set(studyKey(entry), { perfect });
@@ -706,6 +722,7 @@
             node('FFeedback').scrollIntoView({ block: 'nearest' });
         })));
         view('Work');
+        logStudy(entry, 'quiz', '同時代判定');
         focus(node('WorkTitle'));
     }
 
@@ -721,6 +738,7 @@
         node('OrderFeedback').textContent = '';
         renderOrdering();
         view('Work');
+        logStudy(entry, 'quiz', '並べ替え');
         focus(node('WorkTitle'));
     }
 
@@ -777,7 +795,7 @@
         const perfect = session.submit(ordered.map(item => item.id));
         if (perfect === null) return;
         exerciseState.grade = { perfect };
-        exerciseState.grade = { perfect };
+        root.StudyProgress?.grade(perfect);
         attempts.set(studyKey(entry), { perfect });
         run.completed.push({ entry, perfect, correct: Number(perfect), total: 1,
             correction: entry.answer.map(id => entry.events.find(event => event.id === id).text).join(' → ') });
@@ -939,6 +957,7 @@
         const grade = state.legacy ? gradeLegacyCloze(state) : root.HistoryFlowV2.grade(state.exercise, state.answers);
         if (!grade) return;
         state.grade = grade;
+        root.StudyProgress?.grade(grade.perfect, grade.total, grade.correct);
         const { entry } = run.plan[run.index];
         attempts.set(studyKey(entry), { perfect: grade.perfect, missedBlankIds: grade.results.filter(result => !result.correct).map(result => result.id) });
         run.completed.push({ entry, perfect: grade.perfect, correct: grade.correct, total: grade.total, correction: grade.results.filter(result => !result.correct).map(result => result.answer).join(' ／ '), formats: grade.results.map((result, index) => {
@@ -1154,6 +1173,7 @@
             return;
         }
         const perfect = run.completed.filter(result => result.perfect).length;
+        root.StudyProgress?.finish();
         const cloze = run.completed.filter(result => result.formats);
         const slots = cloze.reduce((sum, result) => sum + result.total, 0);
         const correct = cloze.reduce((sum, result) => sum + result.correct, 0);

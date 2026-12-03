@@ -1,0 +1,106 @@
+    // Study progress candidate. The administrator switch is off until explicitly enabled.
+    match /studyProgressSettings/global {
+      allow get: if passwordSignedIn();
+    }
+
+    function studyProgressOwner(uid) {
+      return passwordSignedIn() && request.auth.uid == uid && studyProgressEnabled();
+    }
+
+    function studyProgressEnabled() {
+      let config = get(/databases/$(database)/documents/studyProgressSettings/global).data;
+      return config is map && config.keys().hasOnly(['enabled']) && config.enabled == true;
+    }
+
+    function studyCount(value, min, max) {
+      return value is int && value >= min && value <= max;
+    }
+
+    function studyText(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function studyToken(value) {
+      return value is string && value.matches('^[a-f0-9]{32}$');
+    }
+
+    function studyDay(value) {
+      return studyCount(value, 10957, 84005);
+    }
+
+    function studyVersion(d) {
+      return studyCount(d.revision, 1, 1000000) && studyToken(d.mutation);
+    }
+
+    function studyScores(d) {
+      return studyCount(d.offered, 0, 100000) && studyCount(d.answered, 0, d.offered)
+        && studyCount(d.correct, 0, d.answered)
+        && studyCount(d.originals, 0, d.offered)
+        && studyCount(d.slotOffered, 0, 1200000) && studyCount(d.slots, 0, d.slotOffered)
+        && studyCount(d.slotCorrect, 0, d.slots);
+    }
+
+    function studyCommon(d) {
+      return studyVersion(d) && studyDay(d.day) && studyText(d.subject, 1, 40)
+        && studyText(d.material, 1, 80) && studyText(d.genre, 1, 80)
+        && studyText(d.unit, 0, 80) && studyText(d.format, 1, 40) && studyScores(d);
+    }
+
+    function studyApp(d, recordId) {
+      return d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
+          'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect',
+          'sessionId', 'startedAt', 'endedAt'])
+        && studyCommon(d) && d.source == 'app' && d.mutation == recordId && studyToken(d.sessionId)
+        && studyCount(d.activeMs, 0, 86400000) && (d.activeMs > 0 || d.offered > 0)
+        && studyCount(d.startedAt, d.day * 86400000 - 32400000, (d.day + 1) * 86400000 - 32400001)
+        && studyCount(d.endedAt, d.startedAt, 7258118400000)
+        && ((d.kind == 'long' && d.slotOffered >= d.offered * 2 && d.slotOffered <= d.offered * 12
+             && d.slots >= d.answered * 2 && d.slots <= d.answered * 12)
+          || (d.kind in ['quiz', 'reading'] && d.slotOffered == 0
+             && ((d.kind == 'quiz' && d.originals == 0) || (d.kind == 'reading' && d.answered == 0))));
+    }
+
+    function studyManual(d) {
+      return d.source == 'manual' && (
+        (d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'deleted'])
+          && d.deleted == true && studyVersion(d) && studyDay(d.day))
+        || (d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
+            'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect', 'note', 'loggedAt'])
+          && studyCommon(d) && d.kind == 'manual' && d.genre == '外部学習' && d.unit == '' && d.format == '外部学習'
+          && studyCount(d.activeMs, 60000, 86400000) && d.activeMs % 60000 == 0
+          && d.originals == 0 && d.slotOffered == 0 && studyText(d.note, 0, 1000)
+          && studyCount(d.loggedAt, 946684800000, 7258118400000)));
+    }
+
+    function studyGoal(d, goalId) {
+      return studyVersion(d) && d.deleted is bool && (
+        (d.keys().hasOnly(['revision', 'mutation', 'deleted']) && d.deleted
+          && studyToken(goalId))
+        || (d.keys().hasOnly(['revision', 'mutation', 'deleted', 'scope', 'name', 'minutes']) && !d.deleted
+          && ((d.scope == 'daily' && goalId == 'daily' && d.name == '' && studyCount(d.minutes, 0, 1440))
+            || (d.scope == 'weekly' && goalId == 'weekly' && d.name == '' && studyCount(d.minutes, 0, 10080))
+            || (d.scope == 'subject' && studyToken(goalId) && studyText(d.name, 1, 40)
+               && studyCount(d.minutes, 0, 10080)))));
+    }
+
+    match /users/{uid}/studyProgressRecords/{recordId} {
+      allow get: if studyProgressOwner(uid);
+      allow list: if studyProgressOwner(uid) && request.query.limit <= 200;
+      allow create: if studyProgressOwner(uid) && studyToken(recordId)
+        && request.resource.data.revision == 1
+        && (studyApp(request.resource.data, recordId)
+          || (studyManual(request.resource.data) && !('deleted' in request.resource.data)));
+      allow update: if studyProgressOwner(uid) && resource.data.source == 'manual' && studyManual(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.mutation != resource.data.mutation;
+    }
+
+    match /users/{uid}/studyProgressGoals/{goalId} {
+      allow get: if studyProgressOwner(uid);
+      allow list: if studyProgressOwner(uid) && request.query.limit <= 50;
+      allow create: if studyProgressOwner(uid) && studyGoal(request.resource.data, goalId)
+        && request.resource.data.revision == 1 && !request.resource.data.deleted;
+      allow update: if studyProgressOwner(uid) && studyGoal(request.resource.data, goalId)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.mutation != resource.data.mutation;
+    }

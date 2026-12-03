@@ -218,10 +218,12 @@ function showPage(pageId) {
             home.style.display = "";
         }
 
+        window.StudyProgress?.page('homePage');
         return;
     }
 
     target.style.display = "";
+    window.StudyProgress?.page(pageId);
 
     if (pageId === "sheetPage") renderSheetList();
 
@@ -1590,6 +1592,7 @@ function beginStudy() {
 
 
     showPage("studyPage");
+    window.StudyProgress?.start('vocabulary');
 
     updateSelectedSheetName();
 
@@ -1630,6 +1633,8 @@ function showQuestion() {
             [currentWord, currentDisplayMeaning]
         ]);
     }
+    window.StudyProgress?.present({ kind: 'quiz', subject: window.StudyProgressCore.vocabulary(selectedSheet),
+        material: selectedSheet, genre: selectedSheet, format: studySettings.format === 'frontToBack' ? '選択（表→裏）' : '選択（裏→表）' });
 
 
     updateSelectedSheetName();
@@ -2134,6 +2139,7 @@ async function answerQuestion(
     // --------------------------------------------------------
 
     sessionAnswered++;
+    window.StudyProgress?.grade(isCorrect);
 
 
     if (isCorrect) {
@@ -2336,6 +2342,7 @@ function updateSessionInfo() {
 // ============================================================
 
 function finishStudy() {
+    window.StudyProgress?.finish();
     const quiz = document.getElementById('studyQuiz');
     const end = document.getElementById('studyEnd');
     if (quiz) quiz.hidden = true;
@@ -2401,6 +2408,7 @@ function startWrongReview() {
 
 
     showPage("studyPage");
+    window.StudyProgress?.start('vocabulary');
 
     updateSessionInfo();
 
@@ -2491,6 +2499,7 @@ function captureAccountContext() {
 async function handleAuthStateChanged(user) {
     const keepPreview = accountGeneration === 0 &&
         document.getElementById("flowV2Page")?.style?.display === "";
+    window.StudyProgress?.attach(db, user);
     currentUser = user;
     resetProgressLoad(user);
     const account = captureAccountContext();

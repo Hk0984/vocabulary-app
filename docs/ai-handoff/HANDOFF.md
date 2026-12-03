@@ -1,5 +1,11 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
+## C-6 総合学習記録・進捗管理（2026-12-03 JST）
+
+起点 main `eef87512bf0f249b94aacea4bdc06a21190b48bf`、作業ブランチ `codex/study-progress-management`。PR #14公開後の「学習状況」に、自動時間・外部学習、目標、分析、3形式の出力を追加。通常の採点、既存進捗と長文履歴・弱点分析を従来経路で使用する。新機能の時間・成績は開始後の記録だけを表示する。 [仕様と運用](../STUDY_PROGRESS.md)
+
+ローカル候補 `d7b95f540a5709c9f41c` は311ファイルで、公開中 `b0549f71ebc31e106514` の276原文・859パターンと公開接続設定を保持。新専用Rulesと既存Rulesのエミュレータ、隔離Chromium、Node、Botを確認。次回は適用中Rulesの照合・退避、iPhone実機、個別承認後のRules・Web公開・同期開始を進める。本番の認証、履歴、教材、接続設定には変更を加えていない。 [検証と保留](STATUS.md)・[iPhone確認](IPHONE-CHECKLIST.md#総合学習記録の確認)
+
 ## C-5 教材276原文との統合（2026-12-03 JST）
 
 現行 `629c37d4ecfcdff13c5c` の305ファイルを退避。PR #14の新UIへ、同じ承認済み公開スナップショットを再適用した候補は `b0549f71ebc31e106514`（307ファイル）。原文276件・859パターン・教材あり15単元の維持と、従来教材・長文履歴への導線をローカル検証。候補はGitHub Actionsと全バイト一致。 [検証と根拠](STATUS.md)・[Draft PR #14](https://github.com/Hk0984/vocabulary-app/pull/14)

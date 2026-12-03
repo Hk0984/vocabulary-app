@@ -5,6 +5,7 @@ const CACHE_PREFIX = "vocab-app:" + self.registration.scope + ":";
 const CACHE_NAME = CACHE_PREFIX + BUILD_ID;
 const APP_SHELL = [
     "./", "./index.html", "./style.css", "./script.js", "./study-ui.css", "./study-ui.js", "./history-config.js",
+    "./study-progress.css", "./study-progress-core.js", "./study-progress-store.js", "./study-progress.js",
     "./history-classification.js", "./history-regions.json",
     "./attribute-tags.js", "./choice-dictionary.json", "./history-flow.js", "./history-flow-ui.js", "./history-flow-data.json",
     "./history-flow-config.js", "./history-flow-source.js",
