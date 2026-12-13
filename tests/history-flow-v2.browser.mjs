@@ -1030,6 +1030,40 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
     assert.match(await content('#settingsGenre'), /古文/);
 });
 
+test('memory reveals each answer on request, moves the same questions to quiz, and supports reversal', async () => {
+    await open(375, 812, 'light', '?study-ui');
+    await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Vocabulary list did not load');
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
+    await click('[data-setting=activity][data-value=memory]');
+    await click('#beginStudyButton');
+    await waitFor(visible('#memoryReveal'), 'Memory mode is not visible');
+    const original = await evaluate('JSON.stringify(studyWords.map(word => word.id))');
+    const dock = await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom");
+    assert.equal(await evaluate(visible('#memoryBack')), false);
+    assert.equal(await evaluate(enabled('#memoryKnown')), false);
+    await click('#memoryReveal');
+    assert.equal(await evaluate(visible('#memoryBack')), true);
+    assert.equal(await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom"), dock);
+    await click('#memoryReveal');
+    assert.equal(await evaluate(visible('#memoryBack')), false);
+    for (const [i] of vocabValues.slice(1).entries()) {
+        await click('#memoryReveal');
+        await click(i === 0 ? '#memoryAgain' : '#memoryKnown');
+        assert.equal(await evaluate(visible('#memoryBack')), false);
+    }
+    assert.match(await content('#memorySummary'), /確認 4問.*まだ覚えていない 1問/);
+    await click('#memoryToQuiz');
+    await waitFor(visible('#choices button'), 'Quiz did not inherit the original questions');
+    assert.equal(await evaluate('JSON.stringify(studyWords.map(word => word.id))'), original);
+    await click('[aria-label="学習設定"]');
+    await click('[data-setting=format][data-value=backToFront]');
+    await click('#beginStudyButton');
+    await click('#memoryReveal');
+    assert.equal(await content('#question'), await evaluate('currentWord.back'));
+    assert.equal(await content('#memoryBack'), await evaluate('currentWord.front'));
+});
+
 test('the one-question history quiz uses the same stage and keeps the explanation in the scroll area', async () => {
     await open(430, 932, 'light', '?study-ui');
     await click(home);

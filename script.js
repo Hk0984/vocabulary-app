@@ -70,6 +70,7 @@ let historySettingsSnapshot = {mode:'normal',count:'10'};
 
 const defaultStudySettings = {
     mode: "normal",
+    activity: "quiz",
     meaningDisplay: "normal",
     format: "frontToBack",
     count: 10,
@@ -80,6 +81,9 @@ let studySettings = { ...defaultStudySettings };
 let sessionResults = [];
 let sessionCorrect = 0;
 let sessionAnswered = 0;
+let sessionActivity = 'quiz';
+let sessionGeneration = 0;
+let memoryRevealed = false;
 
 let authMode = "login";
 let creatingAnonymousUser = false;
@@ -1126,6 +1130,7 @@ function selectSetting(button) {
 
 
     saveStudySettings();
+    updateActivitySettings();
     updateBeginStudyButton();
 }
 
@@ -1263,7 +1268,7 @@ function beginStudy() {
     }
     setText("studySaveStatus", "");
     if (currentUser && !currentUser.isAnonymous &&
-        ["weak", "unlearned", "incorrect"].includes(studySettings.mode) &&
+        ["weak", "unlearned", "incorrect", "memorizing"].includes(studySettings.mode) &&
         (progressLoad.status !== "ready" || progressLoad.uid !== currentUser.uid)) {
         showProgressLoadStatus("履歴が読み込まれていないため、この学習モードは開始できません。履歴を再読み込みしてください。", true);
         return;
@@ -1425,11 +1430,11 @@ function beginStudy() {
 
                 return (
                     !p ||
-                    Number(p.total || 0) === 0
+                    (Number(p.total || 0) === 0 && !p.directions?.[studySettings.format]?.memory)
                 );
             });
-
-
+    } else if (studySettings.mode === "memorizing") {
+        words = words.filter(word => getWordProgress(word)?.directions?.[studySettings.format]?.memory === 'learning');
     } else if (
         studySettings.mode === "incorrect"
     ) {
@@ -1501,26 +1506,22 @@ function beginStudy() {
     // セッション開始
     // ========================================================
 
-    studyWords =
-        words;
+    launchVocabularySession(words, studySettings.activity);
+}
 
+function launchVocabularySession(words, activity = 'quiz') {
+    sessionGeneration++;
+    sessionActivity = activity;
+    studyWords = words;
     currentIndex = 0;
     currentWord = null;
-
     sessionResults = [];
     sessionCorrect = 0;
     sessionAnswered = 0;
-
-
-    showPage("studyPage");
+    setText('studySaveStatus', '');
+    setText('memorySaveStatus', '');
+    showPage('studyPage');
     window.StudyProgress?.start('vocabulary');
-
-    updateSelectedSheetName();
-
-    updateStudyQuestionType();
-
-    updateSessionInfo();
-
     showQuestion();
 }
 
@@ -1543,6 +1544,21 @@ function showQuestion() {
 
 
     const nextWord = studyWords[currentIndex];
+    const stage = document.getElementById('studyQuiz');
+    if (stage) { stage.hidden = false; stage.classList?.toggle?.('is-memory', sessionActivity === 'memory'); }
+    for (const id of ['studyEnd', 'memoryEnd']) {
+        const end = document.getElementById(id);
+        if (end) end.hidden = true;
+    }
+    const dock = document.getElementById('memoryDock');
+    if (dock) dock.hidden = sessionActivity !== 'memory';
+    if (sessionActivity === 'memory') {
+        currentWord = nextWord;
+        showMemoryCard();
+        return;
+    }
+    const memoryBack = document.getElementById('memoryBack');
+    if (memoryBack) { memoryBack.hidden = true; memoryBack.textContent = ''; }
 
     if (nextWord !== currentWord) {
         currentWord = nextWord;
@@ -1564,12 +1580,8 @@ function showQuestion() {
     updateStudyQuestionType();
 
 
-    const quiz = document.getElementById('studyQuiz');
-    if (quiz) quiz.hidden = false;
-    const summary = document.getElementById('studyEnd');
-    if (summary) summary.hidden = true;
     document.body?.classList.add('study-active');
-    const scroll = quiz?.querySelector?.('.study-scroll');
+    const scroll = stage?.querySelector?.('.study-scroll');
     if (scroll) scroll.scrollTop = 0;
     const label = document.getElementById('question');
     label?.classList?.toggle('is-long-prompt', (studySettings.format === 'frontToBack' ? currentWord.front : currentDisplayMeaning).length > 30);
@@ -1720,6 +1732,67 @@ function showQuestion() {
     updateSessionInfo();
 }
 
+
+function showMemoryCard() {
+    const direct = studySettings.format === 'frontToBack';
+    const title = currentWord.materialTitle ?? selectedSheet;
+    updateSelectedSheetName();
+    updateStudyQuestionType();
+    setText('question', direct ? currentWord.front : currentWord.back);
+    setText('result', '');
+    setText('memoryBack', direct ? currentWord.back : currentWord.front);
+    setMemoryReveal(false);
+    document.body?.classList.add('study-active');
+    const scroll = document.getElementById('studyQuiz')?.querySelector?.('.study-scroll');
+    if (scroll) scroll.scrollTop = 0;
+    window.StudyProgress?.present({ kind: 'memory', subject: window.StudyProgressCore.vocabulary(title),
+        material: title, genre: title, materialId: currentWord.materialId,
+        format: direct ? '暗記（表→裏）' : '暗記（裏→表）' });
+    updateSessionInfo();
+}
+
+function setMemoryReveal(revealed) {
+    memoryRevealed = revealed;
+    const answer = document.getElementById('memoryBack');
+    if (answer) answer.hidden = !revealed;
+    const reveal = document.getElementById('memoryReveal');
+    if (reveal) {
+        reveal.textContent = revealed ? '答えを隠す' : '答えを表示';
+        reveal.setAttribute('aria-expanded', String(revealed));
+    }
+    for (const id of ['memoryAgain', 'memoryKnown']) {
+        const button = document.getElementById(id);
+        if (button) button.disabled = !revealed;
+    }
+}
+
+function toggleMemoryAnswer() {
+    if (sessionActivity === 'memory' && currentWord) setMemoryReveal(!memoryRevealed);
+}
+
+async function assessMemory(remembered) {
+    if (sessionActivity !== 'memory' || !memoryRevealed || !currentWord) return;
+    const word = currentWord, direction = studySettings.format, generation = sessionGeneration;
+    const account = captureAccountContext(), at = Date.now();
+    setMemoryReveal(false);
+    sessionResults.push({ word, remembered });
+    window.StudyProgress?.grade();
+    nextQuestion();
+    try {
+        await recordMemorization(word, direction, remembered, at);
+    } catch {
+        if (isCurrentAccount(account) && generation === sessionGeneration) {
+            setText('studySaveStatus', '暗記状態を保存できませんでした。');
+            setText('memorySaveStatus', '暗記状態を保存できませんでした。');
+        }
+    }
+}
+
+function continueMemory(action) {
+    if (sessionActivity !== 'memory') return;
+    const words = action === 'missed' ? sessionResults.filter(row => !row.remembered).map(row => row.word) : studyWords;
+    if (words.length) launchVocabularySession(words, action === 'quiz' ? 'quiz' : 'memory');
+}
 
 function pickDisplayMeaning(value, random = Math.random) {
 
@@ -2243,7 +2316,10 @@ function updateSessionInfo() {
         );
 
     if (accuracyElement) {
-
+        if (sessionActivity === 'memory') {
+            accuracyElement.textContent = '確認 ' + sessionResults.length + '問';
+            return;
+        }
         const accuracy =
             sessionAnswered > 0
                 ? Math.round(
@@ -2268,8 +2344,17 @@ function finishStudy() {
     const quiz = document.getElementById('studyQuiz');
     const end = document.getElementById('studyEnd');
     if (quiz) quiz.hidden = true;
-    if (end) end.hidden = false;
     document.body?.classList.remove('study-active');
+    if (sessionActivity === 'memory') {
+        const memoryEnd = document.getElementById('memoryEnd');
+        if (memoryEnd) memoryEnd.hidden = false;
+        const missed = sessionResults.filter(row => !row.remembered).length;
+        setText('memorySummary', '確認 ' + sessionResults.length + '問 ／ まだ覚えていない ' + missed + '問');
+        const review = document.getElementById('memoryReview');
+        if (review) review.disabled = !missed;
+        return;
+    }
+    if (end) end.hidden = false;
     const mistakes = sessionResults.filter(result => !result.correct).map(({ word }) =>
         studySettings.format === 'frontToBack' ? { prompt: word.front, answer: word.back } : { prompt: word.back, answer: word.front });
     const reviewButton = document.getElementById('reviewButton');
@@ -2313,28 +2398,8 @@ function startWrongReview() {
     }
 
 
-    studyWords =
-        [...wrongWords];
-
-    shuffleArray(
-        studyWords
-    );
-
-
-    currentIndex = 0;
-    currentWord = null;
-
-    sessionResults = [];
-    sessionCorrect = 0;
-    sessionAnswered = 0;
-
-
-    showPage("studyPage");
-    window.StudyProgress?.start('vocabulary');
-
-    updateSessionInfo();
-
-    showQuestion();
+    shuffleArray(wrongWords);
+    launchVocabularySession(wrongWords);
 }
 
 
@@ -2462,6 +2527,9 @@ function clearAccountViews() {
     historySettingsSnapshot = { mode: 'normal', count: '10' };
     settingsUseHistory = false;
     currentSettingsGenre = null;
+    sessionActivity = 'quiz';
+    sessionGeneration++;
+    memoryRevealed = false;
     sheetSelectionRequest += 1;
     clearProgressView(true);
     studyWords = [];
@@ -2616,7 +2684,35 @@ function getWordProgress(word, sheetName = selectedSheet) {
 // 回答をFirestoreに保存
 // ============================================================
 
+async function recordMemorization(word, direction, remembered, at) {
+    if (!word.materialId || !['frontToBack', 'backToFront'].includes(direction)) return false;
+    return updateWordProgress(word, word.materialTitle, (current, epoch) => {
+        const before = current.directions?.[direction] ?? {};
+        if (before.assessedAt > at) return current;
+        const memory = remembered ? 'known' : 'learning';
+        return {
+            correct: 0, wrong: 0, total: 0, ...current, epoch, id: word.id,
+            front: word.front, back: word.back, contentVersion: word.contentVersion,
+            directions: { ...current.directions, [direction]: { ...before, memory, assessedAt: at } }
+        };
+    });
+}
+
 async function recordAnswer(word, isCorrect, sheetName = selectedSheet) {
+    return updateWordProgress(word, sheetName, (current, epoch) => ({
+        ...(word.materialId ? current : {}),
+        correct: progressCount(current.correct) + (isCorrect ? 1 : 0),
+        wrong: progressCount(current.wrong) + (isCorrect ? 0 : 1),
+        total: progressCount(current.total) + 1,
+        front: word.front,
+        back: word.back,
+        id: Number.isFinite(word.id) ? word.id : null,
+        lastAnswered: firebase.firestore.FieldValue.serverTimestamp(),
+        ...(word.materialId ? { contentVersion: word.contentVersion, epoch } : {})
+    }));
+}
+
+async function updateWordProgress(word, sheetName, update) {
     const user = currentUser;
     if (!user || user.isAnonymous || !sheetName) return false;
     const request = progressLoad.request;
@@ -2635,18 +2731,8 @@ async function recordAnswer(word, isCorrect, sheetName = selectedSheet) {
         if (typeof current !== "object" || Array.isArray(current)) {
             throw new Error("Invalid progress record; refusing to overwrite it.");
         }
-        const next = {
-            ...(word.materialId ? current : {}),
-            correct: progressCount(current.correct) + (isCorrect ? 1 : 0),
-            wrong: progressCount(current.wrong) + (isCorrect ? 0 : 1),
-            total: progressCount(current.total) + 1,
-            front: word.front,
-            back: word.back,
-            id: Number.isFinite(word.id) ? word.id : null,
-            lastAnswered: firebase.firestore.FieldValue.serverTimestamp()
-        };
-        if (word.materialId) Object.assign(next, { contentVersion: word.contentVersion, epoch });
-        transaction.set(ref, { [wordKey]: next }, { merge: true });
+        const next = update(current, epoch);
+        if (next !== current) transaction.set(ref, { [wordKey]: next }, { merge: true });
         return next;
     });
     // Never expose a failed write as saved, or copy it to another account.
@@ -3593,6 +3679,11 @@ function restoreStudySettings() {
     }
 }
 
+function updateActivitySettings() {
+    const meaning = document.getElementById('vocabularyMeaning');
+    if (meaning) meaning.hidden = selectedSheet === 'history_questions' || studySettings.activity === 'memory';
+}
+
 function configureGenreSettings() {
     const history = selectedSheet === 'history_questions';
     if (history !== settingsUseHistory) {
@@ -3606,13 +3697,14 @@ function configureGenreSettings() {
         settingsUseHistory = history;
     }
     restoreStudySettings();
-    for (const id of ['vocabularyMeaning','vocabularyFormat','vocabularyRange']) {
+    for (const id of ['vocabularyActivity','vocabularyMeaning','vocabularyFormat','vocabularyRange']) {
         const section=document.getElementById(id);
         if (section) {
             section.hidden=history;
             section.querySelectorAll('button,input,select').forEach(control=>{control.disabled=history;});
         }
     }
+    updateActivitySettings();
     const filters=document.getElementById('historyFilters');
     if(filters)filters.hidden=!history;
     const count=document.getElementById('historyThirty');
@@ -3623,6 +3715,9 @@ function configureGenreSettings() {
         if(!button.dataset?.value)return;
         button.classList.toggle('selected',button.dataset.value===studySettings.mode);
         const pair=labels[button.dataset.value];
+        button.hidden = history && button.dataset.value === 'memorizing';
+        button.disabled = button.hidden;
+        if (!pair) return;
         const strong=button.querySelector?.('strong'),span=button.querySelector?.('span');
         if(strong)strong.textContent=pair[0];
         if(span)span.textContent=history?pair[1]:{normal:'すべての単語から出題',weak:'誤答率41%以上の単語',incorrect:'1回でも間違えたことのある単語',unlearned:'まだ回答したことのない単語'}[button.dataset.value];

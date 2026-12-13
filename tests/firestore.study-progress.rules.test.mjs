@@ -103,6 +103,11 @@ test('validates counters, allowed fields, times, goal scopes and immutable autom
     const quiz = { ...app, kind: 'quiz', mutation: quizId, originals: 0, slotOffered: 0, slots: 0, slotCorrect: 0 };
     await assertFails(setDoc(record(db, uid, quizId), { ...quiz, materialId: 'unqualified' }));
     await assertSucceeds(setDoc(record(db, uid, quizId), { ...quiz, materialId: 'vocab.v1.synthetic.0' }));
+    const memoryId = core.id();
+    const memory = { ...quiz, kind: 'memory', mutation: memoryId, answered: 0, confirmed: 1, materialId: 'vocab.v1.synthetic.0' };
+    await assertFails(setDoc(record(db, uid, memoryId), { ...memory, answered: 1 }));
+    await assertFails(setDoc(record(db, uid, memoryId), { ...memory, confirmed: 2 }));
+    await assertSucceeds(setDoc(record(db, uid, memoryId), memory));
     await assertFails(updateDoc(record(db, uid, id), { revision: 2, mutation: core.id() }));
     await assertFails(deleteDoc(record(db, uid, id)));
     const daily = { revision: 1, mutation: core.id(), deleted: false, scope: 'daily', name: '', minutes: 30 };

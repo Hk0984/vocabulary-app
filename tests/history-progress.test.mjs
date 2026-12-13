@@ -107,6 +107,24 @@ test('fixed-ID migration and an answer on two clients preserve counts and the or
     assert.equal(another.getWordProgress(word, 'New name'), null);
 });
 
+test('self assessment preserves exercise totals and separates directions even on a late write', async () => {
+    const { context, shared } = app();
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 8);
+    const [word] = await core.identify([{ id: 1, front: 'moon', back: '月' }], { materialId, title: '語彙' });
+    context.StudyMaterials = core;
+    await context.recordAnswer(word, false, word.materialTitle);
+    await context.recordMemorization(word, 'frontToBack', true, 2000);
+    await context.recordMemorization(word, 'backToFront', false, 2100);
+    await context.recordMemorization(word, 'frontToBack', false, 1000);
+    const row = shared.get('/users/test-user/progress/' + core.documentId(word)).data[core.questionKey(word)];
+    assert.deepEqual([row.correct, row.wrong, row.total], [0, 1, 1]);
+    assert.deepEqual(JSON.parse(JSON.stringify(row.directions)), {
+        frontToBack: { memory: 'known', assessedAt: 2000 },
+        backToFront: { memory: 'learning', assessedAt: 2100 }
+    });
+});
+
 test('v2 smoke ID preserves legacy English, classical Japanese and history records across tabs',async()=>{
     const shared=new Map();
     const oldHistory={total:9,correct:7,wrong:2,front:'legacy question',back:'legacy answer'};

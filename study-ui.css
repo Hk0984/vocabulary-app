@@ -145,6 +145,10 @@ main .study-options .choice.correct { background: var(--correct-bg) !important; 
 main .study-options .choice.incorrect { background: var(--incorrect-bg) !important; border-color: var(--incorrect-border) !important; }
 main .study-options .choice.quiz-selected { outline: 2px solid var(--focus); outline-offset: -3px; }
 main .study-next { width: 100%; min-height: 44px; margin: 8px 0 0; border-radius: 8px; }
+.study-memory-back { margin-top: .8rem; padding-top: .8rem; border-top: var(--study-line); overflow-wrap: anywhere; }
+#studyQuiz.is-memory .study-dock { overflow: hidden; }
+#studyQuiz.is-memory #choices, #studyQuiz.is-memory #nextButton, #memoryDock[hidden] { display: none; }
+main #memoryKnown:not(:disabled) { color: var(--study-accent-text); background: var(--study-accent); }
 body.study-active #historyStatus { display: none; }
 #historyMap:not([hidden]) { margin-inline: auto; }
 #flowV2Workspace, .study-exercise { flex: 1; min-height: 0; display: flex; flex-direction: column; }
