@@ -49,7 +49,9 @@
     function studyApp(d, recordId) {
       return d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
           'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect',
-          'sessionId', 'startedAt', 'endedAt'])
+          'sessionId', 'startedAt', 'endedAt', 'materialId'])
+        && (!d.keys().hasAny(['materialId']) || (d.kind == 'quiz'
+          && studyText(d.materialId, 12, 120) && d.materialId.matches('vocab[.]v1[.][A-Za-z0-9_-]+[.][0-9]+')))
         && studyCommon(d) && d.source == 'app' && d.mutation == recordId && studyToken(d.sessionId)
         && studyCount(d.activeMs, 0, 86400000) && (d.activeMs > 0 || d.offered > 0)
         && studyCount(d.startedAt, d.day * 86400000 - 32400000, (d.day + 1) * 86400000 - 32400001)

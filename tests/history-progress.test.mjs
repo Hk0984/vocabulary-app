@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import '../study-materials.js';
 
 function app(shared = new Map()) {
     const writes = [];
@@ -77,6 +78,33 @@ test('rebuilt question IDs remain separate from legacy history in the same docum
     assert.equal(writes[0].value.history_7.total,1);
     assert.equal(writes[1].value.history_hv1_rebuild1_7.total,1);
     assert.deepEqual(Array.from(writes[1].path),['test-user','history_questions']);
+});
+
+test('fixed-ID migration and an answer on two clients preserve counts and the original source', async () => {
+    const shared = new Map();
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 12);
+    const [word] = await core.identify([{ id: 7, front: 'apple', back: 'りんご' }], { materialId, title: 'New name' });
+    const legacyPath = '/users/test-user/progress/Old_name';
+    const legacy = { id_7: { id: 7, front: word.front, back: word.back, correct: 3, wrong: 2, total: 5 } };
+    shared.set(legacyPath, { version: 1, data: structuredClone(legacy) });
+    const clients = [app(shared), app(shared)];
+    for (const { context } of clients) {
+        Object.assign(context, { StudyMaterials: core, StudyMaterialLinks: { legacy: { [materialId]: ['Old name'] } }, word });
+        await context.loadProgress();
+    }
+    await Promise.all(clients.map(({ context }) => vm.runInContext('migrateMaterialProgress([word], captureAccountContext())', context)));
+    await Promise.all(clients.map(({ context }) => context.recordAnswer(word, true)));
+    const saved = shared.get('/users/test-user/progress/' + core.documentId(word)).data[core.questionKey(word)];
+    assert.deepEqual([saved.total, saved.correct, saved.wrong], [7, 5, 2]);
+    assert.deepEqual(shared.get(legacyPath).data, legacy);
+    assert.equal([...shared.keys()].filter(key => key.includes('/progress/vocab.v1.')).length, 1);
+    const another = app(shared).context;
+    Object.assign(another, { StudyMaterials: core, StudyMaterialLinks: { legacy: { [materialId]: ['Old name'] } }, word });
+    vm.runInContext('currentUser = { uid: "other-user" }; resetProgressLoad(currentUser);', another);
+    await another.loadProgress();
+    await vm.runInContext('migrateMaterialProgress([word], captureAccountContext())', another);
+    assert.equal(another.getWordProgress(word, 'New name'), null);
 });
 
 test('v2 smoke ID preserves legacy English, classical Japanese and history records across tabs',async()=>{

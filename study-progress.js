@@ -365,7 +365,8 @@
     function present(meta, options) {
         tracker.present({
             subject: core.label(meta.subject, 40), material: core.label(meta.material),
-            genre: core.label(meta.genre), unit: core.label(meta.unit, 80), kind: meta.kind, format: core.label(meta.format, 40)
+            genre: core.label(meta.genre), unit: core.label(meta.unit, 80), kind: meta.kind, format: core.label(meta.format, 40),
+            ...(meta.materialId ? { materialId: meta.materialId } : {})
         }, options, visible());
     }
 

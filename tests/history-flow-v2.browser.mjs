@@ -96,7 +96,12 @@ async function intercept({ requestId, request }) {
     }
     if (request.method === 'GET' && url.origin === 'https://sheets.googleapis.com') {
         const range = decodeURIComponent(url.pathname).split('/values/')[1];
-        const payload = range === "'history_flow_public'"
+        const titles = ['英単語・熟語', '古文単語'];
+        const materialIndex = titles.findIndex(title => url.searchParams.get('ranges') === "'" + title + "'");
+        const payload = materialIndex >= 0 ? { sheets: [{
+            properties: { title: titles[materialIndex], sheetId: materialIndex },
+            data: [{ rowData: vocabValues.map(row => ({ values: row.map(value => ({ formattedValue: String(value) })) })) }]
+        }] } : range === "'history_flow_public'"
             ? { values: routes.get('mock-legacy-flow')?.() ?? legacyValues }
             : range === "'英単語・熟語'" || range === "'古文単語'" ? { values: vocabValues }
             : range === "'history_questions'" ? { values: historyValues }

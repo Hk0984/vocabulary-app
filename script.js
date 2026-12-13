@@ -68,13 +68,14 @@ let vocabularySettingsSnapshot = null;
 let currentSettingsGenre;
 let historySettingsSnapshot = {mode:'normal',count:'10'};
 
-let studySettings = {
+const defaultStudySettings = {
     mode: "normal",
     meaningDisplay: "normal",
     format: "frontToBack",
     count: 10,
     rangeMode: "all"
 };
+let studySettings = { ...defaultStudySettings };
 
 let sessionResults = [];
 let sessionCorrect = 0;
@@ -767,14 +768,7 @@ async function loadSheets() {
             await response.json();
         if (!isCurrentAccount(account)) return;
 
-        SHEETS =
-            (data.sheets || []).map(sheet => ({
-                title:
-                    sheet.properties.title,
-
-                sheetId:
-                    sheet.properties.sheetId
-            }));
+        SHEETS = window.StudyMaterials.catalog(SHEET_ID, data.sheets || []);
 
         renderSheetList();
 
@@ -801,29 +795,22 @@ async function loadSheets() {
 // ============================================================
 
 async function fetchSheetData(sheetName) {
-
-    const range =
-        `'${sheetName}'`;
-
-    const url =
-        `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/` +
-        `${encodeURIComponent(range)}` +
-        `?key=${GOOGLE_SHEETS_API_KEY}`;
-
-    const response =
-        await fetch(url);
-
-    if (!response.ok) {
-
-        throw new Error(
-            `Sheet data error: ${response.status}`
-        );
+    const material = SHEETS.find(sheet => sheet.title === sheetName);
+    if (!material) throw new Error('Unknown material.');
+    const query = new URLSearchParams({
+        ranges: "'" + sheetName.replaceAll("'", "''") + "'",
+        fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(formattedValue))))',
+        key: GOOGLE_SHEETS_API_KEY
+    });
+    const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + '?' + query);
+    if (!response.ok) throw new Error('Could not read material.');
+    const data = await response.json();
+    const sheet = data.sheets?.[0];
+    if (data.sheets?.length !== 1 || sheet.properties?.sheetId !== material.sheetId ||
+        sheet.properties.title !== sheetName || sheet.properties.hidden) {
+        throw new Error('The material list has changed.');
     }
-
-    const data =
-        await response.json();
-
-    return data.values || [];
+    return (sheet.data?.[0]?.rowData ?? []).map(row => (row.values ?? []).map(cell => cell.formattedValue ?? ''));
 }
 
 
@@ -841,159 +828,90 @@ async function fetchSheetCSV(sheetName) {
 // ============================================================
 
 function parseSheetData(values) {
+    return window.StudyMaterials.validate(values, AttributeTags.parse).words;
+}
 
-    if (
-        !values ||
-        values.length < 2
-    ) {
-        return [];
-    }
+async function materialWords(sheetName, values) {
+    const material = SHEETS.find(sheet => sheet.title === sheetName);
+    if (!material?.materialId) return { words: parseSheetData(values), issues: [] };
+    const core = window.StudyMaterials;
+    const { words, issues } = core.validate(values, AttributeTags.parse);
+    const revisions = window.StudyMaterialLinks.revisions[material.materialId];
+    return { words: await core.identify(words, material, revisions), issues };
+}
 
-    const headers =
-        values[0].map(value =>
-            String(value || "")
-                .trim()
-                .toLowerCase()
-        );
+globalThis.studyMaterialTitle = id => SHEETS.find(sheet => sheet.materialId === id)?.title;
+globalThis.studyLegacyMaterialId = title => window.StudyMaterialLinks && legacyMaterialSources().exactTitles.get(title);
 
-
-    // --------------------------------------------------------
-    // 列名候補
-    // --------------------------------------------------------
-
-    const idNames = [
-        "id",
-        "番号",
-        "単語id",
-        "単語id",
-        "wordid",
-        "word_id"
-    ];
-
-    const frontNames = [
-        "表面",
-        "front",
-        "word",
-        "単語",
-        "英語"
-    ];
-
-    const backNames = [
-        "裏面",
-        "back",
-        "meaning",
-        "意味",
-        "日本語"
-    ];
-
-
-    function findColumn(names) {
-
-        for (const name of names) {
-
-            const index =
-                headers.indexOf(
-                    name.toLowerCase()
-                );
-
-            if (index !== -1) {
-                return index;
-            }
+function legacyMaterialSources() {
+    const sources = window.StudyMaterials.reviewedSources(window.StudyMaterialLinks.legacy);
+    for (const [title, owner] of sources.exactTitles) {
+        const doc = sanitizeId(title);
+        if (SHEETS.some(sheet => sanitizeId(sheet.title) === doc && sheet.materialId !== owner)) {
+            sources.byMaterial.set(owner, sources.byMaterial.get(owner).filter(id => id !== doc));
+            sources.exactTitles.delete(title);
         }
-
-        return -1;
     }
+    return sources;
+}
 
-
-    const idIndex =
-        findColumn(idNames);
-
-    const frontIndex =
-        findColumn(frontNames);
-
-    const backIndex =
-        findColumn(backNames);
-
-
-    if (
-        frontIndex === -1 ||
-        backIndex === -1
-    ) {
-
-        console.error(
-            "表面・裏面の列が見つかりません。",
-            headers
-        );
-
-        return [];
+async function migrateMaterialProgress(words, account) {
+    if (!words[0]?.materialId || progressLoad.status !== 'ready') return;
+    const core = window.StudyMaterials;
+    const materialId = words[0].materialId;
+    if (progress[materialId]?.epoch) return;
+    const ids = legacyMaterialSources().byMaterial.get(materialId) ?? [];
+    const sources = ids.filter(id => Object.hasOwn(progress, id));
+    if (!sources.length) return;
+    const user = currentUser, request = progressLoad.request;
+    const collection = db.collection('users').doc(user.uid).collection('progress');
+    const buckets = new Map();
+    for (const word of words) {
+        const id = core.documentId(word);
+        if (!buckets.has(id)) buckets.set(id, []);
+        buckets.get(id).push(word);
     }
-
-
-    // --------------------------------------------------------
-    // 単語データ生成
-    // --------------------------------------------------------
-
-    const words = [];
-
-    for (
-        let i = 1;
-        i < values.length;
-        i++
-    ) {
-
-        const row =
-            values[i];
-
-        if (!row) {
+    const audits = [];
+    const loaded = sources.map(source => [source, progress[source]]);
+    for (const [id, entries] of buckets) {
+        if (!isCurrentAccount(account) || !isCurrentProgressRequest(user, request)) return;
+        const plan = core.migration(progress[id] ?? {}, entries, loaded);
+        if (!Object.keys(plan.writes).length) {
+            audits.push(plan.audit);
             continue;
         }
-
-        const front =
-            String(
-                row[frontIndex] ?? ""
-            ).trim();
-
-        const back =
-            String(
-                row[backIndex] ?? ""
-            ).trim();
-
-        if (!front || !back) {
-            continue;
-        }
-
-
-        let id = null;
-
-        if (idIndex !== -1) {
-
-            const rawId =
-                String(
-                    row[idIndex] ?? ""
-                ).trim();
-
-            if (rawId !== "") {
-
-                const number =
-                    Number(rawId);
-
-                if (Number.isFinite(number)) {
-                    id = number;
-                }
-            }
-        }
-
-
-        words.push({
-            id,
-            front,
-            back,
-            front_tags: String(row[headers.indexOf('front_tags')] ?? ''),
-            back_tags: String(row[headers.indexOf('back_tags')] ?? '')
+        const ref = collection.doc(id);
+        const result = await db.runTransaction(async tx => {
+            requireProgressReady(user, request);
+            const [shape, state] = await Promise.all([tx.get(ref), tx.get(collection.doc(materialId))]);
+            const current = shape.data() ?? {};
+            if (state.data()?.epoch) return { data: current, epoch: state.data().epoch };
+            const snapshots = await Promise.all(sources.map(source => tx.get(collection.doc(source))));
+            requireProgressReady(user, request);
+            const fresh = snapshots.map((snapshot, index) => [sources[index], snapshot.data() ?? {}]);
+            const { writes, audit } = core.migration(current, entries, fresh);
+            if (Object.keys(writes).length) tx.set(ref, writes, { merge: true });
+            return { data: { ...current, ...writes }, audit };
         });
+        if (!isCurrentProgressRequest(user, request)) return;
+        progress[id] = result.data;
+        if (result.epoch) { progress[materialId] = { epoch: result.epoch }; return audits; }
+        audits.push(result.audit);
     }
+    return audits;
+}
 
-    return words;
+function showMaterialIssues(issues, words) {
+    const changed = words.filter(word => {
+        if (!word.materialId) return false;
+        const core = window.StudyMaterials;
+        const shard = progress[core.documentId(word)] ?? {};
+        return Object.keys(shard).some(key => key.startsWith('id_' + word.id + '_') && key !== core.questionKey(word));
+    }).length;
+    setText('materialIssues', [
+        issues.length && '教材の検査で ' + new Set(issues.map(issue => issue.row)).size + ' 行を除外しました。',
+        changed && '本文が変わった ' + changed + ' 問は、今回の本文の成績を使います。'
+    ].filter(Boolean).join(' '));
 }
 
 
@@ -1076,9 +994,12 @@ async function selectSheet(sheetName) {
             );
         if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
 
-        const words = parseSheetData(values);
+        const { words, issues } = await materialWords(sheetName, values);
+        if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
+        await migrateMaterialProgress(words, account);
         await loadChoiceDictionary();
         if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
+        showMaterialIssues(issues, words);
         selectedGenreWords = words;
         studyWords = words;
 
@@ -1634,7 +1555,8 @@ function showQuestion() {
         ]);
     }
     window.StudyProgress?.present({ kind: 'quiz', subject: window.StudyProgressCore.vocabulary(selectedSheet),
-        material: selectedSheet, genre: selectedSheet, format: studySettings.format === 'frontToBack' ? '選択（表→裏）' : '選択（裏→表）' });
+        material: currentWord.materialTitle ?? selectedSheet, genre: currentWord.materialTitle ?? selectedSheet,
+        materialId: currentWord.materialId, format: studySettings.format === 'frontToBack' ? '選択（表→裏）' : '選択（裏→表）' });
 
 
     updateSelectedSheetName();
@@ -2461,7 +2383,7 @@ async function loadProgress() {
         const snapshot = await db.collection("users").doc(user.uid)
             .collection("progress").get({ source: "server" });
         if (!isCurrentProgressRequest(user, request)) return false;
-        const loaded = {};
+        const loaded = Object.create(null);
         snapshot.forEach(doc => { loaded[doc.id] = doc.data() || {}; });
         progress = loaded;
         progressLoad.status = "ready";
@@ -2535,6 +2457,11 @@ function clearProgressView(clearGenres = false) {
 
 function clearAccountViews() {
     historyQuestions = [];
+    studySettings = { ...defaultStudySettings };
+    vocabularySettingsSnapshot = null;
+    historySettingsSnapshot = { mode: 'normal', count: '10' };
+    settingsUseHistory = false;
+    currentSettingsGenre = null;
     sheetSelectionRequest += 1;
     clearProgressView(true);
     studyWords = [];
@@ -2627,6 +2554,7 @@ function getProgressDocumentId(
 
 function getWordKey(word) {
     if (word?.historyId) return `history_${word.historyId}`;
+    if (word?.materialId) return window.StudyMaterials.questionKey(word);
 
     // IDがある場合はIDを使用
     if (
@@ -2651,6 +2579,10 @@ function getWordKey(word) {
 // 単語の進捗取得
 // ============================================================
 
+function progressDocumentForWord(word, sheetName) {
+    return word?.materialId ? window.StudyMaterials.documentId(word) : getProgressDocumentId(sheetName);
+}
+
 function getWordProgress(word, sheetName = selectedSheet) {
 
     if (
@@ -2662,10 +2594,7 @@ function getWordProgress(word, sheetName = selectedSheet) {
     }
 
 
-    const sheetProgress =
-        progress[
-            getProgressDocumentId(sheetName)
-        ];
+    const sheetProgress = progress[progressDocumentForWord(word, sheetName)];
 
 
     if (!sheetProgress) {
@@ -2677,10 +2606,9 @@ function getWordProgress(word, sheetName = selectedSheet) {
         getWordKey(word);
 
 
-    return (
-        sheetProgress[key] ||
-        null
-    );
+    const entry = sheetProgress[key];
+    if (word.materialId && (entry?.epoch ?? 0) !== (progress[word.materialId]?.epoch ?? 0)) return null;
+    return entry || null;
 }
 
 
@@ -2693,18 +2621,22 @@ async function recordAnswer(word, isCorrect, sheetName = selectedSheet) {
     if (!user || user.isAnonymous || !sheetName) return false;
     const request = progressLoad.request;
     requireProgressReady(user, request);
-    const sheetId = getProgressDocumentId(sheetName);
+    const sheetId = progressDocumentForWord(word, sheetName);
     const wordKey = getWordKey(word);
-    const ref = db.collection("users").doc(user.uid).collection("progress").doc(sheetId);
+    const collection = db.collection("users").doc(user.uid).collection("progress");
+    const ref = collection.doc(sheetId);
     const updated = await db.runTransaction(async transaction => {
         requireProgressReady(user, request);
         const snapshot = await transaction.get(ref);
+        const epoch = word.materialId ? ((await transaction.get(collection.doc(word.materialId))).data()?.epoch ?? 0) : 0;
         requireProgressReady(user, request);
-        const current = (snapshot.exists ? snapshot.data()?.[wordKey] : null) ?? {};
+        const entry = snapshot.data()?.[wordKey];
+        const current = (entry?.epoch ?? 0) === epoch ? (entry ?? {}) : {};
         if (typeof current !== "object" || Array.isArray(current)) {
             throw new Error("Invalid progress record; refusing to overwrite it.");
         }
         const next = {
+            ...(word.materialId ? current : {}),
             correct: progressCount(current.correct) + (isCorrect ? 1 : 0),
             wrong: progressCount(current.wrong) + (isCorrect ? 0 : 1),
             total: progressCount(current.total) + 1,
@@ -2713,11 +2645,13 @@ async function recordAnswer(word, isCorrect, sheetName = selectedSheet) {
             id: Number.isFinite(word.id) ? word.id : null,
             lastAnswered: firebase.firestore.FieldValue.serverTimestamp()
         };
+        if (word.materialId) Object.assign(next, { contentVersion: word.contentVersion, epoch });
         transaction.set(ref, { [wordKey]: next }, { merge: true });
         return next;
     });
     // Never expose a failed write as saved, or copy it to another account.
     if (isCurrentProgressRequest(user, request) && progressLoad.status === "ready") {
+        if (updated.epoch > (progress[word.materialId]?.epoch ?? 0)) progress[word.materialId] = { epoch: updated.epoch };
         if (!progress[sheetId]) progress[sheetId] = {};
         progress[sheetId][wordKey] = updated;
     }
@@ -2811,13 +2745,10 @@ async function renderProgress(
         const historyRows = sheetName === 'history_questions' ? await window.loadHistoryQuestions() : null;
         if (!isCurrentProgressView(view)) return;
 
-        const words = historyRows ? historyRows.map(historyProgressWord) : parseSheetData(values);
-
-
-        const sheetProgress =
-            progress[
-                getProgressDocumentId(sheetName)
-            ] || {};
+        const { words } = historyRows ? { words: historyRows.map(historyProgressWord) } : await materialWords(sheetName, values);
+        if (!isCurrentProgressView(view)) return;
+        await migrateMaterialProgress(words, view.account);
+        if (!isCurrentProgressView(view)) return;
 
 
         let totalQuestions = 0;
@@ -2833,9 +2764,7 @@ async function renderProgress(
             word => {
 
                 const p =
-                    sheetProgress[
-                        getWordKey(word)
-                    ] || {
+                    getWordProgress(word, sheetName) || {
                         correct: 0,
                         wrong: 0,
                         total: 0
@@ -3306,6 +3235,20 @@ function renderWordProgress() {
 // 進捗リセット
 // ============================================================
 
+async function resetMaterialProgress(materialId) {
+    const user = currentUser, request = progressLoad.request;
+    const ref = db.collection('users').doc(user.uid).collection('progress').doc(materialId);
+    const state = await db.runTransaction(async transaction => {
+        requireProgressReady(user, request);
+        const snapshot = await transaction.get(ref);
+        requireProgressReady(user, request);
+        const next = { epoch: progressCount(snapshot.data()?.epoch) + 1 };
+        transaction.set(ref, next);
+        return next;
+    });
+    if (isCurrentProgressRequest(user, request)) progress[materialId] = state;
+}
+
 async function resetProgress() {
     const account = captureAccountContext();
     const sheetName = selectedSheet;
@@ -3349,11 +3292,15 @@ async function resetProgress() {
 
 
     try {
-
-        const sheetId =
-            getProgressDocumentId(
-                sheetName
-            );
+        const material = SHEETS.find(sheet => sheet.title === sheetName);
+        if (material?.materialId) {
+            await resetMaterialProgress(material.materialId);
+            if (!isCurrentAccount(account)) return;
+            await renderProgress(sheetName);
+            if (isCurrentAccount(account)) alert("学習状況をリセットしました。");
+            return;
+        }
+        const sheetId = getProgressDocumentId(sheetName);
 
 
         await db
@@ -3595,18 +3542,32 @@ function saveStudySettings() {
     const start = document.getElementById('startIdInput')?.value;
     const end = document.getElementById('endIdInput')?.value;
     try {
-        window.localStorage.setItem('study-settings:' + selectedSheet, JSON.stringify({
+        window.localStorage.setItem(studySettingsKey(), JSON.stringify({
             ...studySettings, scope, order, start, end,
             filters: Object.fromEntries(Object.entries(historyFilters).map(([key, set]) => [key, [...set]]))
         }));
     } catch (_) { /* Settings remain available for this open page. */ }
 }
 
+function studySettingsKey() {
+    const id = SHEETS.find(sheet => sheet.title === selectedSheet)?.materialId ?? selectedSheet;
+    return 'study-settings:v2:' + JSON.stringify([currentUser?.uid ?? null, id]);
+}
+
 function restoreStudySettings() {
-    if (!selectedSheet || currentSettingsGenre === selectedSheet) return;
-    currentSettingsGenre = selectedSheet;
+    if (!selectedSheet) return;
+    const key = studySettingsKey();
+    if (currentSettingsGenre === key) return;
+    currentSettingsGenre = key;
+    if (SHEETS.some(sheet => sheet.title === selectedSheet && sheet.materialId)) {
+        studySettings = { ...defaultStudySettings };
+        for (const id of ['startIdInput', 'endIdInput']) {
+            const input = document.getElementById(id);
+            if (input) input.value = '';
+        }
+    }
     let saved;
-    try { saved = JSON.parse(window.localStorage.getItem('study-settings:' + selectedSheet)); }
+    try { saved = JSON.parse(window.localStorage.getItem(key)); }
     catch (_) { return; }
     if (!saved) return;
     for (const key of Object.keys(studySettings)) {

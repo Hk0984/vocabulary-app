@@ -42,7 +42,7 @@
         const seen = new Set();
 
         function bucket(meta, day, at) {
-            const key = JSON.stringify([day, meta.subject, meta.material, meta.genre, meta.unit, meta.kind, meta.format]);
+            const key = JSON.stringify([day, meta.subject, meta.materialId ?? meta.material, meta.materialId ?? meta.genre, meta.unit, meta.kind, meta.format]);
             if (!groups.has(key)) groups.set(key, { id: newId(), day, source: 'app', ...empty(), ...meta, sessionId: run.id,
                 startedAt: at, endedAt: at });
             return groups.get(key);
@@ -169,16 +169,28 @@
             const key = period(day);
             if (!series.has(key)) series.set(key, { activeMs: 0, kinds: {} });
         }
+        const materialNames = new Map();
+        for (const row of inRange) {
+            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            if (id) {
+                const named = materialNames.get(id);
+                if (!named || row.day >= named.day) materialNames.set(id, row);
+            }
+        }
         for (const row of inRange) {
             total[row.source] += row.activeMs;
             total.activeMs += row.activeMs;
             add(bySubject, row.subject, row);
-            add(byMaterial, row.material, row);
-            add(byGenre, row.unit ? row.genre + '／' + row.unit : row.genre, row);
+            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            add(byMaterial, id ?? row.material, row);
+            const genre = row.unit ? row.genre + '／' + row.unit : row.genre;
+            add(byGenre, id ?? genre, row);
             add(byKind, kinds[row.kind], row);
             add(series, period(row.day), row);
         }
-        const groups = map => [...map].sort((a, b) => b[1].activeMs - a[1].activeMs || String(a[0]).localeCompare(String(b[0]), 'ja'));
+        const groups = map => [...map].map(([key, value]) => [
+            root.studyMaterialTitle?.(key) ?? materialNames.get(key)?.material ?? key, value
+        ]).sort((a, b) => b[1].activeMs - a[1].activeMs || String(a[0]).localeCompare(String(b[0]), 'ja'));
         return { from: dateOf(from), to: dateOf(to), step, total: { app: total.app, manual: total.manual, activeMs: total.activeMs },
             subjects: groups(bySubject), materials: groups(byMaterial), genres: groups(byGenre), outcomes: groups(byKind),
             series: [...series].map(([day, value]) => [dateOf(day), value]), records: inRange };
