@@ -7,7 +7,7 @@
         front: ['表面', 'front', 'word', '単語', '英語'],
         back: ['裏面', 'back', 'meaning', '意味', '日本語']
     };
-    const reserved = /^(?:history_(?:questions|flow)(?:_|$)|(?:管理|非公開)(?:用|$|[_\s-])|(?:admin|private|management)(?:$|[_\s-]))/i;
+    const reserved = /^(?:history_(?:questions|flow)(?:_|$)|(?:管理|非公開|設定|内部)(?:用|$|[_\s-])|(?:admin|private|management)(?:$|[_\s-]))/i;
     const canonical = value => String(value ?? '').replace(/\r\n?/g, '\n').trim().normalize('NFC');
     const compareText = value => canonical(value).normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
     const legacyDocument = name => name.replace(/[\/\\?#\[\]\.\s]+/g, '_').slice(0, 120);
@@ -36,7 +36,7 @@
         for (const [name, aliases] of Object.entries(columns)) {
             if (headers.filter(header => aliases.includes(header)).length !== 1) issues.push({ row: 1, code: 'column', field: name });
         }
-        if (issues.length) return { words: [], issues };
+        if (issues.length) return { words: [], issues, conflicts: [] };
         const rows = [], ids = new Map(), pairs = new Map();
         const frontTags = headers.indexOf('front_tags'), backTags = headers.indexOf('back_tags');
         for (const [i, cells] of values.entries()) {
@@ -56,14 +56,24 @@
             try { parseTags(front_tags); parseTags(back_tags); } catch { errors.push('tags'); }
             rows.push({ row, errors, pair, word: { id, front, back, front_tags, back_tags } });
         }
-        const words = [];
+        const words = [], validRows = [];
         for (const { row, errors, pair, word } of rows) {
             if (ids.get(word.id) > 1) errors.push('duplicate-id');
             if (pairs.get(pair) > 1) errors.push('duplicate-card');
             if (errors.length) issues.push(...errors.map(code => ({ row, code })));
-            else words.push(word);
+            else { words.push(word); validRows.push({ row, word }); }
         }
-        return { words, issues };
+        const conflicts = [];
+        for (const side of ['front', 'back']) {
+            const prompts = new Map();
+            for (const entry of validRows) {
+                const key = compareText(entry.word[side]);
+                if (!prompts.has(key)) prompts.set(key, []);
+                prompts.get(key).push(entry.row);
+            }
+            for (const group of prompts.values()) if (group.length > 1) conflicts.push({ side, rows: group });
+        }
+        return { words, issues, conflicts };
     }
 
     async function version(front, back) {
@@ -115,7 +125,13 @@
         const writes = {};
         const audit = { before: { entries: 0, ...counters() }, after: { entries: 0, ...counters() },
             imported: { entries: 0, ...counters() }, unmatched: 0, conflicts: 0 };
-        const add = (target, counts) => { for (const field of totals) target[field] += counts[field]; };
+        const add = (target, counts) => {
+            for (const field of totals) {
+                const sum = target[field] + counts[field];
+                if (!Number.isSafeInteger(sum)) throw new Error('Progress total is out of range.');
+                target[field] = sum;
+            }
+        };
         for (const word of words) {
             const key = questionKey(word), current = shard[key];
             const before = counters(current), after = { ...before };
@@ -133,8 +149,9 @@
                 let count;
                 try { count = counters(line); } catch { audit.conflicts++; continue; }
                 // Source IDs may contain dots or leading underscores. Encode them as safe map keys.
-                const sourceKey = encodeURIComponent(source);
-                const prior = Object.hasOwn(legacy, sourceKey) ? legacy[sourceKey] : null;
+                const oldKey = encodeURIComponent(source), sourceKey = 'doc:' + oldKey;
+                const prior = Object.hasOwn(legacy, sourceKey) ? legacy[sourceKey]
+                    : Object.hasOwn(legacy, oldKey) ? legacy[oldKey] : null;
                 if (prior) {
                     if (totals.some(field => count[field] !== prior[field])) audit.conflicts++;
                     continue;

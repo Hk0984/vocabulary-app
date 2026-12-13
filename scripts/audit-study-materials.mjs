@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import '../attribute-tags.js';
 import '../study-materials.js';
 
@@ -22,14 +24,15 @@ export async function audit({ spreadsheetId, sheetId, rows, legacy = {}, fixed =
     const batches = [...simulated].map(([id, entries]) => core.migration(fixed[id] ?? {}, entries, Object.entries(legacy)).audit);
     const present = new Set(words.map(word => 'id_' + word.id));
     const missingKeys = Object.values(legacy).flatMap(doc => Object.keys(doc).filter(key => !present.has(key))).length;
-    return { valid: words.length, issues: validated.issues, before: sum(batches.map(batch => batch.before)),
+    return { valid: words.length, issues: validated.issues, choiceConflicts: validated.conflicts, before: sum(batches.map(batch => batch.before)),
         after: sum(batches.map(batch => batch.after)), imported: sum(batches.map(batch => batch.imported)),
         missingKeys, unmatched: batches.reduce((total, batch) => total + batch.unmatched, 0),
         conflicts: batches.reduce((total, batch) => total + batch.conflicts, 0) };
 }
 
-if (process.argv[2]) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     try {
+        if (!process.argv[2]) throw new Error('Missing audit file.');
         const input = JSON.parse(await readFile(process.argv[2], 'utf8'));
         console.log(JSON.stringify(await audit(input), null, 2));
     } catch {

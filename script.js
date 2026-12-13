@@ -83,7 +83,15 @@ let sessionCorrect = 0;
 let sessionAnswered = 0;
 let sessionActivity = 'quiz';
 let sessionGeneration = 0;
+const studyWorkspace = globalThis.StudyWorkspace?.database();
+globalThis.studyPublicCache = (key, rows) => studyWorkspace?.publicSheet(key, rows);
+const materialContent = new Map();
+let workspaceState, workspacePending = new Map(), workspaceSync, workspaceRetry, workspaceRetryDelay = 5000;
+let catalogLoad;
+let vocabularyCheckpoint = null;
+let vocabularyScope = null;
 let memoryRevealed = false;
+let memorySaving = false;
 
 let authMode = "login";
 let creatingAnonymousUser = false;
@@ -133,6 +141,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateRangeUI();
     updateBeginStudyButton();
     document.getElementById("settingsPage")?.addEventListener?.("change", saveStudySettings);
+    window.addEventListener?.('online', () => { workspaceRetryDelay = 5000; void flushStudyActions(); });
 });
 
 
@@ -230,7 +239,10 @@ function showPage(pageId) {
     target.style.display = "";
     window.StudyProgress?.page(pageId);
 
-    if (pageId === "sheetPage") renderSheetList();
+    if (pageId === "sheetPage") {
+        renderSheetList();
+        void globalThis.StudyDashboard?.refresh();
+    }
 
     if (pageId === "settingsPage") {
         configureGenreSettings();
@@ -741,9 +753,16 @@ async function logout() {
 // Google Sheets ジャンル一覧取得
 // ============================================================
 
-async function loadSheets() {
+function loadSheets() {
     const account = captureAccountContext();
+    if (catalogLoad?.generation === account.generation) return catalogLoad.promise;
+    const request = { generation: account.generation };
+    catalogLoad = request;
+    request.promise = fetchSheetList(account).finally(() => { if (catalogLoad === request) catalogLoad = undefined; });
+    return request.promise;
+}
 
+async function fetchSheetList(account) {
     const container =
         document.getElementById(
             "sheetList"
@@ -773,21 +792,25 @@ async function loadSheets() {
         if (!isCurrentAccount(account)) return;
 
         SHEETS = window.StudyMaterials.catalog(SHEET_ID, data.sheets || []);
-
+        const allowed = new Set(SHEETS.map(sheet => sheet.materialId));
+        for (const id of materialContent.keys()) if (!allowed.has(id)) materialContent.delete(id);
+        void studyWorkspace?.publicSheet('list:' + SHEET_ID, SHEETS).catch(() => {});
         renderSheetList();
+        void globalThis.StudyDashboard?.refresh();
 
     } catch (error) {
 
         if (!isCurrentAccount(account)) return;
         console.error("Google Sheets のジャンル一覧を取得できませんでした。");
 
-        SHEETS = [];
-
+        const cached = await studyWorkspace?.publicSheet('list:' + SHEET_ID).catch(() => undefined);
+        if (!isCurrentAccount(account)) return;
+        SHEETS = cached ?? [];
         if (container) {
 
             renderSheetList();
             const notice = document.createElement('p');
-            notice.textContent = '通常教材の一覧を取得できませんでした。';
+            notice.textContent = cached ? '端末に保存された教材一覧です。' : '通常教材の一覧を取得できませんでした。';
             container.prepend(notice);
         }
     }
@@ -806,7 +829,15 @@ async function fetchSheetData(sheetName) {
         fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(formattedValue))))',
         key: GOOGLE_SHEETS_API_KEY
     });
-    const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + '?' + query);
+    const requested = material.materialId;
+    let response;
+    try {
+        response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + '?' + query);
+    } catch (error) {
+        const cached = await studyWorkspace?.publicSheet(requested).catch(() => undefined);
+        if (cached) return cached;
+        throw error;
+    }
     if (!response.ok) throw new Error('Could not read material.');
     const data = await response.json();
     const sheet = data.sheets?.[0];
@@ -814,7 +845,9 @@ async function fetchSheetData(sheetName) {
         sheet.properties.title !== sheetName || sheet.properties.hidden) {
         throw new Error('The material list has changed.');
     }
-    return (sheet.data?.[0]?.rowData ?? []).map(row => (row.values ?? []).map(cell => cell.formattedValue ?? ''));
+    const rows = (sheet.data?.[0]?.rowData ?? []).map(row => (row.values ?? []).map(cell => cell.formattedValue ?? ''));
+    void studyWorkspace?.publicSheet(requested, rows).catch(() => {});
+    return rows;
 }
 
 
@@ -839,9 +872,23 @@ async function materialWords(sheetName, values) {
     const material = SHEETS.find(sheet => sheet.title === sheetName);
     if (!material?.materialId) return { words: parseSheetData(values), issues: [] };
     const core = window.StudyMaterials;
-    const { words, issues } = core.validate(values, AttributeTags.parse);
+    const { words, issues, conflicts } = core.validate(values, AttributeTags.parse);
     const revisions = window.StudyMaterialLinks.revisions[material.materialId];
-    return { words: await core.identify(words, material, revisions), issues };
+    return { words: await core.identify(words, material, revisions), issues, conflicts };
+}
+
+function readStudyMaterial(title, fresh = false) {
+    const sheet = SHEETS.find(material => material.title === title);
+    if (!sheet?.materialId) return fetchSheetData(title).then(values => materialWords(title, values));
+    const memo = materialContent.get(sheet.materialId);
+    if (!fresh && memo?.title === title && Date.now() - memo.at < 300_000) return memo.promise;
+    const request = { title, at: Date.now() };
+    request.promise = fetchSheetData(title).then(values => materialWords(title, values)).catch(error => {
+        if (materialContent.get(sheet.materialId) === request) materialContent.delete(sheet.materialId);
+        throw error;
+    });
+    materialContent.set(sheet.materialId, request);
+    return request.promise;
 }
 
 globalThis.studyMaterialTitle = id => SHEETS.find(sheet => sheet.materialId === id)?.title;
@@ -905,7 +952,7 @@ async function migrateMaterialProgress(words, account) {
     return audits;
 }
 
-function showMaterialIssues(issues, words) {
+function showMaterialIssues(issues, words, conflicts = []) {
     const changed = words.filter(word => {
         if (!word.materialId) return false;
         const core = window.StudyMaterials;
@@ -914,6 +961,7 @@ function showMaterialIssues(issues, words) {
     }).length;
     setText('materialIssues', [
         issues.length && '教材の検査で ' + new Set(issues.map(issue => issue.row)).size + ' 行を除外しました。',
+        conflicts.length && '同じ出題文を持つ語義は、四択の誤答候補から除外します。',
         changed && '本文が変わった ' + changed + ' 問は、今回の本文の成績を使います。'
     ].filter(Boolean).join(' '));
 }
@@ -924,6 +972,10 @@ function showMaterialIssues(issues, words) {
 // ============================================================
 
 function renderSheetList() {
+    if (globalThis.StudyDashboard && document.getElementById('studyMaterialSearch')) {
+        globalThis.StudyDashboard.render();
+        return;
+    }
 
     const container =
         document.getElementById(
@@ -982,6 +1034,7 @@ async function selectSheet(sheetName) {
     const selection = ++sheetSelectionRequest;
     if (sheetName === 'history_questions') return selectHistoryGenre(account, selection);
     const page = pageGeneration;
+    vocabularyScope = null;
 
     selectedSheet =
         sheetName;
@@ -992,18 +1045,12 @@ async function selectSheet(sheetName) {
 
     try {
 
-        const values =
-            await fetchSheetData(
-                sheetName
-            );
-        if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
-
-        const { words, issues } = await materialWords(sheetName, values);
+        const { words, issues, conflicts } = await readStudyMaterial(sheetName);
         if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
         await migrateMaterialProgress(words, account);
         await loadChoiceDictionary();
         if (!isCurrentAccount(account) || selection !== sheetSelectionRequest || page !== pageGeneration) return;
-        showMaterialIssues(issues, words);
+        showMaterialIssues(issues, words, conflicts);
         selectedGenreWords = words;
         studyWords = words;
 
@@ -1079,7 +1126,7 @@ function updateSelectedSheetName() {
 
         if (element) {
             element.textContent =
-                genreLabel(selectedSheet) || "-";
+                (element.id === 'currentSheetName' ? currentWord?.materialTitle : null) ?? (genreLabel(selectedSheet) || "-");
         }
     });
 }
@@ -1270,8 +1317,8 @@ function beginStudy() {
     }
     setText("studySaveStatus", "");
     if (currentUser && !currentUser.isAnonymous &&
-        ["weak", "unlearned", "incorrect", "memorizing", "due", "recommended"].includes(studySettings.mode) &&
-        (progressLoad.status !== "ready" || progressLoad.uid !== currentUser.uid)) {
+        ["weak", "unlearned", "incorrect", "memorizing", "bookmarked", "due", "recommended"].includes(studySettings.mode) &&
+        (!['ready', 'cached'].includes(progressLoad.status) || progressLoad.uid !== currentUser.uid)) {
         showProgressLoadStatus("履歴が読み込まれていないため、この学習モードは開始できません。履歴を再読み込みしてください。", true);
         return;
     }
@@ -1437,6 +1484,8 @@ function beginStudy() {
             });
     } else if (studySettings.mode === "memorizing") {
         words = words.filter(word => getWordProgress(word)?.directions?.[studySettings.format]?.memory === 'learning');
+    } else if (studySettings.mode === "bookmarked") {
+        words = words.filter(word => getWordProgress(word)?.bookmarked);
     } else if (
         studySettings.mode === "incorrect"
     ) {
@@ -1477,7 +1526,7 @@ function beginStudy() {
     if (isSpacedReview()) {
         const review = selectSpacedReview(words, studySettings.format, studySettings.mode === 'due');
         if (!review.length) {
-            alert('復習の条件に該当する問題がありません。');
+            setText('materialIssues', '復習の条件に該当する問題がありません。');
             return;
         }
         launchVocabularySession(review, studySettings.activity);
@@ -1520,20 +1569,109 @@ function beginStudy() {
     launchVocabularySession(words, studySettings.activity);
 }
 
-function launchVocabularySession(words, activity = 'quiz') {
+function launchVocabularySession(words, activity = 'quiz', resume) {
     sessionGeneration++;
     sessionActivity = activity;
+    memorySaving = false;
     studyWords = words;
-    currentIndex = 0;
+    currentIndex = resume?.index ?? 0;
     currentWord = null;
-    sessionResults = [];
-    sessionCorrect = 0;
-    sessionAnswered = 0;
+    sessionResults = resume?.results ?? [];
+    sessionCorrect = sessionResults.filter(result => result.correct === true).length;
+    sessionAnswered = sessionActivity === 'quiz' ? sessionResults.length : 0;
+    startVocabularyCheckpoint(words, activity, resume);
     setText('studySaveStatus', '');
     setText('memorySaveStatus', '');
     showPage('studyPage');
     window.StudyProgress?.start('vocabulary');
     showQuestion();
+}
+
+function startVocabularyCheckpoint(words, activity, resume) {
+    vocabularyCheckpoint = null;
+    const account = captureAccountContext();
+    if (!studyWorkspace || !account.uid || !words.every(word => word.materialId)) return;
+    const id = resume?.plan.id ?? window.StudyProgressCore.id();
+    const steps = resume?.steps ?? words.map((_, index) => index);
+    const plan = resume?.plan ?? window.StudyWorkspace.sessionPlan(words, {
+        id, activity, title: selectedSheet, scope: vocabularyScope,
+        materials: [...new Set(words.map(word => word.materialId))],
+        format: studySettings.format, meaningDisplay: studySettings.meaningDisplay
+    });
+    const ready = resume ? Promise.resolve(true) : studyWorkspace.account(account.uid, state => {
+        state.sessions[id] = plan;
+        return true;
+    }).catch(() => {
+        if (isCurrentAccount(account)) setText('studySaveStatus', '端末に中断位置を保存できませんでした。');
+        return false;
+    });
+    vocabularyCheckpoint = { ready, id, steps, account };
+}
+
+async function saveVocabularyStep(word, action, result, checkpoint, index) {
+    if (!checkpoint) return null;
+    if (!await checkpoint.ready || !isCurrentAccount(checkpoint.account)) return null;
+    return queueStudyAction(word, action, { id: checkpoint.id, step: checkpoint.steps[index], result }, checkpoint.account);
+}
+
+async function clearVocabularyCheckpoint(checkpoint) {
+    if (!checkpoint || !await checkpoint.ready) return;
+    const { account, id } = checkpoint;
+    const state = await studyWorkspace.account(account.uid, stored => {
+        delete stored.sessions[id];
+        return stored;
+    }).catch(() => undefined);
+    if (state && isCurrentAccount(account)) adoptWorkspace(state);
+}
+
+async function resumeVocabulary(id) {
+    const account = captureAccountContext(), page = pageGeneration;
+    const snapshot = await studyWorkspace?.account(account.uid).catch(() => undefined);
+    const plan = snapshot?.sessions[id];
+    if (!plan || !isCurrentAccount(account) || page !== pageGeneration) return;
+    if (plan.history) {
+        const questions = await window.loadHistoryQuestions().catch(() => undefined);
+        if (!isCurrentAccount(account) || page !== pageGeneration) return;
+        if (!questions) { setText('workspaceSyncStatus', '世界史の公開問題を読み込めませんでした。'); return; }
+        const words = await Promise.all(questions.map(historyCheckpointWord));
+        if (!isCurrentAccount(account) || page !== pageGeneration) return;
+        const steps = window.StudyWorkspace.restore(plan, words);
+        if (steps.index < 0) { setText('workspaceSyncStatus', '再開できる世界史の未回答問題はありません。'); return; }
+        selectedSheet = 'history_questions';
+        const remaining = steps.entries.slice(steps.index);
+        await window.startHistoryQuiz({ questions: remaining.map(entry => entry.word.question), count: remaining.length,
+            order: 'registered', resume: { plan, steps: remaining.map(entry => entry.step), offset: steps.index, removed: steps.removed,
+                prior: steps.entries.filter(entry => plan.results[entry.step]).map(entry => ({ question: entry.word.question, ...plan.results[entry.step] })) } });
+        return;
+    }
+    if (catalogLoad?.generation === account.generation || plan.materials.some(id => !SHEETS.some(sheet => sheet.materialId === id))) {
+        await loadSheets();
+        if (!isCurrentAccount(account) || page !== pageGeneration) return;
+    }
+    const available = await Promise.allSettled(plan.materials.map(materialId => {
+        const material = SHEETS.find(item => item.materialId === materialId);
+        return material ? readStudyMaterial(material.title, true) : Promise.resolve({ words: [] });
+    }));
+    if (!isCurrentAccount(account) || page !== pageGeneration) return;
+    if (available.some(item => item.status === 'rejected')) {
+        setText('workspaceSyncStatus', '中断中の教材を読み込めませんでした。接続を確認して再開してください。');
+        return;
+    }
+    const { entries, index, removed } = window.StudyWorkspace.restore(plan, available.flatMap(item => item.value.words));
+    if (index < 0) {
+        setText('workspaceSyncStatus', '現在の教材に再開できる未回答の問題はありません。');
+        return;
+    }
+    selectedSheet = globalThis.studyMaterialTitle(plan.materials[0]) ?? plan.title;
+    vocabularyScope = plan.scope;
+    studySettings = { ...defaultStudySettings, format: plan.format, meaningDisplay: plan.meaningDisplay, activity: plan.activity };
+    selectedGenreWords = available.flatMap(item => item.value.words);
+    studyChoicePool = selectedGenreWords;
+    const results = entries.flatMap(({ word, step }) => Object.hasOwn(plan.results, step)
+        ? [{ word, ...plan.results[step] }] : []);
+    launchVocabularySession(entries.map(row => row.word), plan.activity,
+        { plan, steps: entries.map(row => row.step), index, results });
+    if (removed) setText('studySaveStatus', `変更・削除された ${removed} 問を除いて再開しました。`);
 }
 
 
@@ -1565,6 +1703,7 @@ function showQuestion() {
     if (dock) dock.hidden = sessionActivity !== 'memory';
     if (sessionActivity === 'memory') {
         currentWord = nextWord;
+        updateStudyBookmark();
         showMemoryCard();
         return;
     }
@@ -1581,7 +1720,8 @@ function showQuestion() {
             [currentWord, currentDisplayMeaning]
         ]);
     }
-    window.StudyProgress?.present({ kind: 'quiz', subject: window.StudyProgressCore.vocabulary(selectedSheet),
+    updateStudyBookmark();
+    window.StudyProgress?.present({ kind: 'quiz', subject: vocabularySubject(currentWord),
         material: currentWord.materialTitle ?? selectedSheet, genre: currentWord.materialTitle ?? selectedSheet,
         materialId: currentWord.materialId, format: studySettings.format === 'frontToBack' ? '選択（表→裏）' : '選択（裏→表）' });
 
@@ -1642,7 +1782,8 @@ function showQuestion() {
                 : undefined,
             studySettings.meaningDisplay === "hard"
                 ? currentChoiceMeanings
-                : undefined
+                : undefined,
+            choiceDictionary, undefined, selectedGenreWords
         );
 
     window.StudyUI?.choices(container, choices);
@@ -1756,7 +1897,7 @@ function showMemoryCard() {
     document.body?.classList.add('study-active');
     const scroll = document.getElementById('studyQuiz')?.querySelector?.('.study-scroll');
     if (scroll) scroll.scrollTop = 0;
-    window.StudyProgress?.present({ kind: 'memory', subject: window.StudyProgressCore.vocabulary(title),
+    window.StudyProgress?.present({ kind: 'memory', subject: vocabularySubject(currentWord),
         material: title, genre: title, materialId: currentWord.materialId,
         format: direct ? '暗記（表→裏）' : '暗記（裏→表）' });
     updateSessionInfo();
@@ -1778,24 +1919,64 @@ function setMemoryReveal(revealed) {
 }
 
 function toggleMemoryAnswer() {
-    if (sessionActivity === 'memory' && currentWord) setMemoryReveal(!memoryRevealed);
+    if (sessionActivity === 'memory' && currentWord && !memorySaving) setMemoryReveal(!memoryRevealed);
+}
+
+function vocabularySubject(word) {
+    const title = word.materialTitle ?? selectedSheet;
+    return globalThis.StudyDashboard?.subject(word.materialId, title) ?? window.StudyProgressCore.vocabulary(title);
+}
+
+function updateStudyBookmark() {
+    const button = document.getElementById('studyBookmark');
+    if (!button) return;
+    button.hidden = !currentWord?.materialId || !currentUser || currentUser.isAnonymous;
+    const saved = Boolean(getWordProgress(currentWord)?.bookmarked);
+    button.textContent = saved ? '★' : '☆';
+    button.setAttribute?.('aria-pressed', String(saved));
+}
+
+async function toggleStudyBookmark(word) {
+    const account = captureAccountContext();
+    if (!word?.materialId || !currentUser || currentUser.isAnonymous) return;
+    const saved = Boolean(getWordProgress(word)?.bookmarked);
+    try {
+        await queueStudyAction(word, { type: 'bookmark', bookmarked: !saved, at: Date.now() });
+    } catch {
+        if (isCurrentAccount(account)) {
+            setText('studySaveStatus', 'ブックマークを端末に保存できませんでした。');
+            setText('workspaceSyncStatus', 'ブックマークを端末に保存できませんでした。');
+        }
+    }
+}
+
+async function toggleCurrentStudyBookmark() {
+    await toggleStudyBookmark(currentWord);
+    updateStudyBookmark();
 }
 
 async function assessMemory(remembered) {
     if (sessionActivity !== 'memory' || !memoryRevealed || !currentWord) return;
     const word = currentWord, direction = studySettings.format, generation = sessionGeneration;
-    const account = captureAccountContext(), at = Date.now();
+    const account = captureAccountContext(), at = Date.now(), index = currentIndex;
     setMemoryReveal(false);
-    sessionResults.push({ word, remembered });
-    window.StudyProgress?.grade();
-    nextQuestion();
+    memorySaving = true;
     try {
-        await recordMemorization(word, direction, remembered, at);
+        const saved = await saveVocabularyStep(word, { type: 'memory', direction, remembered, at },
+            { remembered }, vocabularyCheckpoint, index);
+        if (!isCurrentAccount(account) || generation !== sessionGeneration) return;
+        if (saved === false) { setText('studySaveStatus', 'この問題は別のタブで処理済みです。'); return; }
+        sessionResults.push({ word, remembered });
+        window.StudyProgress?.grade();
+        nextQuestion();
+        if (saved === null) await recordMemorization(word, direction, remembered, at);
     } catch {
         if (isCurrentAccount(account) && generation === sessionGeneration) {
             setText('studySaveStatus', '暗記状態を保存できませんでした。');
             setText('memorySaveStatus', '暗記状態を保存できませんでした。');
         }
+    } finally {
+        if (generation === sessionGeneration) memorySaving = false;
     }
 }
 
@@ -1943,7 +2124,8 @@ function buildAnswerChoices(
     displayedCorrectMeaning,
     displayedMeanings,
     dictionary = choiceDictionary,
-    diagnostics
+    diagnostics,
+    knownPrompts = words
 ) {
     const reject = reason => {
         if (diagnostics) diagnostics.rejected[reason] = (diagnostics.rejected[reason] ?? 0) + 1;
@@ -1968,6 +2150,11 @@ function buildAnswerChoices(
     const aliases = dictionary?.aliases;
     const correctKeys = meaningKeys(originalCorrectAnswer, frontToBack, aliases);
     const questionKeys = meaningKeys(targetQuestion, !frontToBack, aliases);
+    for (const other of knownPrompts) {
+        if (other === current || (current.materialId && other.materialId !== current.materialId)) continue;
+        if (normalizeChoiceText(other[questionSide]) !== normalizedQuestion) continue;
+        for (const key of meaningKeys(other[answerSide], frontToBack, aliases)) correctKeys.add(key);
+    }
     let tags = [];
     if (current[tagSide]) {
         try { tags = AttributeTags.parse(current[tagSide]); }
@@ -2144,8 +2331,10 @@ async function answerQuestion(
     // 集計
     // --------------------------------------------------------
 
+    const checkpoint = vocabularyCheckpoint, index = currentIndex, word = currentWord;
+    const at = Date.now(), direction = studySettings.format, sheetName = selectedSheet;
     sessionAnswered++;
-    window.StudyProgress?.grade(isCorrect);
+    if (!checkpoint) window.StudyProgress?.grade(isCorrect);
 
 
     if (isCorrect) {
@@ -2236,11 +2425,7 @@ async function answerQuestion(
             "nextButton"
         );
 
-    if (nextButton) {
-
-        nextButton.disabled = false;
-    }
-
+    if (nextButton) nextButton.disabled = Boolean(checkpoint);
 
     updateSessionInfo();
     const scroll = result?.closest?.(".study-scroll");
@@ -2251,14 +2436,14 @@ async function answerQuestion(
     // --------------------------------------------------------
 
     try {
-
-        await recordAnswer(
-            currentWord,
-            isCorrect,
-            selectedSheet,
-            studySettings.format
-        );
-
+        const saved = checkpoint ? await saveVocabularyStep(word, { type: 'quiz', direction, correct: isCorrect, at },
+            { correct: isCorrect }, checkpoint, index) : null;
+        if (!isCurrentAccount(account)) return;
+        if (checkpoint && vocabularyCheckpoint === checkpoint && currentIndex === index) {
+            if (saved !== false) window.StudyProgress?.grade(isCorrect);
+            else setText('studySaveStatus', 'この問題は別のタブで処理済みです。');
+        }
+        if (saved === null) await recordAnswer(word, isCorrect, sheetName, direction, at);
     } catch (error) {
 
         if (!isCurrentAccount(account)) return;
@@ -2267,6 +2452,10 @@ async function answerQuestion(
             error
         );
         setText("studySaveStatus", "履歴を保存できませんでした。今回の成績は画面で確認できます。未保存の回答は自動再送されません。");
+    } finally {
+        if (checkpoint && isCurrentAccount(account) && vocabularyCheckpoint === checkpoint && currentIndex === index && nextButton) {
+            nextButton.disabled = false;
+        }
     }
 
 
@@ -2279,7 +2468,13 @@ async function answerQuestion(
 // ============================================================
 
 function nextQuestion() {
-
+    const checkpoint = vocabularyCheckpoint;
+    const step = checkpoint?.steps[currentIndex];
+    if (checkpoint && Number.isInteger(step)) {
+        void checkpoint.ready.then(ready => ready && studyWorkspace.account(checkpoint.account.uid, stored => {
+            window.StudyWorkspace.advance(stored, checkpoint.id, step + 1);
+        })).catch(() => {});
+    }
     currentIndex++;
 
     if (
@@ -2354,6 +2549,8 @@ function updateSessionInfo() {
 
 function finishStudy() {
     window.StudyProgress?.finish();
+    void clearVocabularyCheckpoint(vocabularyCheckpoint);
+    vocabularyCheckpoint = null;
     const quiz = document.getElementById('studyQuiz');
     const end = document.getElementById('studyEnd');
     if (quiz) quiz.hidden = true;
@@ -2464,7 +2661,12 @@ async function loadProgress() {
         const loaded = Object.create(null);
         snapshot.forEach(doc => { loaded[doc.id] = doc.data() || {}; });
         progress = loaded;
+        if (workspaceState) adoptWorkspace(workspaceState);
         progressLoad.status = "ready";
+        if (studyWorkspace) void studyWorkspace.account(user.uid, state => {
+            state.snapshot = JSON.parse(JSON.stringify(loaded));
+        }).catch(() => {});
+        void globalThis.StudyDashboard?.refresh();
         showProgressLoadStatus("", false);
         if (selectedSheet === 'history_questions') updateBeginStudyButton();
         if (document.getElementById("progressPage")?.style.display === "") {
@@ -2474,6 +2676,14 @@ async function loadProgress() {
         return isCurrentProgressRequest(user, request);
     } catch (error) {
         if (!isCurrentProgressRequest(user, request)) return false;
+        if (workspaceState?.snapshot) {
+            progress = Object.assign(Object.create(null), workspaceState.snapshot);
+            adoptWorkspace(workspaceState);
+            progressLoad.status = 'cached';
+            showProgressLoadStatus('端末の履歴を表示しています。再接続後に同期します。', true);
+            void globalThis.StudyDashboard?.refresh();
+            return true;
+        }
         progressLoad.status = "error";
         showProgressLoadStatus("履歴を読み込めませんでした。既存の記録を保護するため履歴の保存を停止しています。再読み込みしてください。", true);
         return false;
@@ -2483,7 +2693,12 @@ async function loadProgress() {
 function resetProgressLoad(user) {
     accountGeneration += 1;
     clearAccountViews();
+    workspaceState = undefined;
+    workspacePending = new Map();
+    if (workspaceRetry !== undefined) clearTimeout(workspaceRetry);
+    workspaceRetryDelay = 5000;
     progress = {};
+    globalThis.StudyDashboard?.accountChanged();
     progressLoad = {
         status: user && !user.isAnonymous ? "idle" : "disabled",
         uid: user?.uid || null,
@@ -2511,11 +2726,18 @@ async function handleAuthStateChanged(user) {
         return;
     }
     showNavigation();
+    const cached = await studyWorkspace?.account(account.uid).catch(() => undefined);
+    if (!isCurrentAccount(account)) return;
+    adoptWorkspace(cached);
     await loadSheets();
     if (!isCurrentAccount(account)) return;
     await loadProgress();
+    void flushStudyActions();
     if (!isCurrentAccount(account)) return;
-    if (!keepPreview && pageGeneration === initialPage) showPage("sheetPage");
+    if (!keepPreview && pageGeneration === initialPage) {
+        renderSheetList();
+        void globalThis.StudyDashboard?.refresh();
+    }
 }
 
 function isCurrentAccount(account) {
@@ -2540,6 +2762,8 @@ function clearAccountViews() {
     historySettingsSnapshot = { mode: 'normal', count: '10' };
     settingsUseHistory = false;
     currentSettingsGenre = null;
+    vocabularyScope = null;
+    vocabularyCheckpoint = null;
     sessionActivity = 'quiz';
     sessionGeneration++;
     memoryRevealed = false;
@@ -2673,20 +2897,15 @@ function getWordProgress(word, sheetName = selectedSheet) {
 
 
     const sheetProgress = progress[progressDocumentForWord(word, sheetName)];
-
-
-    if (!sheetProgress) {
-        return null;
+    const entry = sheetProgress?.[getWordKey(word)];
+    if (!word.materialId && !word.historyId) return entry ?? null;
+    const epoch = progressEpoch(word);
+    const actions = workspacePending.get(actionKey(word)) ?? [];
+    let visible = (entry?.epoch ?? 0) === epoch ? entry : undefined;
+    for (const action of actions) {
+        if (action.epoch === epoch) visible = applyStudyAction(visible ?? {}, action, epoch);
     }
-
-
-    const key =
-        getWordKey(word);
-
-
-    const entry = sheetProgress[key];
-    if (word.materialId && (entry?.epoch ?? 0) !== (progress[word.materialId]?.epoch ?? 0)) return null;
-    return entry || null;
+    return visible ?? null;
 }
 
 
@@ -2711,7 +2930,7 @@ async function recordMemorization(word, direction, remembered, at) {
 
 async function recordAnswer(word, isCorrect, sheetName = selectedSheet, direction, at = Date.now()) {
     return updateWordProgress(word, sheetName, (current, epoch) => {
-        const srs = window.StudySRS;
+        const srs = globalThis.StudySRS;
         const byDirection = word.historyId && (current.front !== word.front || current.back !== word.back)
             ? {} : current.directions;
         const directions = srs?.directions.includes(direction)
@@ -2726,10 +2945,155 @@ async function recordAnswer(word, isCorrect, sheetName = selectedSheet, directio
             id: Number.isFinite(word.id) ? word.id : null,
             lastAnswered: firebase.firestore.FieldValue.serverTimestamp(),
             ...(word.contentVersion ? { contentVersion: word.contentVersion } : {}),
-            ...(word.materialId ? { epoch } : {}),
+            ...(word.materialId || epoch ? { epoch } : {}),
             ...(directions ? { directions } : {})
         };
     });
+}
+
+function applyStudyAction(current, action, epoch, timestamp = action.at) {
+    const { word, direction, type, remembered, correct, at } = action;
+    const next = { correct: 0, wrong: 0, total: 0, ...current, epoch, id: word.id, front: word.front, back: word.back,
+        contentVersion: word.contentVersion };
+    if (type === 'bookmark') {
+        if ((current.bookmarkAt ?? -Infinity) > at) return current;
+        return { ...next, bookmarked: action.bookmarked, bookmarkAt: at };
+    }
+    const priorDirections = word.historyId && current.front && (current.front !== word.front || current.back !== word.back)
+        ? undefined : current.directions;
+    const before = priorDirections?.[direction];
+    if (type === 'memory' && (before?.assessedAt ?? -Infinity) > at) return current;
+    const srs = globalThis.StudySRS;
+    next.directions = { ...priorDirections, [direction]: type === 'memory'
+        ? srs.assess(before, remembered, at) : srs.exercise(before, correct, at) };
+    if (type === 'quiz') {
+        next.correct = progressCount(current.correct) + Number(correct);
+        next.wrong = progressCount(current.wrong) + Number(!correct);
+        next.total = progressCount(current.total) + 1;
+        if (at >= (current.lastExerciseAt ?? 0)) {
+            next.lastExerciseAt = at;
+            next.lastAnswered = timestamp;
+        }
+    }
+    return next;
+}
+
+function studyCursor(writer) { return 'study.sync.v1.' + writer; }
+function progressEpoch(word) { return word.historyId ? (progress.history_questions?.studyEpoch ?? 0) : (progress[word.materialId]?.epoch ?? 0); }
+function actionKey(word) {
+    return word.historyId ? JSON.stringify([word.historyId, word.front, word.back]) : window.StudyWorkspace?.questionRef(word);
+}
+
+function adoptWorkspace(state) {
+    workspaceState = state;
+    workspacePending = new Map();
+    const cursor = progress[studyCursor(state?.writer)]?.sequence ?? 0;
+    for (const action of state?.pending ?? []) {
+        if (action.sequence <= cursor) continue;
+        const key = actionKey(action.word);
+        if (!workspacePending.has(key)) workspacePending.set(key, []);
+        workspacePending.get(key).push(action);
+    }
+    setText('workspaceSyncStatus', [
+        state?.pending.length && `同期を待っている学習記録 ${state.pending.length}件`,
+        state?.dropped && `別の端末でリセットされたため取り込まなかった変更 ${state.dropped}件`
+    ].filter(Boolean).join('。'));
+}
+
+async function queueStudyAction(word, action, checkpoint, account = captureAccountContext()) {
+    if (!studyWorkspace || (!word.materialId && !word.historyId) || !account.uid || !isCurrentAccount(account)) return false;
+    const epoch = progressEpoch(word);
+    const sync = !currentUser?.isAnonymous;
+    const outcome = await studyWorkspace.account(account.uid, state => {
+        const { id, front, back, contentVersion, identityVersion, materialId, materialTitle } = word;
+        const saved = window.StudyWorkspace.addAction(state, {
+            ...action, epoch, sync,
+            word: word.historyId ? { id: null, historyId: word.historyId, front, back, contentVersion }
+                : { id, front, back, contentVersion, identityVersion, materialId, materialTitle }
+        }, checkpoint);
+        return { saved, state };
+    });
+    if (!isCurrentAccount(account)) return false;
+    adoptWorkspace(outcome.state);
+    void flushStudyActions();
+    return outcome.saved;
+}
+
+async function syncStudyAction(account, writer, action) {
+    const collection = db.collection('users').doc(account.uid).collection('progress');
+    const { word } = action;
+    const doc = progressDocumentForWord(word, word.historyId ? 'history_questions' : word.materialTitle), key = getWordKey(word);
+    const cursor = studyCursor(writer);
+    const ref = collection.doc(doc), state = word.materialId && collection.doc(word.materialId), receipt = collection.doc(cursor);
+    return db.runTransaction(async tx => {
+        const [cursorData, shardData, stateData] = await Promise.all([tx.get(receipt), tx.get(ref), state ? tx.get(state) : null]);
+        if (!isCurrentAccount(account)) throw new Error('Account changed.');
+        const marker = cursorData.data() ?? {};
+        const shard = shardData.data() ?? {};
+        const epoch = word.historyId ? shard.studyEpoch ?? 0 : stateData.data()?.epoch ?? 0;
+        const previous = shard[key];
+        if (window.StudyWorkspace.sequenceDecision(marker.sequence ?? 0, action.sequence) === 'saved') {
+            return { doc, shard, cursor, marker, epoch, dropped: marker.droppedSequence === action.sequence };
+        }
+        const dropped = epoch !== action.epoch;
+        const nextMarker = { sequence: action.sequence, droppedSequence: dropped ? action.sequence : 0 };
+        if (!dropped) {
+            if (previous != null && (typeof previous !== 'object' || Array.isArray(previous))) throw new Error('Invalid progress record.');
+            const before = (previous?.epoch ?? 0) === epoch ? previous ?? {} : {};
+            const time = firebase.firestore.Timestamp?.fromMillis?.(action.at) ?? firebase.firestore.FieldValue.serverTimestamp();
+            const next = applyStudyAction(before, action, epoch, time);
+            if (next !== before) {
+                tx.set(ref, { [key]: next }, { merge: true });
+                shard[key] = next;
+            }
+        }
+        tx.set(receipt, nextMarker);
+        return { doc, shard, cursor, marker: nextMarker, epoch, dropped };
+    });
+}
+
+function flushStudyActions() {
+    const account = captureAccountContext();
+    if (!studyWorkspace || !account.uid || currentUser.isAnonymous || navigator.onLine === false) return;
+    if (workspaceSync?.generation === account.generation) return workspaceSync.promise;
+    const job = { generation: account.generation };
+    workspaceSync = job;
+    job.promise = (async () => {
+        while (isCurrentAccount(account) && navigator.onLine !== false) {
+            const state = await studyWorkspace.account(account.uid);
+            const action = state?.pending[0];
+            if (!action || !isCurrentAccount(account)) {
+                if (isCurrentAccount(account)) adoptWorkspace(state);
+                return;
+            }
+            const result = await syncStudyAction(account, state.writer, action);
+            const data = await studyWorkspace.account(account.uid, stored => {
+                if (stored.pending[0]?.sequence !== action.sequence) return stored;
+                stored.pending.shift();
+                if (result.dropped) stored.dropped++;
+                const snapshot = stored.snapshot ??= {};
+                snapshot[result.doc] = JSON.parse(JSON.stringify(result.shard));
+                snapshot[result.cursor] = result.marker;
+                if (result.epoch && action.word.materialId) snapshot[action.word.materialId] = { epoch: result.epoch };
+                return stored;
+            });
+            if (isCurrentAccount(account)) {
+                progress[result.doc] = data.snapshot?.[result.doc] ?? result.shard;
+                progress[result.cursor] = data.snapshot?.[result.cursor] ?? result.marker;
+                if (result.epoch && action.word.materialId) progress[action.word.materialId] = { epoch: result.epoch };
+                adoptWorkspace(data);
+                workspaceRetryDelay = 5000;
+            }
+        }
+    })().catch(() => {
+        if (!isCurrentAccount(account)) return;
+        clearTimeout(workspaceRetry);
+        workspaceRetry = setTimeout(flushStudyActions, workspaceRetryDelay);
+        workspaceRetryDelay = Math.min(300_000, workspaceRetryDelay * 2);
+    }).finally(() => {
+        if (workspaceSync === job) workspaceSync = undefined;
+    });
+    return job.promise;
 }
 
 async function updateWordProgress(word, sheetName, update) {
@@ -2744,7 +3108,8 @@ async function updateWordProgress(word, sheetName, update) {
     const updated = await db.runTransaction(async transaction => {
         requireProgressReady(user, request);
         const snapshot = await transaction.get(ref);
-        const epoch = word.materialId ? ((await transaction.get(collection.doc(word.materialId))).data()?.epoch ?? 0) : 0;
+        const epoch = word.historyId ? snapshot.data()?.studyEpoch ?? 0 :
+            word.materialId ? ((await transaction.get(collection.doc(word.materialId))).data()?.epoch ?? 0) : 0;
         requireProgressReady(user, request);
         const entry = snapshot.data()?.[wordKey];
         const current = (entry?.epoch ?? 0) === epoch ? (entry ?? {}) : {};
@@ -2757,8 +3122,9 @@ async function updateWordProgress(word, sheetName, update) {
     });
     // Never expose a failed write as saved, or copy it to another account.
     if (isCurrentProgressRequest(user, request) && progressLoad.status === "ready") {
-        if (updated.epoch > (progress[word.materialId]?.epoch ?? 0)) progress[word.materialId] = { epoch: updated.epoch };
+        if (word.materialId && updated.epoch > progressEpoch(word)) progress[word.materialId] = { epoch: updated.epoch };
         if (!progress[sheetId]) progress[sheetId] = {};
+        if (word.historyId && updated.epoch > progressEpoch(word)) progress[sheetId] = { studyEpoch: updated.epoch };
         progress[sheetId][wordKey] = updated;
     }
     return true;
@@ -2847,11 +3213,8 @@ async function renderProgress(
             sheetName;
 
 
-        const values = sheetName === 'history_questions' ? null : await fetchSheetData(sheetName);
-        const historyRows = sheetName === 'history_questions' ? await window.loadHistoryQuestions() : null;
-        if (!isCurrentProgressView(view)) return;
-
-        const { words } = historyRows ? { words: historyRows.map(historyProgressWord) } : await materialWords(sheetName, values);
+        const { words } = sheetName === 'history_questions'
+            ? { words: (await window.loadHistoryQuestions()).map(historyProgressWord) } : await readStudyMaterial(sheetName);
         if (!isCurrentProgressView(view)) return;
         await migrateMaterialProgress(words, view.account);
         if (!isCurrentProgressView(view)) return;
@@ -3399,6 +3762,23 @@ async function resetProgress() {
 
     try {
         const material = SHEETS.find(sheet => sheet.title === sheetName);
+        if (sheetName === 'history_questions' && studyWorkspace) {
+            const user = currentUser, request = progressLoad.request;
+            const ref = db.collection('users').doc(user.uid).collection('progress').doc(sheetName);
+            const state = await db.runTransaction(async tx => {
+                requireProgressReady(user, request);
+                const snapshot = await tx.get(ref);
+                requireProgressReady(user, request);
+                const next = { studyEpoch: progressCount(snapshot.data()?.studyEpoch) + 1 };
+                tx.set(ref, next);
+                return next;
+            });
+            if (!isCurrentProgressRequest(user, request)) return;
+            progress[sheetName] = state;
+            await renderProgress(sheetName);
+            if (isCurrentAccount(account)) alert("学習状況をリセットしました。");
+            return;
+        }
         if (material?.materialId) {
             await resetMaterialProgress(material.materialId);
             if (!isCurrentAccount(account)) return;
@@ -3629,10 +4009,42 @@ async function recordHistoryAnswer(question, correct) {
     const account = captureAccountContext();
     const at = Date.now();
     const word = historyProgressWord(question);
-    if (window.StudySRS) word.contentVersion = await window.StudyMaterials.version(word.front, word.back);
+    if (globalThis.StudySRS) word.contentVersion = await globalThis.StudyMaterials.version(word.front, word.back);
     if (!isCurrentAccount(account)) return false;
     await recordAnswer(word, correct, "history_questions", 'frontToBack', at);
     return true;
+}
+
+async function historyCheckpointWord(question) {
+    const word = historyProgressWord(question);
+    const contentVersion = await window.StudyMaterials.version(word.front,
+        JSON.stringify([question.choice1, question.choice2, question.choice3, question.choice4, question.answer]));
+    return { ...word, contentVersion, question };
+}
+
+async function startHistoryCheckpoint(questions, resume) {
+    const account = captureAccountContext();
+    if (!studyWorkspace || !account.uid || currentUser.isAnonymous) return null;
+    const words = await Promise.all(questions.map(historyCheckpointWord));
+    if (!isCurrentAccount(account)) return null;
+    const id = resume?.plan.id ?? window.StudyProgressCore.id();
+    const steps = resume?.steps ?? words.map((_, index) => index);
+    const plan = resume?.plan ?? window.StudyWorkspace.sessionPlan(words, {
+        id, activity: 'quiz', title: '世界史一問一答', history: true, materials: []
+    });
+    const ready = resume ? Promise.resolve(true) : studyWorkspace.account(account.uid, state => {
+        state.sessions[id] = plan;
+        return true;
+    }).catch(() => false);
+    return { id, words, steps, account, ready };
+}
+
+async function saveHistoryCheckpoint(checkpoint, index, question, correct) {
+    const stored = checkpoint?.words[index];
+    if (!stored) return recordHistoryAnswer(question, correct);
+    const saved = await saveVocabularyStep(stored, { type: 'quiz', direction: 'frontToBack', correct, at: Date.now() },
+        { correct }, checkpoint, index);
+    return saved === null ? recordHistoryAnswer(question, correct) : saved;
 }
 
 function genreLabel(name) { return name === 'history_flow' ? '世界史の流れ' : name === 'history_questions' ? '世界史一問一答' : name; }
@@ -3656,7 +4068,7 @@ function saveStudySettings() {
 }
 
 function studySettingsKey() {
-    const id = SHEETS.find(sheet => sheet.title === selectedSheet)?.materialId ?? selectedSheet;
+    const id = vocabularyScope ?? SHEETS.find(sheet => sheet.title === selectedSheet)?.materialId ?? selectedSheet;
     return 'study-settings:v2:' + JSON.stringify([currentUser?.uid ?? null, id]);
 }
 
@@ -3665,7 +4077,7 @@ function restoreStudySettings() {
     const key = studySettingsKey();
     if (currentSettingsGenre === key) return;
     currentSettingsGenre = key;
-    if (SHEETS.some(sheet => sheet.title === selectedSheet && sheet.materialId)) {
+    if (vocabularyScope || SHEETS.some(sheet => sheet.title === selectedSheet && sheet.materialId)) {
         studySettings = { ...defaultStudySettings };
         for (const id of ['startIdInput', 'endIdInput']) {
             const input = document.getElementById(id);
@@ -3738,6 +4150,15 @@ function newlyStudiedOn(day) {
             for (const state of Object.values(row.directions)) if (state.firstStudiedDay === day) count++;
         }
     }
+    for (const actions of workspacePending.values()) {
+        const word = actions[0].word;
+        const entry = progress[progressDocumentForWord(word, 'history_questions')]?.[getWordKey(word)];
+        const row = (entry?.epoch ?? 0) === progressEpoch(word) ? entry : undefined;
+        const after = getWordProgress(word, word.historyId ? 'history_questions' : word.materialTitle);
+        for (const [direction, state] of Object.entries(after?.directions ?? {})) {
+            if (state.firstStudiedDay === day && row?.directions?.[direction]?.firstStudiedDay !== day) count++;
+        }
+    }
     return count;
 }
 
@@ -3792,7 +4213,7 @@ function configureGenreSettings() {
         if(!button.dataset?.value)return;
         button.classList.toggle('selected',button.dataset.value===studySettings.mode);
         const pair=labels[button.dataset.value];
-        button.hidden = history && button.dataset.value === 'memorizing';
+        button.hidden = history && ['memorizing', 'bookmarked'].includes(button.dataset.value);
         button.disabled = button.hidden;
         if (!pair) return;
         const strong=button.querySelector?.('strong'),span=button.querySelector?.('span');
@@ -3809,6 +4230,7 @@ function configureGenreSettings() {
 
 async function selectHistoryGenre(account, selection) {
     selectedSheet='history_questions'; historyQuestions=[];
+    vocabularyScope = null;
     updateSelectedSheetName(); showPage('settingsPage');
     const page=pageGeneration;
     setText('settingsMessage','世界史の公開問題と地域マスターを読み込んでいます…');
@@ -3827,19 +4249,19 @@ async function selectHistoryGenre(account, selection) {
 
 function historySavingNotice() {
     if(!currentUser||currentUser.isAnonymous)return '未ログイン・匿名利用では履歴を保存しません。';
+    if (studyWorkspace && progressLoad.status === 'cached') return '履歴は端末に記録し、接続後に同期します。';
     if(progressLoad.status!=='ready'||progressLoad.uid!==currentUser.uid)return '履歴が未読込のため保存を停止しています。履歴を再読み込みしてください。';
     return '';
 }
 
 function historyCandidates() {
     const mode=studySettings.mode;
-    if(mode!=='normal'&&currentUser&&!currentUser.isAnonymous&&(progressLoad.status!=='ready'||progressLoad.uid!==currentUser.uid)) {
+    if(mode!=='normal'&&currentUser&&!currentUser.isAnonymous&&(!['ready', 'cached'].includes(progressLoad.status)||progressLoad.uid!==currentUser.uid)) {
         setText('settingsMessage','履歴を読み込めないため、このモードは開始できません。履歴を再読み込みしてください。');
         return [];
     }
     const core=window.HistoryClassification;
     if(!core?.master)return [];
-    const records=progress.history_questions||{};
     const scope = document.querySelector?.('[name=historyScope]:checked')?.value;
     const filters = Object.fromEntries(Object.entries(historyFilters).map(([key, set]) =>
         [key, !scope || key === 'centuries' || scope === key ? [...set] : []]));
@@ -3848,7 +4270,7 @@ function historyCandidates() {
         return [];
     }
     let result=historyQuestions.filter(q=>{
-        const p=records['history_'+q.id]||{},total=Number(p.total||0),wrong=Number(p.wrong||0);
+        const p=getWordProgress(historyProgressWord(q), 'history_questions')||{},total=Number(p.total||0),wrong=Number(p.wrong||0);
         const allowed=mode==='normal'||isSpacedReview()||(mode==='weak'&&total>0&&wrong/total>=0.41)||(mode==='incorrect'&&wrong>0)||(mode==='unlearned'&&total===0);
         return allowed && core.matches(q, filters, core.master);
     });

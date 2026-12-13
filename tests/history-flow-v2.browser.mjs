@@ -95,6 +95,7 @@ async function intercept({ requestId, request }) {
         }
     }
     if (request.method === 'GET' && url.origin === 'https://sheets.googleapis.com') {
+        if (routes.has('offline-public-sheets')) return send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
         const range = decodeURIComponent(url.pathname).split('/values/')[1];
         const titles = ['英単語・熟語', '古文単語'];
         const materialIndex = titles.findIndex(title => url.searchParams.get('ranges') === "'" + title + "'");
@@ -181,10 +182,12 @@ before(async () => {
         } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
-        if (location.search === '?learning-dashboard') {
+        if (['?learning-dashboard', '?learning-resume', '?learning-srs'].includes(location.search)) {
+            const resumeFixture = location.search === '?learning-resume';
             const app = { options: { projectId: 'isolated-learning-test' } };
             const registered = uid => ({ uid, isAnonymous: false, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
-            const auth = { app, currentUser: registered('learning-fixture'), setPersistence: async () => {},
+            const uid = resumeFixture ? 'resume-fixture' : location.search === '?learning-srs' ? 'srs-fixture' : 'learning-fixture';
+            const auth = { app, currentUser: registered(uid), setPersistence: async () => {},
                 onAuthStateChanged(next) {
                     globalThis.learningAccount = uid => { auth.currentUser = uid ? registered(uid) : null; next(auth.currentUser); };
                     queueMicrotask(() => next(auth.currentUser));
@@ -194,11 +197,21 @@ before(async () => {
             globalThis.learningNetwork = value => {
                 sync = value;
                 Object.defineProperty(navigator, 'onLine', { configurable: true, value });
+                if (resumeFixture) sessionStorage.setItem('offline-study-fixture', JSON.stringify(!value));
             };
+            if (resumeFixture && sessionStorage.getItem('offline-study-fixture') === 'true') learningNetwork(false);
+            let loseAck = false;
+            globalThis.loseStudyAck = () => { loseAck = true; };
             const firestore = () => ({ app, collection: name => collectionFor(name),
                 async runTransaction(work) {
-                    return work({ get: async ref => ref.snapshot(),
-                        set: (ref, data, options) => ref.write(options?.merge ? { ...ref.snapshot().data(), ...data } : data) });
+                    let wroteStudyCursor = false;
+                    const result = await work({ get: async ref => ref.snapshot(),
+                        set: (ref, data, options) => {
+                            if (ref.id.startsWith('study.sync.v1.')) wroteStudyCursor = true;
+                            ref.write(options?.merge ? { ...ref.snapshot().data(), ...data } : data);
+                        } });
+                    if (wroteStudyCursor && loseAck) { loseAck = false; throw Error('Lost study acknowledgement'); }
+                    return result;
                 }
             });
             function collectionFor(path) {
@@ -215,7 +228,8 @@ before(async () => {
                 });
                 const result = { doc: makeDoc, orderBy: () => result, limit: () => result,
                     where(field, op, value) { filters.push([field, op, value]); return result; },
-                    async get() {
+                    async get(options) {
+                        if (resumeFixture && navigator.onLine === false && options?.source === 'server') throw new Error('offline');
                         const IDs = Object.keys(sessionStorage).filter(name => name.startsWith(key)).map(name => name.slice(key.length));
                         const docs = IDs.map(id => makeDoc(id).snapshot()).filter(doc => filters.every(([field, op, value]) => {
                             const actual = doc.data()[field];
@@ -308,10 +322,12 @@ async function open(width, height, color = 'light', query = '') {
 }
 
 async function click(selector) {
-    const point = await evaluate(`(() => {
+    const point = await evaluate(`(async () => {
         const el = document.querySelector(${JSON.stringify(selector)});
         if (!el || el.disabled || !el.getClientRects().length) return null;
-        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (!el.isConnected) return null;
         const box = el.getBoundingClientRect();
         const x = box.left + box.width / 2, y = box.top + box.height / 2;
         return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
@@ -1011,9 +1027,11 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
     assert.equal(await position(), bottom);
     assert.match(await content('#result'), /不正解/);
     await screenshot('vocabulary-after-390');
+    await waitFor(enabled('#nextButton'), 'The first answer was not stored on the device');
     await click('#nextButton');
     for (let i = 1; i < vocabValues.length - 1; i++) {
         assert.equal(await verify(true, 1), true);
+        await waitFor(enabled('#nextButton'), 'The answer was not stored on the device');
         await click('#nextButton');
     }
     assert.match(await content('#studyResultSummary'), /3 \/ 4/);
@@ -1052,6 +1070,8 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
     for (const [i] of vocabValues.slice(1).entries()) {
         await click('#memoryReveal');
         await click(i === 0 ? '#memoryAgain' : '#memoryKnown');
+        await waitFor(i === vocabValues.length - 2 ? visible('#memoryEnd') : 'currentIndex === ' + (i + 1),
+            'The answer did not advance the memory session');
         assert.equal(await evaluate(visible('#memoryBack')), false);
     }
     assert.match(await content('#memorySummary'), /確認 4問.*まだ覚えていない 1問/);
@@ -1067,7 +1087,7 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
 });
 
 test('scheduled vocabulary review prioritizes overdue and today, respects limits, and keeps direction separate', async () => {
-    await open(402, 874, 'light', '?learning-dashboard');
+    await open(402, 874, 'light', '?learning-srs');
     await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Vocabulary list did not load');
     await click('[data-study-genre="英単語・熟語"]');
     await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
@@ -1091,6 +1111,116 @@ test('scheduled vocabulary review prioritizes overdue and today, respects limits
     await click('[data-setting=mode][data-value=due]');
     await click('[data-setting=format][data-value=backToFront]');
     assert.equal(await evaluate("selectSpacedReview(selectedGenreWords, studySettings.format, true).length"), 0);
+});
+
+test('search, bookmarks and cross-material study keep equal IDs separate and resume offline without duplicate saves', async () => {
+    await open(402, 874, 'light', '?learning-resume');
+    await waitFor("progressLoad.status === 'ready' && document.querySelector('#sheetList small')", 'Catalog and history are unavailable');
+    const english = '[data-study-genre="英単語・熟語"]', classical = '[data-study-genre="古文単語"]';
+    await evaluate(`(() => {
+        const filter = document.getElementById('studyMaterialSearch');
+        filter.value = '古文';
+        filter.dispatchEvent(new Event('input'));
+    })()`);
+    assert.equal(await evaluate(visible(english)), false);
+    assert.equal(await evaluate(visible(classical)), true);
+    await evaluate(`(() => {
+        const filter = document.getElementById('studyMaterialSearch');
+        filter.value = '';
+        filter.dispatchEvent(new Event('input'));
+    })()`);
+    await click('[aria-label="英単語・熟語 の単語を見る"]');
+    await waitFor(visible('#materialWordList li'), 'Word list is missing');
+    await evaluate(`(() => {
+        const search = document.getElementById('materialWordSearch');
+        search.value = 'contribute';
+        search.dispatchEvent(new Event('input'));
+    })()`);
+    assert.equal(await evaluate("document.querySelectorAll('#materialWordList li').length"), 1);
+    await click('#materialWordList button');
+    await waitFor("document.querySelector('#materialWordList button')?.getAttribute('aria-pressed') === 'true'", 'Bookmark was not saved');
+    await click('#materialBrowserBack');
+    await click(english);
+    await waitFor(enabled('#beginStudyButton'), 'Bookmarked genre could not open');
+    await click('[data-setting=mode][data-value=bookmarked]');
+    await click('[data-setting=activity][data-value=memory]');
+    await click('#beginStudyButton');
+    await waitFor(visible('#memoryReveal'), 'Bookmarked-only study could not start');
+    assert.equal(await evaluate('studyWords.map(word => word.front).join(",")'), 'contribute');
+    await click('[aria-label="学習を終了"]');
+    await waitFor(visible('#studyResume'), 'Paused session did not appear on the study top');
+    await click('[aria-label="英単語・熟語 を横断学習に追加"]');
+    await waitFor(`document.querySelector('[aria-label="英単語・熟語 を横断学習に追加"]')?.getAttribute('aria-pressed') === 'true'`, 'First textbook was not selected');
+    await click('[aria-label="古文単語 を横断学習に追加"]');
+    await waitFor(enabled('#studyAcross'), 'Two textbooks were not selected');
+    await click('#studyAcross');
+    await waitFor(enabled('#beginStudyButton'), 'Cross-material settings did not load');
+    await click('[data-setting=activity][data-value=memory]');
+    await click('#beginStudyButton');
+    await waitFor(visible('#memoryReveal'), 'Mixed memory session did not start');
+    const mixed = await evaluate(`studyWords.map(word => [word.materialId, word.id])`);
+    assert.equal(mixed.length, 8);
+    assert.equal(new Set(mixed.filter(([, id]) => id === 1).map(([material]) => material)).size, 2);
+    await waitFor(`studyWorkspace.account(currentUser.uid).then(state => !!state?.snapshot && state.pending.length === 0)`, 'Initial records are not durable');
+    const session = await evaluate('vocabularyCheckpoint.id');
+    await evaluate('learningNetwork(false)');
+    routes.set('offline-public-sheets', () => true);
+    let restored = false;
+    try {
+        await click('#memoryReveal');
+        await click('#memoryKnown');
+        await waitFor('currentIndex === 1', 'Offline answer did not advance the session');
+        await open(402, 874, 'light', '?learning-resume');
+        await waitFor(visible('#studyResumeRows button'), 'Offline reload lost the checkpoint');
+        const loaded = await evaluate(`(async () => {
+            await resumeVocabulary(${JSON.stringify(session)});
+            return { books: SHEETS.length, active: document.getElementById('studyPage').style.display === '',
+                progress: progressLoad.status, note: document.getElementById('workspaceSyncStatus').textContent };
+        })()`);
+        await waitFor(visible('#memoryReveal'), 'Offline resume lost the cached materials ' + JSON.stringify(loaded));
+        assert.equal(await evaluate('currentIndex'), 1);
+        assert.deepEqual(await evaluate('studyWords.map(word => [word.materialId, word.id])'), mixed);
+        assert.equal(await evaluate(visible('#memoryBack')), false);
+        assert.equal(await evaluate('studyWorkspace.account(currentUser.uid).then(state => state.pending.length)'), 1);
+        restored = true;
+    } finally {
+        routes.delete('offline-public-sheets');
+        if (!restored) await evaluate('learningNetwork(true)');
+    }
+    await evaluate(`(async () => { loseStudyAck(); learningNetwork(true); await flushStudyActions(); })()`);
+    assert.equal(await evaluate('studyWorkspace.account(currentUser.uid).then(state => state.pending.length)'), 1);
+    await evaluate('flushStudyActions()');
+    assert.equal(await evaluate('studyWorkspace.account(currentUser.uid).then(state => state.pending.length)'), 0);
+    assert.equal(await evaluate(`(() => {
+        const word = studyWords[0], path = 'learning-test:users/resume-fixture/progress/' + StudyMaterials.documentId(word);
+        const row = JSON.parse(sessionStorage.getItem(path))[StudyMaterials.questionKey(word)];
+        return row.directions.frontToBack.memory;
+    })()`), 'known');
+    await evaluate("learningAccount('resume-other')");
+    await waitFor("currentUser?.uid === 'resume-other' && progressLoad.status === 'ready'", 'Second account did not load');
+    assert.equal(await evaluate(visible('#studyResume')), false);
+});
+
+test('a saved one-question history session can be resumed from the study top', async () => {
+    await open(402, 874, 'light', '?learning-resume');
+    await waitFor("progressLoad.status === 'ready'", 'History account did not load');
+    await click('[data-study-genre=history_questions]');
+    await waitFor(enabled('#beginStudyButton'), 'History settings did not load');
+    await click('#beginStudyButton');
+    await waitFor(visible('#historyChoices button'), 'History one-question quiz did not display');
+    const prompt = await content('#historyQuestion');
+    await evaluate('openStudyTop()');
+    await waitFor(
+        `Array.from(document.querySelectorAll('#studyResumeRows .study-material-row')).some(row => row.textContent.includes('世界史一問一答'))`,
+        'History checkpoint was not saved'
+    );
+    await evaluate(`studyWorkspace.account(currentUser.uid).then(state => resumeVocabulary(Object.values(state.sessions).find(plan => plan.history).id))`);
+    await waitFor(visible('#historyChoices button'), 'History checkpoint did not resume');
+    assert.equal(await content('#historyQuestion'), prompt);
+    await click('#historyChoices button');
+    await waitFor(enabled('#historyNext'), 'History answer was not saved');
+    await click('#historyNext');
+    assert.match(await content('#historySummary'), /1/);
 });
 
 test('the one-question history quiz uses the same stage and keeps the explanation in the scroll area', async () => {

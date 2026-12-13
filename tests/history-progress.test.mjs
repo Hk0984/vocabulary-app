@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import '../study-materials.js';
 import '../study-progress-core.js';
 import '../study-srs.js';
+import '../study-workspace.js';
 
 function app(shared = new Map()) {
     const writes = [];
@@ -38,8 +39,11 @@ function app(shared = new Map()) {
             if (controls.failWrite) throw new Error('write failure');
             for (const {target, value, options} of pending) {
                 const previous = shared.get(target.path);
-                const data = structuredClone(previous?.data || {});
-                for (const [key, update] of Object.entries(value)) data[key] = { ...data[key], ...update };
+                const data = options?.merge ? structuredClone(previous?.data || {}) : {};
+                for (const [key, update] of Object.entries(value)) {
+                    data[key] = options?.merge && typeof update === 'object' && update !== null
+                        ? { ...data[key], ...update } : update;
+                }
                 shared.set(target.path, { data, version: (previous?.version || 0) + 1 });
                 writes.push({ path: [target.path.split('/')[2], target.path.split('/')[4]], value, options });
             }
@@ -140,6 +144,31 @@ test('only real directional exercises create a spaced schedule on top of a legac
     assert.equal(saved.directions.frontToBack.correct, 1);
     assert.equal(saved.directions.frontToBack.nextDay, globalThis.StudyProgressCore.parseDay('2026-12-14'));
     assert.equal(saved.directions.backToFront, undefined);
+});
+
+test('the server receipt deduplicates concurrent retries and blocks a queued answer from before reset', async () => {
+    const shared = new Map();
+    const clients = [app(shared), app(shared)];
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 15);
+    const [word] = await core.identify([{ id: 3, front: 'ocean', back: '海' }], { materialId, title: '語彙' });
+    const action = { word, type: 'quiz', direction: 'frontToBack', correct: true, at: 1797116400000, epoch: 0, sequence: 1 };
+    for (const { context } of clients) Object.assign(context, { StudyMaterials: core, StudySRS: globalThis.StudySRS,
+        StudyProgressCore: globalThis.StudyProgressCore, StudyWorkspace: globalThis.StudyWorkspace });
+    const sync = ({ context }, event) => context.syncStudyAction(context.captureAccountContext(), 'writer-fixture', event);
+    await Promise.all(clients.map(client => sync(client, action)));
+    await sync(clients[0], action);
+    const path = '/users/test-user/progress/';
+    const row = () => shared.get(path + core.documentId(word)).data[core.questionKey(word)];
+    assert.equal(row().total, 1);
+    assert.equal(row().directions.frontToBack.correct, 1);
+    shared.set(path + materialId, { version: 1, data: { epoch: 1 } });
+    const rejected = await sync(clients[1], { ...action, sequence: 2 });
+    assert.equal(rejected.dropped, true);
+    assert.equal(row().total, 1);
+    await sync(clients[1], { ...action, sequence: 3, epoch: 1 });
+    assert.equal(row().total, 1);
+    assert.equal(row().epoch, 1);
 });
 
 test('v2 smoke ID preserves legacy English, classical Japanese and history records across tabs',async()=>{

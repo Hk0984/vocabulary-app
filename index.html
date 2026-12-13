@@ -174,7 +174,45 @@
 
     <section id="sheetPage" class="study-settings" style="display:none;" aria-labelledby="sheetTitle">
         <h2 id="sheetTitle">学習</h2>
-        <div id="sheetList" class="study-list"><p>教材を読み込んでいます…</p></div>
+        <div id="studyTopPanel">
+            <div class="study-overview">
+                <strong id="studyTodayTime">今日の学習 —</strong>
+                <span id="studyReviewCounts" class="study-muted">復習対象を確認中</span>
+                <label>復習方向 <select id="dashboardDirection"><option value="frontToBack">表面 → 裏面</option><option value="backToFront">裏面 → 表面</option></select></label>
+                <button id="studyStartToday" type="button" disabled>今日の復習を始める</button>
+            </div>
+            <p id="workspaceSyncStatus" class="study-muted" role="status"></p>
+            <section id="studyResume" class="study-resume" hidden>
+                <h3>中断中の学習</h3>
+                <div id="studyResumeRows"></div>
+            </section>
+            <div class="study-catalog-controls">
+                <label>教材を検索 <input id="studyMaterialSearch" type="search" autocomplete="off"></label>
+                <label>教科 <select id="studySubjectFilter"><option value="">すべて</option><option>英語</option><option>国語</option><option>数学</option><option>世界史</option><option>理科</option><option>その他</option></select></label>
+                <label>並べ替え <select id="studyMaterialSort"><option value="sheet">シート順</option><option value="name">名前順</option><option value="count">問題数順</option><option value="due">復習数順</option></select></label>
+            </div>
+            <div class="study-paired">
+                <button id="studyBrowseAll" type="button" class="study-link">単語・熟語を探す</button>
+                <button id="studyRefreshMaterials" type="button" class="study-link">教材一覧を更新</button>
+            </div>
+            <button id="studyAcross" type="button" hidden></button>
+            <div id="sheetList" class="study-list"><p>教材を読み込んでいます…</p></div>
+        </div>
+        <section id="materialBrowser" hidden>
+            <div class="study-topline">
+                <button id="materialBrowserBack" type="button" class="study-icon" aria-label="教材一覧へ戻る">←</button>
+                <h3 id="materialBrowserTitle">単語・熟語</h3>
+            </div>
+            <label>単語・熟語を検索 <input id="materialWordSearch" type="search" autocomplete="off"></label>
+            <details id="materialClassification" class="study-details" hidden>
+                <summary>教材分類</summary>
+                <label>教科 <select id="materialSubject"><option value="">自動分類</option><option>英語</option><option>国語</option><option>数学</option><option>世界史</option><option>理科</option><option>その他</option></select></label>
+                <label>教材分類 <input id="materialCategory" type="text" maxlength="40"></label>
+            </details>
+            <p id="materialWordCount" class="study-muted" role="status"></p>
+            <ul id="materialWordList" class="study-list"></ul>
+            <button id="materialWordsMore" type="button" class="study-link" hidden>さらに表示</button>
+        </section>
     </section>
 
 
@@ -229,6 +267,7 @@
                     </button>
 
                     <button class="setting-option" data-setting="mode" data-value="memorizing" onclick="selectSetting(this)">暗記中</button>
+                    <button class="setting-option" data-setting="mode" data-value="bookmarked" onclick="selectSetting(this)">ブックマーク</button>
                     <button class="setting-option" data-setting="mode" data-value="due" onclick="selectSetting(this)">復習期限到達</button>
                     <button class="setting-option" data-setting="mode" data-value="recommended" onclick="selectSetting(this)">おすすめ復習</button>
                     <button
@@ -477,7 +516,10 @@
                 <div class="study-toolbar">
                     <button type="button" class="study-icon" onclick="openStudyTop()" aria-label="学習を終了">×</button>
                     <strong id="sessionProgress">0 / 10</strong>
-                    <button type="button" class="study-icon" onclick="showPage('settingsPage')" aria-label="学習設定">☷</button>
+                    <div class="study-card-controls">
+                        <button id="studyBookmark" class="study-icon" type="button" onclick="toggleCurrentStudyBookmark()" aria-label="この問題のブックマーク" aria-pressed="false" hidden>☆</button>
+                        <button type="button" class="study-icon" onclick="showPage('settingsPage')" aria-label="学習設定">☷</button>
+                    </div>
                 </div>
                 <progress id="studyProgressBar" aria-label="問題進捗"></progress>
                 <div id="sessionInfo" class="study-meta"><strong id="currentSheetName"></strong><span id="sessionAccuracy">正答率 0%</span></div>
@@ -1085,6 +1127,8 @@
 <script src="attribute-tags.js"></script>
 <script src="study-materials.js"></script>
 <script src="study-material-links.js"></script>
+<script src="study-workspace.js"></script>
+<script src="study-dashboard.js"></script>
 <script src="history-flow.js"></script>
 <script src="history-flow-config.js"></script>
 <script src="history-flow-source.js"></script>

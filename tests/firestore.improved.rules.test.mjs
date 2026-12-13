@@ -66,12 +66,13 @@ const sampleProgress = {
 const clientSource = readFileSync(new URL('../script.js', import.meta.url), 'utf8');
 function progressClient(database, user = { uid: 'alice', isAnonymous: false }) {
   // Execute the actual client functions in the SDK's realm (plain Firestore objects).
-  return new Function('testDb', 'document', 'firebase', 'testUser', clientSource + `
+  return new Function('testDb', 'document', 'firebase', 'testUser', 'window', clientSource + `
     db = testDb;
     currentUser = testUser;
     selectedSheet = 'English';
-    return { loadProgress, recordAnswer, recordHistoryAnswer };
-  `)(database, { addEventListener() {}, getElementById() { return null; } }, firebase, user);
+    return { loadProgress, recordAnswer, recordHistoryAnswer,
+      sync: (writer, action) => syncStudyAction(captureAccountContext(), writer, action) };
+  `)(database, { addEventListener() {}, getElementById() { return null; } }, firebase, user, globalThis);
 }
 
 async function seedDocument(path) {
@@ -308,4 +309,26 @@ test('actual client rejects saving after failed load and creates first history o
   const created = await database.collection('users').doc('alice').collection('progress').doc('NewGenre').get();
   assert.equal(created.data().id_1.total, 1);
   assert.equal((await ref.get()).data().id_7.total, 1);
+});
+
+test('actual Firestore transactions serialize study outbox receipts and keep them scoped to their owner', async () => {
+  await import('../study-materials.js');
+  await import('../study-progress-core.js');
+  await import('../study-srs.js');
+  await import('../study-workspace.js');
+  const uid = 'offline-owner';
+  const data = testEnv.authenticatedContext(uid).firestore();
+  const clients = [data, testEnv.authenticatedContext(uid).firestore()].map(db => progressClient(db, { uid }));
+  const materialId = globalThis.StudyMaterials.materialId('synthetic', 12);
+  const [word] = await globalThis.StudyMaterials.identify([{ id: 3, front: 'field', back: '野原' }],
+    { materialId, title: '語彙' });
+  const action = { word, sequence: 1, epoch: 0, type: 'quiz', direction: 'frontToBack', correct: true,
+    at: Date.parse('2026-12-13T10:00:00+09:00') };
+  await Promise.all(clients.map(client => client.sync('writer-one', action)));
+  const collection = data.collection('users').doc(uid).collection('progress');
+  const ref = collection.doc(globalThis.StudyMaterials.documentId(word));
+  assert.equal((await ref.get()).data()[globalThis.StudyMaterials.questionKey(word)].total, 1);
+  assert.equal((await collection.doc('study.sync.v1.writer-one').get()).data().sequence, 1);
+  const other = progressClient(testEnv.authenticatedContext('other-user').firestore(), { uid });
+  await assert.rejects(other.sync('writer-one', { ...action, sequence: 2 }), /permission/i);
 });
