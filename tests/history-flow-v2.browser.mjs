@@ -197,7 +197,8 @@ before(async () => {
             };
             const firestore = () => ({ app, collection: name => collectionFor(name),
                 async runTransaction(work) {
-                    return work({ get: async ref => ref.snapshot(), set: (ref, data) => ref.write(data) });
+                    return work({ get: async ref => ref.snapshot(),
+                        set: (ref, data, options) => ref.write(options?.merge ? { ...ref.snapshot().data(), ...data } : data) });
                 }
             });
             function collectionFor(path) {
@@ -227,6 +228,7 @@ before(async () => {
             }
             const authFactory = () => auth;
             authFactory.Auth = mockAuth.Auth;
+            firestore.FieldValue = { serverTimestamp: () => Date.now() };
             globalThis.firebase = { initializeApp: () => app, auth: authFactory, firestore };
         }
         if (location.search === '?history-production') {
@@ -1062,6 +1064,33 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
     await click('#memoryReveal');
     assert.equal(await content('#question'), await evaluate('currentWord.back'));
     assert.equal(await content('#memoryBack'), await evaluate('currentWord.front'));
+});
+
+test('scheduled vocabulary review prioritizes overdue and today, respects limits, and keeps direction separate', async () => {
+    await open(402, 874, 'light', '?learning-dashboard');
+    await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Vocabulary list did not load');
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
+    await evaluate(`(async () => {
+        const today = Date.parse('2026-12-13T10:00:00+09:00');
+        Date.now = () => today;
+        await recordAnswer(selectedGenreWords[0], true, selectedSheet, 'frontToBack', today - 2 * 86400000);
+        await recordAnswer(selectedGenreWords[1], true, selectedSheet, 'frontToBack', today - 86400000);
+        return true;
+    })()`);
+    await click('[data-setting=mode][data-value=recommended]');
+    await evaluate(`(() => {
+        document.getElementById('reviewNewLimit').value = '0';
+        document.getElementById('reviewSessionLimit').value = '2';
+        saveReviewLimits();
+    })()`);
+    await click('#beginStudyButton');
+    await waitFor(visible('#choices button'), 'The scheduled review did not start');
+    assert.equal(await evaluate('studyWords.map(word => word.id).join(",")'), '1,2');
+    await click('[aria-label="学習設定"]');
+    await click('[data-setting=mode][data-value=due]');
+    await click('[data-setting=format][data-value=backToFront]');
+    assert.equal(await evaluate("selectSpacedReview(selectedGenreWords, studySettings.format, true).length"), 0);
 });
 
 test('the one-question history quiz uses the same stage and keeps the explanation in the scroll area', async () => {

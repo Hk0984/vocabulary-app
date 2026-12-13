@@ -229,6 +229,8 @@
                     </button>
 
                     <button class="setting-option" data-setting="mode" data-value="memorizing" onclick="selectSetting(this)">暗記中</button>
+                    <button class="setting-option" data-setting="mode" data-value="due" onclick="selectSetting(this)">復習期限到達</button>
+                    <button class="setting-option" data-setting="mode" data-value="recommended" onclick="selectSetting(this)">おすすめ復習</button>
                     <button
                         class="setting-option"
                         data-setting="mode"
@@ -244,6 +246,11 @@
             </div>
 
 
+            <details id="reviewLimits" class="setting-section study-details" hidden>
+                <summary>復習の出題数</summary>
+                <label>新規問題／日 <input id="reviewNewLimit" type="number" min="0" max="200" value="20" onchange="saveReviewLimits()"></label>
+                <label>復習問題／回 <input id="reviewSessionLimit" type="number" min="0" max="200" value="30" onchange="saveReviewLimits()"></label>
+            </details>
             <section id="historyFilters" class="setting-section history-filter-panel" hidden>
                 <fieldset class="study-field">
                     <legend>出題範囲</legend>
@@ -1071,6 +1078,7 @@
 <script src="history-classification.js"></script>
 <script src="study-ui.js"></script>
 <script src="study-progress-core.js"></script>
+<script src="study-srs.js"></script>
 <script src="study-progress-store.js"></script>
 <script src="study-progress.js"></script>
 <script src="history_questions.js"></script>

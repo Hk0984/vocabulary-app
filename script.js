@@ -1263,12 +1263,14 @@ function updateFormatLabels() {
 function beginStudy() {
     if (selectedSheet === 'history_questions') {
         const candidates = historyCandidates();
-        if (candidates.length) window.startHistoryQuiz({questions:candidates,count:studySettings.count,order:document.getElementById('historyOrder')?.value});
+        if (candidates.length) window.startHistoryQuiz({ questions: candidates,
+            count: isSpacedReview() ? candidates.length : studySettings.count,
+            order: isSpacedReview() ? 'registered' : document.getElementById('historyOrder')?.value });
         return;
     }
     setText("studySaveStatus", "");
     if (currentUser && !currentUser.isAnonymous &&
-        ["weak", "unlearned", "incorrect", "memorizing"].includes(studySettings.mode) &&
+        ["weak", "unlearned", "incorrect", "memorizing", "due", "recommended"].includes(studySettings.mode) &&
         (progressLoad.status !== "ready" || progressLoad.uid !== currentUser.uid)) {
         showProgressLoadStatus("履歴が読み込まれていないため、この学習モードは開始できません。履歴を再読み込みしてください。", true);
         return;
@@ -1471,8 +1473,17 @@ function beginStudy() {
     // シャッフル
     // ========================================================
 
-    shuffleArray(words);
     studyChoicePool = words;
+    if (isSpacedReview()) {
+        const review = selectSpacedReview(words, studySettings.format, studySettings.mode === 'due');
+        if (!review.length) {
+            alert('復習の条件に該当する問題がありません。');
+            return;
+        }
+        launchVocabularySession(review, studySettings.activity);
+        return;
+    }
+    shuffleArray(words);
 
 
     // ========================================================
@@ -2243,7 +2254,9 @@ async function answerQuestion(
 
         await recordAnswer(
             currentWord,
-            isCorrect
+            isCorrect,
+            selectedSheet,
+            studySettings.format
         );
 
     } catch (error) {
@@ -2653,10 +2666,7 @@ function progressDocumentForWord(word, sheetName) {
 
 function getWordProgress(word, sheetName = selectedSheet) {
 
-    if (
-        !sheetName ||
-        !word
-    ) {
+    if (!word || (!word.materialId && !sheetName)) {
 
         return null;
     }
@@ -2689,27 +2699,37 @@ async function recordMemorization(word, direction, remembered, at) {
     return updateWordProgress(word, word.materialTitle, (current, epoch) => {
         const before = current.directions?.[direction] ?? {};
         if (before.assessedAt > at) return current;
-        const memory = remembered ? 'known' : 'learning';
+        const state = window.StudySRS?.assess(before, remembered, at) ??
+            { ...before, memory: remembered ? 'known' : 'learning', assessedAt: at };
         return {
             correct: 0, wrong: 0, total: 0, ...current, epoch, id: word.id,
             front: word.front, back: word.back, contentVersion: word.contentVersion,
-            directions: { ...current.directions, [direction]: { ...before, memory, assessedAt: at } }
+            directions: { ...current.directions, [direction]: state }
         };
     });
 }
 
-async function recordAnswer(word, isCorrect, sheetName = selectedSheet) {
-    return updateWordProgress(word, sheetName, (current, epoch) => ({
-        ...(word.materialId ? current : {}),
-        correct: progressCount(current.correct) + (isCorrect ? 1 : 0),
-        wrong: progressCount(current.wrong) + (isCorrect ? 0 : 1),
-        total: progressCount(current.total) + 1,
-        front: word.front,
-        back: word.back,
-        id: Number.isFinite(word.id) ? word.id : null,
-        lastAnswered: firebase.firestore.FieldValue.serverTimestamp(),
-        ...(word.materialId ? { contentVersion: word.contentVersion, epoch } : {})
-    }));
+async function recordAnswer(word, isCorrect, sheetName = selectedSheet, direction, at = Date.now()) {
+    return updateWordProgress(word, sheetName, (current, epoch) => {
+        const srs = window.StudySRS;
+        const byDirection = word.historyId && (current.front !== word.front || current.back !== word.back)
+            ? {} : current.directions;
+        const directions = srs?.directions.includes(direction)
+            ? { ...byDirection, [direction]: srs.exercise(byDirection?.[direction], isCorrect, at) } : undefined;
+        return {
+            ...(word.materialId ? current : {}),
+            correct: progressCount(current.correct) + Number(isCorrect),
+            wrong: progressCount(current.wrong) + Number(!isCorrect),
+            total: progressCount(current.total) + 1,
+            front: word.front,
+            back: word.back,
+            id: Number.isFinite(word.id) ? word.id : null,
+            lastAnswered: firebase.firestore.FieldValue.serverTimestamp(),
+            ...(word.contentVersion ? { contentVersion: word.contentVersion } : {}),
+            ...(word.materialId ? { epoch } : {}),
+            ...(directions ? { directions } : {})
+        };
+    });
 }
 
 async function updateWordProgress(word, sheetName, update) {
@@ -3606,12 +3626,12 @@ function shuffleArray(array) {
 // Preserve existing progress fields; history uses its reserved genre.
 async function recordHistoryAnswer(question, correct) {
     if (!currentUser || currentUser.isAnonymous) return false;
-    await recordAnswer({
-        historyId: question.id,
-        front: question.question,
-        back: question["choice" + question.answer],
-        id: null
-    }, correct, "history_questions");
+    const account = captureAccountContext();
+    const at = Date.now();
+    const word = historyProgressWord(question);
+    if (window.StudySRS) word.contentVersion = await window.StudyMaterials.version(word.front, word.back);
+    if (!isCurrentAccount(account)) return false;
+    await recordAnswer(word, correct, "history_questions", 'frontToBack', at);
     return true;
 }
 
@@ -3679,7 +3699,64 @@ function restoreStudySettings() {
     }
 }
 
+function isSpacedReview() {
+    return studySettings.mode === 'due' || studySettings.mode === 'recommended';
+}
+
+function reviewLimitsKey() {
+    return 'study-review:v1:' + JSON.stringify(currentUser?.uid ?? null);
+}
+
+function loadReviewLimits() {
+    let saved;
+    try { saved = JSON.parse(window.localStorage.getItem(reviewLimitsKey())); } catch { /* Use defaults. */ }
+    return window.StudySRS.limits(saved ?? {});
+}
+
+function saveReviewLimits() {
+    const caps = window.StudySRS.limits({
+        newLimit: document.getElementById('reviewNewLimit')?.value,
+        reviewLimit: document.getElementById('reviewSessionLimit')?.value
+    });
+    try { window.localStorage.setItem(reviewLimitsKey(), JSON.stringify(caps)); } catch { /* Use defaults. */ }
+    updateActivitySettings();
+    updateBeginStudyButton();
+}
+
+function studyDirectionFor(word, direction) {
+    const row = getWordProgress(word, word.historyId ? 'history_questions' : word.materialTitle);
+    if (word.historyId && (row?.front !== word.front || row?.back !== word.back)) return undefined;
+    return row?.directions?.[direction];
+}
+
+function newlyStudiedOn(day) {
+    let count = 0;
+    for (const [id, records] of Object.entries(progress)) {
+        const material = id.startsWith(window.StudyMaterials.prefix) && id.includes('.p') ? id.slice(0, id.lastIndexOf('.p')) : null;
+        for (const row of Object.values(records)) {
+            if (!row?.directions || (material && (row.epoch ?? 0) !== (progress[material]?.epoch ?? 0))) continue;
+            for (const state of Object.values(row.directions)) if (state.firstStudiedDay === day) count++;
+        }
+    }
+    return count;
+}
+
+function selectSpacedReview(words, direction, dueOnly = false, now = Date.now()) {
+    const day = window.StudyProgressCore.dayOf(now);
+    return window.StudySRS.select(words, word => studyDirectionFor(word, word.historyId ? 'frontToBack' : direction),
+        { ...loadReviewLimits(), day, dueOnly, newDone: newlyStudiedOn(day) });
+}
+
 function updateActivitySettings() {
+    const limits = document.getElementById('reviewLimits');
+    if (limits) limits.hidden = !isSpacedReview();
+    if (isSpacedReview()) {
+        const config = loadReviewLimits();
+        for (const [id, value] of [['reviewNewLimit', config.newLimit], ['reviewSessionLimit', config.reviewLimit]]) {
+            const field = document.getElementById(id);
+            if (field) field.value = String(value);
+        }
+    }
     const meaning = document.getElementById('vocabularyMeaning');
     if (meaning) meaning.hidden = selectedSheet === 'history_questions' || studySettings.activity === 'memory';
 }
@@ -3770,11 +3847,15 @@ function historyCandidates() {
         setText('settingsMessage', '範囲を指定する項目を選んでください。');
         return [];
     }
-    const result=historyQuestions.filter(q=>{
+    let result=historyQuestions.filter(q=>{
         const p=records['history_'+q.id]||{},total=Number(p.total||0),wrong=Number(p.wrong||0);
-        const allowed=mode==='normal'||(mode==='weak'&&total>0&&wrong/total>=0.41)||(mode==='incorrect'&&wrong>0)||(mode==='unlearned'&&total===0);
+        const allowed=mode==='normal'||isSpacedReview()||(mode==='weak'&&total>0&&wrong/total>=0.41)||(mode==='incorrect'&&wrong>0)||(mode==='unlearned'&&total===0);
         return allowed && core.matches(q, filters, core.master);
     });
+    if (isSpacedReview()) {
+        const candidates = result.map(question => ({ ...historyProgressWord(question), question }));
+        result = selectSpacedReview(candidates, 'frontToBack', mode === 'due').map(item => item.question);
+    }
     setText('settingsMessage', result.length ? `条件に合う問題：${result.length}問。${historySavingNotice()}` : '条件に合う問題がありません。学習モード・分類を変更するか、公開問題の登録を確認してください。');
     return result;
 }

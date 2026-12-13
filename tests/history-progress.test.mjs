@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import '../study-materials.js';
+import '../study-progress-core.js';
+import '../study-srs.js';
 
 function app(shared = new Map()) {
     const writes = [];
@@ -123,6 +125,21 @@ test('self assessment preserves exercise totals and separates directions even on
         frontToBack: { memory: 'known', assessedAt: 2000 },
         backToFront: { memory: 'learning', assessedAt: 2100 }
     });
+});
+
+test('only real directional exercises create a spaced schedule on top of a legacy aggregate', async () => {
+    const { context, shared } = app();
+    const core = globalThis.StudyMaterials;
+    Object.assign(context, { StudyMaterials: core, StudySRS: globalThis.StudySRS, StudyProgressCore: globalThis.StudyProgressCore });
+    const word = { historyId: 'review_1', front: '設問', back: '答え', id: null };
+    const path = '/users/test-user/progress/history_questions', key = 'history_review_1';
+    shared.set(path, { version: 1, data: { [key]: { ...word, correct: 12, wrong: 3, total: 15 } } });
+    await context.recordAnswer(word, true, 'history_questions', 'frontToBack', Date.parse('2026-12-13T10:00:00+09:00'));
+    const saved = shared.get(path).data[key];
+    assert.deepEqual([saved.correct, saved.wrong, saved.total], [13, 3, 16]);
+    assert.equal(saved.directions.frontToBack.correct, 1);
+    assert.equal(saved.directions.frontToBack.nextDay, globalThis.StudyProgressCore.parseDay('2026-12-14'));
+    assert.equal(saved.directions.backToFront, undefined);
 });
 
 test('v2 smoke ID preserves legacy English, classical Japanese and history records across tabs',async()=>{
