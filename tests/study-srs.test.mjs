@@ -79,3 +79,36 @@ test('retention requires a recent streak and a future review, and legacy counter
     assert.equal(srs.retained({ stage: 6, correct: 100, wrong: 0 }, firstDay), false);
     assert.equal(srs.due(undefined, firstDay), false);
 });
+
+test('a newer correct answer clears the recommendation in either sync order, preserving self assessment', () => {
+    const recommend = (state, day = firstDay) => srs.select(['card'], () => state, { day });
+    for (const reverse of [false, true]) {
+        let state = reverse
+            ? srs.assess(srs.exercise(undefined, true, start + 1000), false, start)
+            : srs.exercise(srs.assess(undefined, false, start), true, start + 1000);
+        assert.equal(state.memory, 'learning');
+        assert.equal(state.assessedAt, start);
+        assert.equal(state.nextDay, firstDay + 1);
+        assert.deepEqual(recommend(state), []);
+        assert.deepEqual(recommend(state, firstDay + 1), ['card']);
+        for (let i = 0; i < 3; i++) state = srs.exercise(state, true, at(state.nextDay));
+        assert.ok(srs.retained(state, state.nextDay - 1));
+        assert.deepEqual(recommend(state, state.nextDay - 1), []);
+    }
+});
+
+test('newer or simultaneous difficulty remains actionable regardless of delivery order', () => {
+    for (const assessmentAt of [start, start + 1000]) {
+        const states = [
+            srs.assess(srs.exercise(undefined, true, start), false, assessmentAt),
+            srs.exercise(srs.assess(undefined, false, assessmentAt), true, start)
+        ];
+        for (const state of states) {
+            assert.equal(state.correct, 1);
+            assert.equal(state.nextDay, firstDay);
+            assert.equal(state.stage, 0);
+            assert.deepEqual(srs.select(['card'], () => state, { day: firstDay }), ['card']);
+            assert.equal(srs.retained(state, firstDay), false);
+        }
+    }
+});

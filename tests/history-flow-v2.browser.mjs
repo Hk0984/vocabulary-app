@@ -1056,15 +1056,18 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
     await click('[data-study-genre="英単語・熟語"]');
     await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
     await click('[data-setting=activity][data-value=memory]');
+    await screenshot('final-memory-settings-375');
     await click('#beginStudyButton');
     await waitFor(visible('#memoryReveal'), 'Memory mode is not visible');
     const original = await evaluate('JSON.stringify(studyWords.map(word => word.id))');
     const dock = await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom");
     assert.equal(await evaluate(visible('#memoryBack')), false);
     assert.equal(await evaluate(enabled('#memoryKnown')), false);
+    await screenshot('final-memory-hidden-375');
     await click('#memoryReveal');
     assert.equal(await evaluate(visible('#memoryBack')), true);
     assert.equal(await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom"), dock);
+    await screenshot('final-memory-revealed-375');
     await click('#memoryReveal');
     assert.equal(await evaluate(visible('#memoryBack')), false);
     for (const [i] of vocabValues.slice(1).entries()) {
@@ -1075,6 +1078,7 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
         assert.equal(await evaluate(visible('#memoryBack')), false);
     }
     assert.match(await content('#memorySummary'), /確認 4問.*まだ覚えていない 1問/);
+    await screenshot('final-memory-summary-375');
     await click('#memoryToQuiz');
     await waitFor(visible('#choices button'), 'Quiz did not inherit the original questions');
     assert.equal(await evaluate('JSON.stringify(studyWords.map(word => word.id))'), original);
@@ -1096,6 +1100,8 @@ test('scheduled vocabulary review prioritizes overdue and today, respects limits
         Date.now = () => today;
         await recordAnswer(selectedGenreWords[0], true, selectedSheet, 'frontToBack', today - 2 * 86400000);
         await recordAnswer(selectedGenreWords[1], true, selectedSheet, 'frontToBack', today - 86400000);
+        await recordMemorization(selectedGenreWords[2], 'frontToBack', false, today - 2000);
+        await recordAnswer(selectedGenreWords[2], true, selectedSheet, 'frontToBack', today - 1000);
         return true;
     })()`);
     await click('[data-setting=mode][data-value=recommended]');
@@ -1111,6 +1117,36 @@ test('scheduled vocabulary review prioritizes overdue and today, respects limits
     await click('[data-setting=mode][data-value=due]');
     await click('[data-setting=format][data-value=backToFront]');
     assert.equal(await evaluate("selectSpacedReview(selectedGenreWords, studySettings.format, true).length"), 0);
+    await click(home);
+    await waitFor(enabled('#studyStartToday'), 'The study top did not offer today’s review');
+    await screenshot('final-review-due-402', true);
+    await click('#studyStartToday');
+    await waitFor(visible('#choices button'), 'Today’s review did not start from the study top');
+    assert.equal(await evaluate('studyWords.map(word => word.id).join(",")'), '1,2');
+});
+
+test('long bilingual text stays inside the card, and only missed flashcards restart', async () => {
+    await open(375, 812, 'light', '?study-ui');
+    await waitFor(visible('[data-study-genre="古文単語"]'), 'Mock material list is missing');
+    await click('[data-study-genre="古文単語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Mock material could not be opened');
+    await evaluate(`(() => {
+        const word = { ...selectedGenreWords[0],
+            front: 'If it had not been for the unexpected delay, the result would have been quite different. '.repeat(12),
+            back: '予期しない遅れがなければ結果はまったく違っていただろう、という過去の事実に反する仮定を表す。'.repeat(18) };
+        studyChoicePool = selectedGenreWords;
+        launchVocabularySession([word], 'memory');
+    })()`);
+    const dock = await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom");
+    await click('#memoryReveal');
+    assert.ok(await noOverflow());
+    assert.equal(await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom"), dock);
+    await click('#memoryAgain');
+    await waitFor(visible('#memoryEnd'), 'The memory result did not open');
+    await click('#memoryReview');
+    await waitFor(visible('#memoryReveal'), 'The missed card did not restart');
+    assert.equal(await evaluate('studyWords.length'), 1);
+    assert.equal(await evaluate(visible('#memoryBack')), false);
 });
 
 test('search, bookmarks and cross-material study keep equal IDs separate and resume offline without duplicate saves', async () => {

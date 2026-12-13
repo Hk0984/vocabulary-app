@@ -89,9 +89,35 @@ export async function readFlowV2Assets(assetDir, regionDir = projectRoot) {
 }
 
 export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(projectRoot, 'dist/web'),
-    publicConfig = null, historyQuizCsv = null, historyFlowReviewAssets = null, emulatorPreview = false } = {}) {
+    publicConfig = null, historyQuizCsv = null, historyFlowReviewAssets = null, emulatorPreview = false,
+    publishedBaseline = null } = {}) {
     const files = new Map();
-    const assets = await readFlowV2Assets(historyFlowReviewAssets ?? sourceDir, sourceDir);
+    if (publishedBaseline && (publicConfig || historyQuizCsv || historyFlowReviewAssets || emulatorPreview)) {
+        throw new Error('Published baseline requires unchanged public material and connections.');
+    }
+    const assets = await readFlowV2Assets(publishedBaseline ?? historyFlowReviewAssets ?? sourceDir, publishedBaseline ?? sourceDir);
+    let verifyPublished;
+    if (publishedBaseline) {
+        const manifest = parsePublicJson(await readPublicAsset(publishedBaseline, 'release.json', 256 * 1024), 'release.json');
+        if (!/^[a-f0-9]{20}$/.test(manifest.buildId) || !Array.isArray(manifest.files)) throw new Error('Invalid published inventory.');
+        const entries = new Map(manifest.files.map(entry => [entry.name, entry]));
+        if (entries.size !== manifest.files.length) throw new Error('Duplicate published inventory names.');
+        verifyPublished = (name, bytes) => {
+            const entry = entries.get(name);
+            if (!entry || entry.bytes !== bytes.length || entry.sha256 !== sha256(bytes)) {
+                throw new Error(`Published asset mismatch: ${name}`);
+            }
+            return bytes;
+        };
+        for (const [name, bytes] of assets) verifyPublished(name, bytes);
+        for (const name of ['history-config.js', 'history-flow-config.js', 'history-flow-data.json']) {
+            assets.set(name, verifyPublished(name, await readPublicAsset(publishedBaseline, name, 1024 * 1024)));
+        }
+        const details = 'history-quiz-details.json';
+        if (entries.has(details)) {
+            assets.set(details, verifyPublished(details, await readPublicAsset(publishedBaseline, details, 16 * 1024 * 1024)));
+        }
+    }
     if (historyFlowReviewAssets !== null) {
         const name = 'review-integrity.json';
         const hashes = parsePublicJson(await readPublicAsset(historyFlowReviewAssets, name, 128 * 1024), name);
@@ -104,7 +130,10 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
     }
     // Fixed shell files plus strictly named passages listed in the validated public catalog.
     for (const name of WEB_FILES) {
-        files.set(name, assets.get(name) ?? await readPublicAsset(sourceDir, name));
+        const checked = assets.get(name);
+        const source = checked ?? await readPublicAsset(sourceDir, name);
+        files.set(name, !checked && publishedBaseline && /\.(?:js|css|html|json)$/.test(name)
+            ? Buffer.from(source.toString('utf8').replace(/\r\n/g, '\n')) : source);
         assets.delete(name);
     }
     for (const [name, bytes] of assets) files.set(name, bytes);
@@ -112,6 +141,7 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
     const reviewIndex = Buffer.from(JSON.stringify(entries.map(({ id }) =>
         flowV2.describeReview(parsePublicJson(files.get(flowV2.pathFor(id)), id)))) + '\n');
     if (reviewIndex.length > flowV2.maxReviewIndexBytes) throw new Error('Public review index exceeds its size limit');
+    if (verifyPublished) verifyPublished(HISTORY_REVIEW_INDEX, reviewIndex);
     files.set(HISTORY_REVIEW_INDEX, reviewIndex);
     if (emulatorPreview) {
         if (publicConfig !== null || sourceDir === projectRoot) throw new Error('Use the isolated demo preview builder');
@@ -182,8 +212,8 @@ export async function buildWeb({ sourceDir = projectRoot, outputDir = path.join(
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const args = process.argv.slice(2);
-    let target='dist/web',configPath=null,historyQuizPath=null,historyFlowReviewAssets=null;
-    for(let i=0;i<args.length;i+=2){if(!args[i+1])throw new Error('Missing argument');if(args[i]==='--out')target=args[i+1];else if(args[i]==='--history-public-config')configPath=args[i+1];else if(args[i]==='--history-quiz-csv')historyQuizPath=args[i+1];else if(args[i]==='--history-flow-v2-review-assets')historyFlowReviewAssets=args[i+1];else throw new Error('Unknown build option');}
+    let target='dist/web',configPath=null,historyQuizPath=null,historyFlowReviewAssets=null,publishedBaseline=null;
+    for(let i=0;i<args.length;i+=2){if(!args[i+1])throw new Error('Missing argument');if(args[i]==='--out')target=args[i+1];else if(args[i]==='--history-public-config')configPath=args[i+1];else if(args[i]==='--history-quiz-csv')historyQuizPath=args[i+1];else if(args[i]==='--history-flow-v2-review-assets')historyFlowReviewAssets=args[i+1];else if(args[i]==='--published-baseline')publishedBaseline=args[i+1];else throw new Error('Unknown build option');}
     const outputDir = path.resolve(projectRoot, target);
     const relative = path.relative(path.join(projectRoot, 'dist'), outputDir);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Output must be a subdirectory of dist/');
@@ -204,6 +234,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         }
     }
     const historyQuizCsv = historyQuizPath === null ? null : await readHistoryQuizCsv(historyQuizPath);
-    const result = await buildWeb({ outputDir, publicConfig, historyQuizCsv, historyFlowReviewAssets });
+    const result = await buildWeb({ outputDir, publicConfig, historyQuizCsv, historyFlowReviewAssets, publishedBaseline });
     console.log(`Prepared ${result.files.length} web files; build ${result.buildId}. No deployment performed.`);
 }

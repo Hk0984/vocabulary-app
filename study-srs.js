@@ -9,6 +9,8 @@
     const stageOf = state => Number.isInteger(state.stage) && intervals[state.stage] !== undefined ? state.stage : 0;
     const started = state => Number.isInteger(state?.firstStudiedDay);
     const due = (state, day) => Number.isInteger(state?.nextDay) && state.nextDay <= day;
+    const needsPractice = state => state?.memory === 'learning' &&
+        (state.assessedAt ?? -Infinity) >= (state.lastExerciseAt ?? -Infinity);
 
     function base(state, at) {
         const day = dayOf(at);
@@ -35,7 +37,7 @@
         next.lastCorrect = correct;
         next.streak = correct ? (state.streak ?? 0) + 1 : 0;
         // A delayed exercise cannot cancel a later self assessment that requested same-day relearning.
-        if ((state.assessedAt ?? -Infinity) > at && state.memory === 'learning') return next;
+        if (needsPractice(next)) return next;
         if (!correct) return { ...next, stage: 0, nextDay: day };
         if (!Number.isInteger(state.nextDay) || (due(state, day) && stageOf(state) === 0)) {
             return { ...next, stage: 1, nextDay: day + intervals[1] };
@@ -47,8 +49,8 @@
         return next;
     }
 
-    const retained = (state, day) => Boolean(state && stageOf(state) >= 4 &&
-        state.lastCorrect === true && state.streak >= 3 && !due(state, day));
+    const retained = (state, day) => Boolean(state && stageOf(state) >= 4 && !needsPractice(state) &&
+        state.lastCorrect === true && state.streak >= 3 && Number.isInteger(state.nextDay) && state.nextDay > day);
 
     function limits(value = {}) {
         return Object.fromEntries(Object.entries(defaultLimits).map(([key, fallback]) => {
@@ -64,7 +66,7 @@
             const state = stateOf(item);
             let priority;
             if (due(state, day)) priority = state.nextDay < day ? 0 : 1;
-            else if (!dueOnly && (state?.memory === 'learning' || state?.lastCorrect === false)) priority = 2;
+            else if (!dueOnly && (needsPractice(state) || state?.lastCorrect === false)) priority = 2;
             else if (!dueOnly && !started(state)) priority = 3;
             else continue;
             ranked.push({ item, order, priority, day: state?.nextDay ?? Infinity, stage: stageOf(state ?? {}), streak: state?.streak ?? 0 });
