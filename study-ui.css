@@ -51,6 +51,27 @@ main .study-list .sheet-button {
     border: 0; border-bottom: var(--study-line); border-radius: 0; background: transparent; color: var(--text);
 }
 .study-list .sheet-button::after { content: '›'; color: var(--muted); }
+.study-overview, .study-catalog-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; padding: 10px 0; }
+.study-overview { align-items: center; border-bottom: var(--study-line); }
+.study-overview #studyStartToday { margin: 0; min-height: 44px; }
+.study-catalog-controls label, #materialBrowser label { display: grid; gap: 4px; font-size: .9rem; }
+.study-catalog-controls input, .study-catalog-controls select, #materialBrowser input, #materialBrowser select,
+.study-overview select { max-width: 100%; min-height: 44px; margin: 0; }
+.study-catalog-controls input, #materialBrowser input { font-size: 16px; }
+.study-catalog-controls label:first-child { flex: 1 1 180px; }
+.study-resume { padding: 8px 0; border-bottom: var(--study-line); }
+.study-material-row { display: flex; align-items: center; gap: 5px; border-bottom: var(--study-line); min-width: 0; }
+.study-material-row > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+main .study-list .study-material-row .sheet-button { display: block; border: 0; }
+.study-material-row .sheet-button small { display: block; }
+.study-material-row .sheet-button::after { content: none; }
+main button.study-material-select { flex: 0 0 44px; min-height: 44px; }
+main button.study-material-select[aria-pressed="true"] { color: var(--study-accent); background: var(--surface-subtle); }
+.study-material-row > button:not(:first-child) { flex: 0 0 auto; }
+.study-card-controls { display: flex; align-items: center; }
+#materialWordList { padding: 0; }
+#materialWordList li { padding: 8px 0; }
+#materialWordList li p { margin: 4px 0; }
 .study-setting, .study-settings .setting-section { padding: 12px 0; margin: 0; background: transparent; border: 0; border-radius: 0; }
 .study-setting + .study-setting, .study-settings .setting-section + .setting-section { border-top: var(--study-line); }
 .study-settings fieldset { min-inline-size: 0; }
@@ -145,6 +166,10 @@ main .study-options .choice.correct { background: var(--correct-bg) !important; 
 main .study-options .choice.incorrect { background: var(--incorrect-bg) !important; border-color: var(--incorrect-border) !important; }
 main .study-options .choice.quiz-selected { outline: 2px solid var(--focus); outline-offset: -3px; }
 main .study-next { width: 100%; min-height: 44px; margin: 8px 0 0; border-radius: 8px; }
+.study-memory-back { margin-top: .8rem; padding-top: .8rem; border-top: var(--study-line); overflow-wrap: anywhere; }
+#studyQuiz.is-memory .study-dock { overflow: hidden; }
+#studyQuiz.is-memory #choices, #studyQuiz.is-memory #nextButton, #memoryDock[hidden] { display: none; }
+main #memoryKnown:not(:disabled) { color: var(--study-accent-text); background: var(--study-accent); }
 body.study-active #historyStatus { display: none; }
 #historyMap:not([hidden]) { margin-inline: auto; }
 #flowV2Workspace, .study-exercise { flex: 1; min-height: 0; display: flex; flex-direction: column; }

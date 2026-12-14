@@ -9,7 +9,7 @@
     const subjects = ['英語', '数学', '国語', '世界史', '理科', 'その他'];
     const counts = ['offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect'];
     const metrics = ['activeMs', ...counts];
-    const kinds = { quiz: '問題', long: '穴埋めパターン', reading: '通史', manual: '外部学習の問題' };
+    const kinds = { quiz: '問題', memory: '暗記', long: '穴埋めパターン', reading: '通史', manual: '外部学習の問題' };
     const dayOf = time => Math.floor((time + JST) / DAY);
     const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10);
     const startOf = day => day * DAY - JST;
@@ -42,7 +42,7 @@
         const seen = new Set();
 
         function bucket(meta, day, at) {
-            const key = JSON.stringify([day, meta.subject, meta.material, meta.genre, meta.unit, meta.kind, meta.format]);
+            const key = JSON.stringify([day, meta.subject, meta.materialId ?? meta.material, meta.materialId ?? meta.genre, meta.unit, meta.kind, meta.format]);
             if (!groups.has(key)) groups.set(key, { id: newId(), day, source: 'app', ...empty(), ...meta, sessionId: run.id,
                 startedAt: at, endedAt: at });
             return groups.get(key);
@@ -116,10 +116,14 @@
             sample();
             const { row } = current;
             current.graded = true;
-            row.answered++;
-            row.correct += Number(Boolean(correct));
-            row.slots += slots;
-            row.slotCorrect += slotCorrect;
+            if (row.kind === 'memory') {
+                row.confirmed = (row.confirmed ?? 0) + 1;
+            } else {
+                row.answered++;
+                row.correct += Number(Boolean(correct));
+                row.slots += slots;
+                row.slotCorrect += slotCorrect;
+            }
             row.endedAt = Math.max(wall(), row.endedAt);
             keep();
         }
@@ -162,6 +166,7 @@
             aggregate.activeMs += row.activeMs;
             const values = aggregate.kinds[row.kind] ??= { ...empty() };
             for (const metric of metrics) values[metric] += row[metric];
+            if (row.kind === 'memory') values.confirmed = (values.confirmed ?? 0) + (row.confirmed ?? 0);
             group.set(key, aggregate);
         }
 
@@ -169,16 +174,28 @@
             const key = period(day);
             if (!series.has(key)) series.set(key, { activeMs: 0, kinds: {} });
         }
+        const materialNames = new Map();
+        for (const row of inRange) {
+            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            if (id) {
+                const named = materialNames.get(id);
+                if (!named || row.day >= named.day) materialNames.set(id, row);
+            }
+        }
         for (const row of inRange) {
             total[row.source] += row.activeMs;
             total.activeMs += row.activeMs;
             add(bySubject, row.subject, row);
-            add(byMaterial, row.material, row);
-            add(byGenre, row.unit ? row.genre + '／' + row.unit : row.genre, row);
+            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            add(byMaterial, id ?? row.material, row);
+            const genre = row.unit ? row.genre + '／' + row.unit : row.genre;
+            add(byGenre, id ?? genre, row);
             add(byKind, kinds[row.kind], row);
             add(series, period(row.day), row);
         }
-        const groups = map => [...map].sort((a, b) => b[1].activeMs - a[1].activeMs || String(a[0]).localeCompare(String(b[0]), 'ja'));
+        const groups = map => [...map].map(([key, value]) => [
+            root.studyMaterialTitle?.(key) ?? materialNames.get(key)?.material ?? key, value
+        ]).sort((a, b) => b[1].activeMs - a[1].activeMs || String(a[0]).localeCompare(String(b[0]), 'ja'));
         return { from: dateOf(from), to: dateOf(to), step, total: { app: total.app, manual: total.manual, activeMs: total.activeMs },
             subjects: groups(bySubject), materials: groups(byMaterial), genres: groups(byGenre), outcomes: groups(byKind),
             series: [...series].map(([day, value]) => [dateOf(day), value]), records: inRange };
@@ -197,6 +214,7 @@
     const formatAccuracy = (correct, answered) => accuracy(correct, answered) === null ? '—' : accuracy(correct, answered) + '%';
 
     function outcomeText(kind, row) {
+        if (kind === 'memory') return '暗記 表示 ' + row.offered + '問／確認 ' + (row.confirmed ?? 0) + '問';
         if (kind === 'reading') return `閲覧 ${row.offered}題`;
         if (kind === 'long') return `原文 ${row.originals}件・パターン 出題 ${row.offered}／解答 ${row.answered}／完答 ${row.correct}（${formatAccuracy(row.correct, row.answered)}）、空欄 出題 ${row.slotOffered}／解答 ${row.slots}／正答 ${row.slotCorrect}（${formatAccuracy(row.slotCorrect, row.slots)}）`;
         if (kind === 'manual' && !row.offered) return '成績の入力なし';
@@ -217,7 +235,7 @@
         }
         if (format === 'text') {
             const groups = entries => entries.map(([name, row]) => {
-                const scores = Object.entries(row.kinds).filter(([kind, data]) => kind !== 'reading' && data.answered)
+                const scores = Object.entries(row.kinds).filter(([kind, data]) => kind !== 'reading' && (data.answered || data.confirmed))
                     .map(([kind, data]) => outcomeText(kind, data));
                 return `- ${name} ${times(row.activeMs)}分` + (scores.length ? `（${scores.join('／')}）` : '');
             });
@@ -229,8 +247,9 @@
                 '目標', ...goals.map(goal => `- ${goal.label} ${goal.actualMinutes}/${goal.targetMinutes}分（${goal.rate}%、残り${goal.remainingMinutes}分）`)].join('\n');
         }
         const lines = [['種別', '日付・項目', '科目', '教材', 'ジャンル', '単元', '形式', '分', '出題・閲覧', '解答', '正答・完答',
-            '正答率%', '原文数', '空欄出題', '空欄解答', '空欄正答', '空欄正答率%', '開始JST', '終了JST', 'セッションID', 'メモ', '目標分', '残り分', '達成率%']];
-        const stats = (kind, row) => kind === 'reading' ? [row.offered, '', '', '', row.originals] :
+            '正答率%', '原文数', '空欄出題', '空欄解答', '空欄正答', '空欄正答率%', '開始JST', '終了JST', 'セッションID', 'メモ', '目標分', '残り分', '達成率%', '暗記確認']];
+        const confirmationColumn = lines[0].indexOf('暗記確認');
+        const stats = (kind, row) => kind === 'memory' ? [row.offered] : kind === 'reading' ? [row.offered, '', '', '', row.originals] :
             [row.offered, row.answered, row.correct, accuracy(row.correct, row.answered),
                 ...(kind === 'long' ? [row.originals, row.slotOffered, row.slots, row.slotCorrect, accuracy(row.slotCorrect, row.slots)] : [])];
         const rangeLabel = report.from + '〜' + report.to;
@@ -243,7 +262,9 @@
                 lines.push([group, name, '', '', '', '', '', times(value.activeMs)]);
                 for (const [kind, row] of Object.entries(value.kinds)) {
                     if (kind === 'manual' && !row.offered) continue;
-                    lines.push([group + '成績', name, '', '', '', '', kinds[kind], times(row.activeMs), ...stats(kind, row)]);
+                    const line = [group + '成績', name, '', '', '', '', kinds[kind], times(row.activeMs), ...stats(kind, row)];
+                    if (kind === 'memory') line[confirmationColumn] = row.confirmed ?? 0;
+                    lines.push(line);
                 }
             }
         }
@@ -255,7 +276,8 @@
             const values = row.kind === 'manual' && !row.offered ? [] : stats(row.kind, row);
             lines.push([row.source === 'app' ? 'アプリ内記録' : '外部記録', dateOf(row.day), row.subject, row.material, row.genre, row.unit,
                 row.format, times(row.activeMs), ...Array.from({ length: 9 }, (_, i) => values[i] ?? ''),
-                localTime(row.startedAt), localTime(row.endedAt), row.sessionId, row.note]);
+                localTime(row.startedAt), localTime(row.endedAt), row.sessionId, row.note, '', '', '',
+                row.kind === 'memory' ? (row.confirmed ?? 0) : '']);
         }
         const cell = value => {
             let string = String(value ?? '');

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import '../study-materials.js';
+import '../study-progress-core.js';
+import '../study-srs.js';
+import '../study-workspace.js';
 
 function app(shared = new Map()) {
     const writes = [];
@@ -35,8 +39,11 @@ function app(shared = new Map()) {
             if (controls.failWrite) throw new Error('write failure');
             for (const {target, value, options} of pending) {
                 const previous = shared.get(target.path);
-                const data = structuredClone(previous?.data || {});
-                for (const [key, update] of Object.entries(value)) data[key] = { ...data[key], ...update };
+                const data = options?.merge ? structuredClone(previous?.data || {}) : {};
+                for (const [key, update] of Object.entries(value)) {
+                    data[key] = options?.merge && typeof update === 'object' && update !== null
+                        ? { ...data[key], ...update } : update;
+                }
                 shared.set(target.path, { data, version: (previous?.version || 0) + 1 });
                 writes.push({ path: [target.path.split('/')[2], target.path.split('/')[4]], value, options });
             }
@@ -77,6 +84,91 @@ test('rebuilt question IDs remain separate from legacy history in the same docum
     assert.equal(writes[0].value.history_7.total,1);
     assert.equal(writes[1].value.history_hv1_rebuild1_7.total,1);
     assert.deepEqual(Array.from(writes[1].path),['test-user','history_questions']);
+});
+
+test('fixed-ID migration and an answer on two clients preserve counts and the original source', async () => {
+    const shared = new Map();
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 12);
+    const [word] = await core.identify([{ id: 7, front: 'apple', back: 'りんご' }], { materialId, title: 'New name' });
+    const legacyPath = '/users/test-user/progress/Old_name';
+    const legacy = { id_7: { id: 7, front: word.front, back: word.back, correct: 3, wrong: 2, total: 5 } };
+    shared.set(legacyPath, { version: 1, data: structuredClone(legacy) });
+    const clients = [app(shared), app(shared)];
+    for (const { context } of clients) {
+        Object.assign(context, { StudyMaterials: core, StudyMaterialLinks: { legacy: { [materialId]: ['Old name'] } }, word });
+        await context.loadProgress();
+    }
+    await Promise.all(clients.map(({ context }) => vm.runInContext('migrateMaterialProgress([word], captureAccountContext())', context)));
+    await Promise.all(clients.map(({ context }) => context.recordAnswer(word, true)));
+    const saved = shared.get('/users/test-user/progress/' + core.documentId(word)).data[core.questionKey(word)];
+    assert.deepEqual([saved.total, saved.correct, saved.wrong], [7, 5, 2]);
+    assert.deepEqual(shared.get(legacyPath).data, legacy);
+    assert.equal([...shared.keys()].filter(key => key.includes('/progress/vocab.v1.')).length, 1);
+    const another = app(shared).context;
+    Object.assign(another, { StudyMaterials: core, StudyMaterialLinks: { legacy: { [materialId]: ['Old name'] } }, word });
+    vm.runInContext('currentUser = { uid: "other-user" }; resetProgressLoad(currentUser);', another);
+    await another.loadProgress();
+    await vm.runInContext('migrateMaterialProgress([word], captureAccountContext())', another);
+    assert.equal(another.getWordProgress(word, 'New name'), null);
+});
+
+test('self assessment preserves exercise totals and separates directions even on a late write', async () => {
+    const { context, shared } = app();
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 8);
+    const [word] = await core.identify([{ id: 1, front: 'moon', back: '月' }], { materialId, title: '語彙' });
+    context.StudyMaterials = core;
+    await context.recordAnswer(word, false, word.materialTitle);
+    await context.recordMemorization(word, 'frontToBack', true, 2000);
+    await context.recordMemorization(word, 'backToFront', false, 2100);
+    await context.recordMemorization(word, 'frontToBack', false, 1000);
+    const row = shared.get('/users/test-user/progress/' + core.documentId(word)).data[core.questionKey(word)];
+    assert.deepEqual([row.correct, row.wrong, row.total], [0, 1, 1]);
+    assert.deepEqual(JSON.parse(JSON.stringify(row.directions)), {
+        frontToBack: { memory: 'known', assessedAt: 2000 },
+        backToFront: { memory: 'learning', assessedAt: 2100 }
+    });
+});
+
+test('only real directional exercises create a spaced schedule on top of a legacy aggregate', async () => {
+    const { context, shared } = app();
+    const core = globalThis.StudyMaterials;
+    Object.assign(context, { StudyMaterials: core, StudySRS: globalThis.StudySRS, StudyProgressCore: globalThis.StudyProgressCore });
+    const word = { historyId: 'review_1', front: '設問', back: '答え', id: null };
+    const path = '/users/test-user/progress/history_questions', key = 'history_review_1';
+    shared.set(path, { version: 1, data: { [key]: { ...word, correct: 12, wrong: 3, total: 15 } } });
+    await context.recordAnswer(word, true, 'history_questions', 'frontToBack', Date.parse('2026-12-13T10:00:00+09:00'));
+    const saved = shared.get(path).data[key];
+    assert.deepEqual([saved.correct, saved.wrong, saved.total], [13, 3, 16]);
+    assert.equal(saved.directions.frontToBack.correct, 1);
+    assert.equal(saved.directions.frontToBack.nextDay, globalThis.StudyProgressCore.parseDay('2026-12-14'));
+    assert.equal(saved.directions.backToFront, undefined);
+});
+
+test('the server receipt deduplicates concurrent retries and blocks a queued answer from before reset', async () => {
+    const shared = new Map();
+    const clients = [app(shared), app(shared)];
+    const core = globalThis.StudyMaterials;
+    const materialId = core.materialId('mock_sheet', 15);
+    const [word] = await core.identify([{ id: 3, front: 'ocean', back: '海' }], { materialId, title: '語彙' });
+    const action = { word, type: 'quiz', direction: 'frontToBack', correct: true, at: 1797116400000, epoch: 0, sequence: 1 };
+    for (const { context } of clients) Object.assign(context, { StudyMaterials: core, StudySRS: globalThis.StudySRS,
+        StudyProgressCore: globalThis.StudyProgressCore, StudyWorkspace: globalThis.StudyWorkspace });
+    const sync = ({ context }, event) => context.syncStudyAction(context.captureAccountContext(), 'writer-fixture', event);
+    await Promise.all(clients.map(client => sync(client, action)));
+    await sync(clients[0], action);
+    const path = '/users/test-user/progress/';
+    const row = () => shared.get(path + core.documentId(word)).data[core.questionKey(word)];
+    assert.equal(row().total, 1);
+    assert.equal(row().directions.frontToBack.correct, 1);
+    shared.set(path + materialId, { version: 1, data: { epoch: 1 } });
+    const rejected = await sync(clients[1], { ...action, sequence: 2 });
+    assert.equal(rejected.dropped, true);
+    assert.equal(row().total, 1);
+    await sync(clients[1], { ...action, sequence: 3, epoch: 1 });
+    assert.equal(row().total, 1);
+    assert.equal(row().epoch, 1);
 });
 
 test('v2 smoke ID preserves legacy English, classical Japanese and history records across tabs',async()=>{
@@ -134,6 +226,7 @@ test('anonymous and signed out users do not write history; write rejection reach
 
 test('English ID range and count settings still select only available matching words', () => {
     const { context } = app();
+    context.window.StudyMaterials = globalThis.StudyMaterials;
     context.document.getElementById = id => ({ value: id === 'startIdInput' ? '2' : '4' });
     vm.runInContext(`
         showPage = () => {};
@@ -151,6 +244,12 @@ test('English ID range and count settings still select only available matching w
     assert.ok(selected.every(word => word.id >= 2 && word.id <= 4));
     vm.runInContext("studySettings.count = 30; beginStudy();", context);
     assert.equal(vm.runInContext('studyWords.length', context), 2);
+    vm.runInContext(`
+        studyWords = [{ id: '3-1' }, { id: 4 }, { id: '5-1' }].map(word =>
+            ({ ...word, front: 'w' + word.id, back: 'meaning' + word.id }));
+        beginStudy();
+    `, context);
+    assert.deepEqual(Array.from(vm.runInContext('studyWords', context), word => word.id).sort(), ['3-1', 4]);
 });
 
 test('existing navigation keeps English pages protected and history available without login', () => {

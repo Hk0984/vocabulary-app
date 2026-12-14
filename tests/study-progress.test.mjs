@@ -60,6 +60,22 @@ test('JST dates validate and weeks begin on Monday even across month and year bo
     assert.ok(core.parseDay('2024-02-29'));
 });
 
+test('memory confirmation is counted once and separately from exercise grades and retained in exports', () => {
+    let time = 0;
+    const tracker = core.recorder({ wall: () => core.startOf(day) + time, monotonic: () => time });
+    tracker.start('vocabulary');
+    tracker.present({ ...meta, kind: 'memory' });
+    time += 3000;
+    tracker.grade();
+    tracker.grade(true);
+    const [memory] = tracker.finish();
+    assert.deepEqual([memory.activeMs, memory.offered, memory.confirmed, memory.answered, memory.correct], [3000, 1, 1, 0, 0]);
+    const report = core.summarize([memory], day, day);
+    assert.match(core.exportReport(report, [], 'text'), /暗記 表示 1問／確認 1問/);
+    assert.match(core.exportReport(report, [], 'csv'), /"暗記確認"/);
+    assert.equal(JSON.parse(core.exportReport(report, [], 'json')).records[0].confirmed, 1);
+});
+
 test('counts active time across JST midnight, pauses hidden and idle time, and records one grade', () => {
     let wall = dated('2026-11-29T23:59:50'), monotonic = 0;
     const advance = ms => { wall += ms; monotonic += ms; };

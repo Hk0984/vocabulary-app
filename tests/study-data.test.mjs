@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import '../attribute-tags.js';
+import '../study-materials.js';
 import '../history-classification.js';
 import '../history-flow.js';
 import {csv,reconcile} from '../scripts/validate-study-data.mjs';
 const master=HistoryClassification.validateMaster(JSON.parse(await readFile(new URL('../history-regions.json',import.meta.url),'utf8')));
 const sample=JSON.parse(await readFile(new URL('../templates/history-flow.sample.json',import.meta.url),'utf8'));
-const context=vm.createContext({document:{addEventListener(){}},AttributeTags});
+const context=vm.createContext({document:{addEventListener(){}},AttributeTags, StudyMaterials});
+context.window = context;
 vm.runInContext(await readFile(new URL('../script.js',import.meta.url),'utf8'),context);
 test('labels: syntax, multiple paths, numeric dimensions and missing candidates',()=>{
     assert.deepEqual(AttributeTags.parse('person/politician;concept/theory'),['person/politician','concept/theory']);

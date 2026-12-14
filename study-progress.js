@@ -365,7 +365,8 @@
     function present(meta, options) {
         tracker.present({
             subject: core.label(meta.subject, 40), material: core.label(meta.material),
-            genre: core.label(meta.genre), unit: core.label(meta.unit, 80), kind: meta.kind, format: core.label(meta.format, 40)
+            genre: core.label(meta.genre), unit: core.label(meta.unit, 80), kind: meta.kind, format: core.label(meta.format, 40),
+            ...(meta.materialId ? { materialId: meta.materialId } : {})
         }, options, visible());
     }
 
@@ -570,5 +571,20 @@
         if (account && event.key?.startsWith(storage.base + encodeURIComponent(account.uid) + ':')) render();
     });
 
-    root.StudyProgress = { attach, page, start, present, finish, pause: tracker.pause, grade: tracker.grade };
+    async function todayTime() {
+        const context = account;
+        if (!context) return 0;
+        const day = today();
+        const existing = cache?.ranges?.some(([from, to]) => from <= day && day <= to);
+        if (!existing && (context.todayChecked !== day || Date.now() - context.todayCheckedAt > 60_000)) {
+            context.todayChecked = day;
+            context.todayCheckedAt = Date.now();
+            context.todayLoad = context.store.load([[day, day]]);
+        }
+        await context.todayLoad;
+        if (context !== account) return 0;
+        return context.store.items(recordType).filter(row => !row.deleted && row.day === day).reduce((sum, row) => sum + row.activeMs, 0);
+    }
+
+    root.StudyProgress = { attach, page, start, present, finish, todayTime, pause: tracker.pause, grade: tracker.grade };
 })(window);

@@ -12,7 +12,7 @@ function app() {
         set innerHTML(v){this.children=[];},appendChild(c){this.children.push(c);},replaceChildren(){this.children=[];},addEventListener(){},querySelectorAll(){return[];}});
     const document={addEventListener(){},createElement:make,createTextNode:text=>({textContent:text}),getElementById(id){if(!elements.has(id))elements.set(id,make());return elements.get(id);},querySelectorAll(selector){return selector==='main > section'?['homePage','sheetPage','settingsPage','historyPage','progressPage'].map(id=>this.getElementById(id)):[];}};
     const context=vm.createContext({document,console,alert(){}});context.window=context;context.scrollTo=()=>{};
-    for(const name of ['history-classification.js','history_questions.js','script.js'])vm.runInContext(source(name),context);
+    for(const name of ['attribute-tags.js','study-materials.js','history-classification.js','history_questions.js','script.js'])vm.runInContext(source(name),context);
     context.HistoryClassification.setRegions(master);
     const rows=context.HistoryQuestionCore.parseHistoryQuestionValues([headers,row(),row('002'),row('003')]);
     const publicLoader=context.loadHistoryQuestions;

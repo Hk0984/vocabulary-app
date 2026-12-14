@@ -304,8 +304,16 @@
         await Promise.all([ensureHistoryRegions(), ensureHistoryQuizDetails()]);
         const config = root.HISTORY_QUESTIONS_CONFIG || {};
         if (!config.spreadsheetId || !config.sheetName || !config.apiKey) throw new Error('問題データの接続設定が必要です');
-        const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(config.spreadsheetId) +
-            '/values/' + encodeURIComponent("'" + config.sheetName + "'") + '?key=' + encodeURIComponent(config.apiKey), {cache:'no-store'});
+        const cacheKey = 'qa:' + JSON.stringify([config.spreadsheetId, config.sheetName, config.expectedIdPrefix, config.requireCurrentSchema]);
+        const target = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(config.spreadsheetId) +
+            '/values/' + encodeURIComponent("'" + config.sheetName + "'") + '?key=' + encodeURIComponent(config.apiKey);
+        let response;
+        try { response = await fetch(target, { cache: 'no-store' }); }
+        catch (error) {
+            const cached = await root.studyPublicCache?.(cacheKey)?.catch(() => undefined);
+            if (cached && hasExpectedHeaders(cached)) return parseDataset(cached, config);
+            throw error;
+        }
         if (!response.ok) throw new Error('問題を取得できませんでした。');
         const data = await response.json();
         if (!data || (data.values !== undefined && !Array.isArray(data.values))) throw new Error('公開問題の形式が不正です。');
@@ -314,11 +322,15 @@
             return [];
         }
         if (!hasExpectedHeaders(data?.values)) throw new Error('公開問題の形式が不正です（9列または13列が必要）。');
-        return parseDataset(data.values,config);
+        const questions = parseDataset(data.values, config);
+        void root.studyPublicCache?.(cacheKey, data.values)?.catch(() => {});
+        return questions;
     }
 
     function resetHistoryQuiz() {
         requestId += 1;
+        checkpoint = null;
+        questionOffset = 0;
         drillOptions = undefined;
         missed = [];
         questions = [];
@@ -354,20 +366,22 @@
         }
     }
 
-    let drillOptions, missed = [];
+    let drillOptions, missed = [], checkpoint = null, questionOffset = 0;
 
     async function startHistoryQuiz(options = {}) {
         root.StudyProgress?.finish();
         const thisRequest = ++requestId;
-        drillOptions = options;
-        missed = [];
+        drillOptions = { ...options, resume: undefined };
+        checkpoint = null;
+        questionOffset = options.resume?.offset ?? 0;
+        missed = options.resume?.prior.filter(row => !row.correct).map(row => row.question) ?? [];
         if (typeof root.showPage === "function") root.showPage("historyPage");
         element("historyQuiz").style.display = "none";
         element("historyEndActions").style.display = "none";
         questions = [];
         currentIndex = 0;
         answered = false;
-        correctCount = 0;
+        correctCount = options.resume?.prior.filter(row => row.correct).length ?? 0;
         element("historySummary").textContent = "";
         element("historySaveStatus").textContent = "";
         const count = options.count || element("historyCount")?.value || 10;
@@ -382,9 +396,14 @@
             if (options.questions) {
                 questions = createSession(options.questions, count, Math.random, options.order);
                 if (!questions.length) { setStatus('条件に合う問題がありません。学習設定を変更してください。', false); return; }
+                const saved = root.startHistoryCheckpoint ? await root.startHistoryCheckpoint(questions, options.resume) : null;
+                if (thisRequest !== requestId) return;
+                checkpoint = saved;
                 element('historyStatus').textContent = root.historySavingNotice?.() || '';
                 element('historyQuiz').style.display = '';
                 renderQuestion();
+                if (options.resume?.removed) element('historySaveStatus').textContent =
+                    `変更・削除された ${options.resume.removed} 問を除いて再開しました。`;
                 return;
             }
             if (root.HistoryClassification) await ensureHistoryRegions();
@@ -443,8 +462,8 @@
         document.body?.classList.add('study-active');
         const meter = element('historyProgressBar');
         if (meter) {
-            meter.max = questions.length;
-            meter.value = currentIndex + 1;
+            meter.max = questions.length + questionOffset;
+            meter.value = currentIndex + questionOffset + 1;
         }
         const context = element('historyContext');
         if (context) {
@@ -452,8 +471,8 @@
             context.textContent = [question.area_codes?.split(';').map(code => classification?.master?.get(code)?.label).filter(Boolean).join('・'),
                 question.period_codes?.split(';').map(code => classification?.PERIOD_LABELS[code]).filter(Boolean).join('・')].filter(Boolean).join(' · ');
         }
-        element("historyProgress").textContent = (currentIndex + 1) + " / " + questions.length + " 問";
-        updateAccuracy(currentIndex);
+        element("historyProgress").textContent = (currentIndex + questionOffset + 1) + " / " + (questions.length + questionOffset) + " 問";
+        updateAccuracy(currentIndex + questionOffset);
         element("historyQuestion").textContent = question.question;
         element("historyResult").textContent = "";
         element("historyExplanation").hidden = true;
@@ -487,7 +506,7 @@
         answered = true;
         const question = questions[currentIndex];
         const correct = question.choices[selectedIndex].correct;
-        root.StudyProgress?.grade(correct);
+        if (!checkpoint) root.StudyProgress?.grade(correct);
         if (correct) correctCount += 1;
         else missed.push(question);
         const choiceButtons = element("historyChoices").querySelectorAll("button");
@@ -513,21 +532,27 @@
         }
         if (question.mapKind) renderMap(question, selectedIndex);
         const next = element("historyNext");
-        next.disabled = false;
+        next.disabled = Boolean(checkpoint);
         next.textContent = currentIndex + 1 < questions.length ? "次の問題" : "結果を見る";
         next.style.display = "";
         element("historyResult").scrollIntoView?.({ block: "nearest" });
-        const answeredCount = currentIndex + 1;
+        const answeredCount = currentIndex + questionOffset + 1;
         updateAccuracy(answeredCount);
         if (typeof root.recordHistoryAnswer === "function") {
-            const sessionId = requestId;
+            const sessionId = requestId, index = currentIndex, savedCheckpoint = checkpoint;
             Promise.resolve().then(() => {
                 if (sessionId !== requestId) return;
-                return root.recordHistoryAnswer(question, correct);
+                return savedCheckpoint ? root.saveHistoryCheckpoint(savedCheckpoint, index, question, correct)
+                    : root.recordHistoryAnswer(question, correct);
             }).then(saved => {
-                if (sessionId === requestId && !saved) element("historySaveStatus").textContent = "履歴保存にはログインが必要です。";
+                if (sessionId !== requestId) return;
+                if (saved && savedCheckpoint) root.StudyProgress?.grade(correct);
+                if (!saved) element("historySaveStatus").textContent = savedCheckpoint ?
+                    "この問題は別のタブで処理済みです。" : "履歴保存にはログインが必要です。";
             }).catch(() => {
                 if (sessionId === requestId) element("historySaveStatus").textContent = "履歴を保存できませんでした。今回の成績は画面で確認できます。";
+            }).finally(() => {
+                if (sessionId === requestId && index === currentIndex) next.disabled = false;
             });
         }
     }
@@ -538,18 +563,21 @@
     }
 
     function nextHistoryQuestion() {
-        if (!answered) return;
+        if (!answered || element('historyNext').disabled) return;
         answered = false;
         currentIndex += 1;
         if (currentIndex >= questions.length) {
             root.StudyProgress?.finish();
+            if (checkpoint) void root.clearVocabularyCheckpoint?.(checkpoint);
+            checkpoint = null;
             element("historyQuiz").style.display = "none";
             document.body?.classList.remove('study-active');
             setStatus('', false);
             const summary = element('historySummary');
             const mistakes = missed.map(question => ({ prompt: question.question, answer: question['choice' + question.answer] }));
-            if (root.StudyUI) root.StudyUI.result(summary, { correct: correctCount, total: questions.length, mistakes });
-            else summary.textContent = `学習終了：出題 ${questions.length}問・正解 ${correctCount}問・不正解 ${questions.length - correctCount}問（正答率 ${Math.round(100 * correctCount / questions.length)}%）`;
+            const total = questions.length + questionOffset;
+            if (root.StudyUI) root.StudyUI.result(summary, { correct: correctCount, total, mistakes });
+            else summary.textContent = `学習終了：出題 ${total}問・正解 ${correctCount}問・不正解 ${total - correctCount}問（正答率 ${Math.round(100 * correctCount / total)}%）`;
             const wrong = element('historyWrongRetry');
             wrong.hidden = !mistakes.length;
             wrong.textContent = `間違えた${mistakes.length}問を復習する`;

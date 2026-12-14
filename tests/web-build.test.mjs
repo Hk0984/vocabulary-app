@@ -53,6 +53,21 @@ test('an optional history quiz payload is a separate, hashed release asset', asy
     const hashes = JSON.parse((await read('sw.js')).match(/const ASSET_HASHES = (\{[^\n]+\});/)[1]);
     assert.equal(hashes['./history-quiz-details.json'], createHash('sha256').update(asset).digest('hex'));
 });
+test('rebuilding from a published snapshot preserves reviewed material and rejects tampering', async t => {
+    const options = await fixture(t);
+    const historyQuizCsv = await readFile(path.join(root, 'templates/history-quiz-pilot.sample.csv'), 'utf8');
+    await buildWeb({ ...options, historyQuizCsv });
+    const publishedBaseline = options.outputDir;
+    const outputDir = path.join(path.dirname(publishedBaseline), 'candidate');
+    await buildWeb({ ...options, outputDir, publishedBaseline });
+    for (const name of ['history-config.js', 'history-flow-config.js', 'history-flow-data.json',
+        'history-flow-v2-catalog.json', HISTORY_REVIEW_INDEX, 'history-quiz-details.json']) {
+        assert.deepEqual(await readFile(path.join(outputDir, name)), await readFile(path.join(publishedBaseline, name)));
+    }
+    await writeFile(path.join(publishedBaseline, 'history-flow-data.json'), '{}');
+    await assert.rejects(buildWeb({ ...options, outputDir: outputDir + '-invalid', publishedBaseline }), /Published asset mismatch/);
+});
+
 test('production flow config reuses the browser key and Actions builds the same allowlist',async()=>{
     const source=await readFile(path.join(root,'history-flow-config.js'),'utf8');
     const context={window:{HISTORY_QUESTIONS_CONFIG:{apiKey:'mock-existing-browser-key'}}};
@@ -110,6 +125,7 @@ test('artifact contains exactly the reviewed web assets and excludes operational
     const expected = ['index.html','style.css','script.js','study-ui.css','study-ui.js','history-config.js','history_questions.js',
         'study-progress.css','study-progress-core.js','study-progress-store.js','study-progress.js',
         'history-classification.js','history-regions.json',
+        'study-materials.js','study-material-links.js','study-srs.js','study-workspace.js','study-dashboard.js',
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',
         'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2-history.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
@@ -210,6 +226,15 @@ test('manual workflow cannot deploy a feature branch or deploy without explicit 
     }
     assert.equal(workflow.jobs.deploy.environment.name,'github-pages');
     assert.deepEqual(workflow.jobs.build.permissions,{contents:'read',pages:'read'});
+    const steps = workflow.jobs.build.steps;
+    assert.equal(workflow.on.workflow_dispatch.inputs.published_base.default, '');
+    assert.equal(workflow.on.workflow_dispatch.inputs.published_review_build.default, '');
+    assert.match(steps.find(step => step.name === 'Validate preservation inputs').run, /MATERIAL_MODE == false/);
+    assert.match(steps.find(step => step.name === 'Build allowlisted web assets').run, /--published-baseline/);
+    const preservationGate = steps.findIndex(step => step.name === 'Require the reviewed preservation build ID');
+    assert.ok(preservationGate >= 0 && preservationGate < steps.findIndex(step => step.uses === 'actions/upload-pages-artifact@v4'));
+    assert.match(steps[preservationGate].if, /refs\/heads\/main.*REPLACE_PRODUCTION.*published_base/);
+    assert.match(steps[preservationGate].run, /review-build/);
     const gate=workflow.jobs.build.steps.find(step=>step.run==='node scripts/check-pages-release.mjs');
     assert.ok(gate);
     assert.ok(workflow.jobs.build.steps.indexOf(gate)<workflow.jobs.build.steps.findIndex(step=>step.uses==='actions/upload-pages-artifact@v4'));

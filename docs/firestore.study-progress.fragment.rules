@@ -49,15 +49,20 @@
     function studyApp(d, recordId) {
       return d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
           'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect',
-          'sessionId', 'startedAt', 'endedAt'])
+          'sessionId', 'startedAt', 'endedAt', 'materialId', 'confirmed'])
+        && (!d.keys().hasAny(['materialId']) || (d.kind in ['quiz', 'memory']
+          && studyText(d.materialId, 12, 120) && d.materialId.matches('vocab[.]v1[.][A-Za-z0-9_-]+[.][0-9]+')))
+        && (d.kind == 'memory' || !d.keys().hasAny(['confirmed']))
         && studyCommon(d) && d.source == 'app' && d.mutation == recordId && studyToken(d.sessionId)
         && studyCount(d.activeMs, 0, 86400000) && (d.activeMs > 0 || d.offered > 0)
         && studyCount(d.startedAt, d.day * 86400000 - 32400000, (d.day + 1) * 86400000 - 32400001)
         && studyCount(d.endedAt, d.startedAt, 7258118400000)
         && ((d.kind == 'long' && d.slotOffered >= d.offered * 2 && d.slotOffered <= d.offered * 12
              && d.slots >= d.answered * 2 && d.slots <= d.answered * 12)
-          || (d.kind in ['quiz', 'reading'] && d.slotOffered == 0
-             && ((d.kind == 'quiz' && d.originals == 0) || (d.kind == 'reading' && d.answered == 0))));
+          || (d.kind in ['quiz', 'reading', 'memory'] && d.slotOffered == 0
+             && ((d.kind == 'quiz' && d.originals == 0) || (d.kind == 'reading' && d.answered == 0)
+               || (d.kind == 'memory' && d.answered == 0 && d.originals == 0
+                 && (!d.keys().hasAny(['confirmed']) || studyCount(d.confirmed, 0, d.offered))))));
     }
 
     function studyManual(d) {
