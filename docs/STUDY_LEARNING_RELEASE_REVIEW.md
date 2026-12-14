@@ -57,7 +57,7 @@ Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退�
 
 旧成績の閲覧を含む候補は `90cb16a943112ea9b522`（マニフェストを含む316ファイル、現行からの削除0）。出力は `dist/phase6-archive-review/`。候補Rulesは `dist/final-study-progress.rules`、SHA-256は `0577d0af5372c090adad77a6b1993a4acbd4aaf35110153b988d1762b029431c`。前回のレビュー画像9点は `dist/final-study-ui-review.zip` に保存した。
 
-修正後にWeb 222件、Bot 159件、デモRules 29件が成功。隔離Chromiumは合成教材22件に加え、別実行で公開教材の遅延取得とService Workerの更新・通信断の2件が成功。前回の候補に対する四択・期限順・長い暗記カード・Service Workerの4件、および長文SDK・HTTPSゲートウェイの2件は前回記録。今回の実iPhoneと実アカウントの同期確認は未実施。
+閲覧追加後にWeb 222件、Bot 159件、隔離Chromiumの合成回帰23件が成功。公開教材の遅延取得とService Workerの更新・通信断の2件は別実行で成功。変更のない候補Rulesはデモ環境29件の結果を再利用。前回の候補に対する四択・期限順・長い暗記カード・Service Workerの4件、および長文SDK・HTTPSゲートウェイの2件は前回記録。実iPhoneと実アカウントの同期確認は未実施。
 
 ```powershell
 node scripts/build-web.mjs --published-baseline dist/final-live-snapshot/backup --out dist/phase6-archive-review
