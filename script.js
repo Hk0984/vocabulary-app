@@ -2695,6 +2695,7 @@ function resetProgressLoad(user) {
     workspaceRetryDelay = 5000;
     progress = {};
     globalThis.StudyDashboard?.accountChanged();
+    globalThis.clearStudyChronicle?.();
     progressLoad = {
         status: user && !user.isAnonymous ? "idle" : "disabled",
         uid: user?.uid || null,

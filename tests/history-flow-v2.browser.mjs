@@ -182,11 +182,15 @@ before(async () => {
         } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
-        if (['?learning-dashboard', '?learning-resume', '?learning-srs'].includes(location.search)) {
+        const fixtureUid = {
+            '?learning-dashboard': 'learning-fixture', '?learning-resume': 'resume-fixture',
+            '?learning-srs': 'srs-fixture', '?learning-chronicle': 'chronicle-fixture', '?learning-timer': 'timer-fixture'
+        }[location.search];
+        if (fixtureUid) {
             const resumeFixture = location.search === '?learning-resume';
             const app = { options: { projectId: 'isolated-learning-test' } };
             const registered = uid => ({ uid, isAnonymous: false, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
-            const uid = resumeFixture ? 'resume-fixture' : location.search === '?learning-srs' ? 'srs-fixture' : 'learning-fixture';
+            const uid = fixtureUid;
             const auth = { app, currentUser: registered(uid), setPersistence: async () => {},
                 onAuthStateChanged(next) {
                     globalThis.learningAccount = uid => { auth.currentUser = uid ? registered(uid) : null; next(auth.currentUser); };
@@ -1528,6 +1532,72 @@ test('release candidate worker preserves the shell through an update and network
         await send('Network.setBlockedURLs', { urls: [] });
         await send('Network.setBypassServiceWorker', { bypass: true });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    }
+});
+
+test('delivered history reuses the reader, deduplicates imports and isolates the library by account', async () => {
+    await open(375, 812, 'light', '?learning-chronicle');
+    await waitFor("currentUser?.uid === 'chronicle-fixture' && progressLoad.status === 'ready'", 'Mock account was not ready');
+    await click('#studyOpenChronicle');
+    await waitFor(visible('#flowV2Chronicle'), 'The delivery library did not open');
+    await click('#flowV2Chronicle details summary');
+    const item = { id: 'mock-chronicle-1', date: '2026-11-30', number: 1, subject: '世界史',
+        period: '古代', region: '西アジア', unit: '古代国家', title: '通史の試験教材',
+        body: '<b>本文は文字として表示</b>', sources: ['試験用の参照資料'],
+        qa: ['hv1_test_001', 'unknown'], historyContext: { period: 'ancient', area: 'geo.china' } };
+    for (const expected of ['1件の教材を取り込みました', '登録済みの教材です']) {
+        await evaluate(`document.getElementById('flowV2ChronicleInput').value = ${JSON.stringify(JSON.stringify(item))}`);
+        await click('#flowV2ChronicleImport button');
+        await waitFor(`${node('#flowV2ChronicleStatus')}.textContent.includes(${JSON.stringify(expected)})`, 'Import status did not update');
+    }
+    await click('#flowV2ChronicleList button');
+    await waitFor(visible('#flowV2Reading'), 'The shared reading stage did not open');
+    assert.match(await content('#flowV2ReadingText'), /<b>本文は文字として表示<\/b>/);
+    assert.equal(await evaluate("document.querySelector('#flowV2ReadingText b')"), null);
+    await waitFor(`${node('#flowV2ReadRelated')}.textContent.includes('関連する世界史一問一答（1問）')`, 'The related ID and classification were not checked');
+    assert.ok(await noOverflow());
+    await click('#flowV2ReadingExit');
+    await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('閲覧済み')`, 'Viewing state was not saved');
+    await evaluate("learningAccount('chronicle-other')");
+    await waitFor("currentUser?.uid === 'chronicle-other' && progressLoad.status === 'ready'", 'Second account was not ready');
+    await click('#studyOpenChronicle');
+    await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('表示できる配信教材はありません')`, 'A different account could see the library');
+});
+
+test('external stopwatch resumes without counting a pause and warns on known time overlaps', async () => {
+    await open(375, 812, 'light', '?learning-timer');
+    await waitFor("currentUser?.uid === 'timer-fixture' && progressLoad.status === 'ready'", 'Mock account was not ready');
+    await click('#studyLogExternal');
+    await click('#learningTimer summary');
+    await evaluate(`window.phase7Clock = Date.parse('2026-12-14T12:00:00+09:00');
+        window.phase7RealNow = Date.now;
+        Date.now = () => window.phase7Clock;
+        document.querySelector('#learningEntry [name=subject]').value = '数学';
+        document.querySelector('#learningEntry [name=material]').value = 'タイマー試験';`);
+    try {
+        await click('#learningPin');
+        assert.match(await content('#learningFavorite'), /数学 · タイマー試験/);
+        await click('#learningTimerStart');
+        await evaluate('window.phase7Clock += 40_000');
+        await click('#learningTimerPause');
+        await evaluate('window.phase7Clock += 120_000');
+        await click('#learningTimerStart');
+        await evaluate('window.phase7Clock += 25_000');
+        await click('#learningTimerStop');
+        assert.equal(await evaluate("document.querySelector('#learningEntry [name=minutes]').value"), '1');
+        await click('#learningEntry button[type=submit]');
+        await waitFor(`!${visible('#learningEntry')}`, 'The timer entry did not save');
+        await click('#learningAdd');
+        await evaluate(`const form = document.getElementById('learningEntry').elements;
+            form.date.value = '2026-12-14';
+            form.startTime.value = '12:00';
+            form.minutes.value = '1';
+            form.subject.value = '数学';
+            form.material.value = '重複の確認';`);
+        await click('#learningEntry button[type=submit]');
+        assert.match(await content('#learningEntryError'), /重なる可能性があります/);
+    } finally {
+        await evaluate('Date.now = window.phase7RealNow');
     }
 });
 

@@ -27,6 +27,7 @@
     const studyPages = { vocabulary: 'studyPage', qa: 'historyPage', flow: 'flowV2Page', legacy: 'flowPage' };
     let account, view = 'overview', screenOpen = false, pageId, range, cache, edit, editGoal, readNumber = 0, pageSize = 30;
     let refreshTimer, timer;
+    let stopwatch, stopwatchTick, overlapConfirmed;
     const totalGoalDraft = new Map();
     const tracker = core.recorder({ checkpoint: (session, rows) => account?.store.checkpoint(session, rows, owner) });
 
@@ -49,7 +50,7 @@
         const period = element('Period').value;
         if (period === 'custom' && range) return range;
         const [week] = core.ranges(day).week;
-        return [period === 'week' ? week : period === '90' ? day - 89 : core.month(day), day];
+        return [period === 'today' ? day : period === 'week' ? week : period === '90' ? day - 89 : core.month(day), day];
     }
 
     function requiredRange() {
@@ -85,6 +86,7 @@
         form.hidden = true;
         form.reset();
         edit = undefined;
+        overlapConfirmed = undefined;
         element('EntryError').hidden = true;
         element('ScoreFields').open = false;
     }
@@ -99,17 +101,111 @@
         field(form, 'date').max = core.dateOf(today());
         field(form, 'date').min = '2000-01-01';
         for (const name of ['subject', 'material', 'note']) field(form, name).value = row?.[name] ?? '';
+        if (row?.note) field(form, 'note').value = row.note.replace(core.timerNote, '').replace(core.manualNote, '');
         if (row) field(form, 'minutes').value = core.times(row.activeMs);
         if (row?.offered) {
             for (const name of ['offered', 'answered', 'correct']) field(form, name).value = row[name];
             element('ScoreFields').open = true;
         }
+        if (!row && stopwatch?.ended) {
+            field(form, 'date').value = core.dateOf(core.dayOf(stopwatch.first));
+            field(form, 'minutes').value = Math.floor(stopwatch.ms / 60000) || '';
+            if (stopwatch.values.every(Boolean)) applyPair(stopwatch.values);
+        }
+        renderStopwatch();
+        renderFavorites();
         field(form, row ? 'material' : 'subject').focus();
     }
 
     function recentEntry() {
         return account?.store.items(recordType).filter(row => row.source === 'manual')
             .sort((a, b) => (b.loggedAt ?? 0) - (a.loggedAt ?? 0) || byDate(a, b))[0];
+    }
+
+    const localKey = name => `study-external:v1:${encodeURIComponent(account.uid)}:${name}`;
+    function getLocal(name, fallback) {
+        if (!account) return fallback;
+        try { return JSON.parse(local('localStorage')?.getItem(localKey(name))) ?? fallback; }
+        catch (_) { return fallback; }
+    }
+    function putLocal(name, value) {
+        if (!account) return;
+        try { local('localStorage')?.setItem(localKey(name), JSON.stringify(value)); }
+        catch (_) {
+            element('EntryError').textContent = 'この端末に入力内容を保持できません。画面を開いたまま保存してください。';
+            element('EntryError').hidden = false;
+        }
+    }
+    function pair() {
+        return ['subject', 'material'].map(name => field(form, name).value.trim());
+    }
+    function applyPair(values) {
+        ['subject', 'material'].forEach((name, index) => { field(form, name).value = values[index]; });
+    }
+    function renderFavorites() {
+        const control = element('Favorite');
+        if (!control) return;
+        const favorites = getLocal('favorites', []);
+        const makeOptions = pairs => pairs.map(values => {
+            const option = node('option', values.join(' · '));
+            option.value = JSON.stringify(values);
+            return option;
+        });
+        const recent = new Map();
+        for (const row of (account?.store.items(recordType) ?? []).filter(row => row.source === 'manual').sort(byDate)) {
+            const pair = [row.subject, row.material];
+            if (!favorites.some(item => item.every((value, index) => value === pair[index]))) recent.set(JSON.stringify(pair), pair);
+            if (recent.size >= 5) break;
+        }
+        const group = (name, pairs) => {
+            const options = node('optgroup');
+            options.label = name;
+            options.append(...makeOptions(pairs));
+            return options;
+        };
+        control.replaceChildren(new Option('選択…', ''), group('登録済み', favorites), group('最近使用', [...recent.values()]));
+    }
+    function favorite(remove) {
+        const values = remove ? JSON.parse(element('Favorite').value || 'null') : pair();
+        if (!values?.every(Boolean)) return;
+        const current = getLocal('favorites', []).filter(item => !item.every((value, index) => value === values[index]));
+        putLocal('favorites', remove ? current : [values, ...current].slice(0, 24));
+        renderFavorites();
+    }
+    function renderStopwatch() {
+        if (!element('TimerValue')) return;
+        const running = Boolean(stopwatch && stopwatch.started !== null);
+        const seconds = stopwatch ? Math.floor(core.elapsed(stopwatch, Date.now()) / 1000) : 0;
+        element('TimerValue').value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        element('TimerStart').disabled = running || Boolean(edit);
+        element('TimerStart').textContent = stopwatch && !stopwatch.ended ? '再開' : '開始';
+        element('TimerPause').disabled = !running;
+        element('TimerStop').disabled = !stopwatch || Boolean(stopwatch.ended) || Boolean(edit);
+    }
+    function tickStopwatch() {
+        clearInterval(stopwatchTick);
+        renderStopwatch();
+        if (stopwatch?.started != null) stopwatchTick = setInterval(renderStopwatch, 1000);
+    }
+    function controlStopwatch(action) {
+        if (!account || edit) return;
+        const at = Date.now();
+        if (action === 'start') {
+            if (!stopwatch || stopwatch.ended) stopwatch = { id: core.id(), first: at, started: null, ms: 0, values: pair() };
+            stopwatch.started ??= at;
+        } else if (stopwatch) {
+            stopwatch.ms = core.elapsed(stopwatch, at);
+            stopwatch.started = null;
+            if (action === 'stop') {
+                stopwatch.ended = at;
+                field(form, 'date').value = core.dateOf(core.dayOf(stopwatch.first));
+                field(form, 'minutes').value = Math.floor(stopwatch.ms / 60000) || '';
+                field(form, 'startTime').value = '';
+                if (stopwatch.values.every(Boolean) && !pair().every(Boolean)) applyPair(stopwatch.values);
+            }
+        }
+        putLocal('timer', stopwatch);
+        tickStopwatch();
     }
 
     function refreshOptions(records) {
@@ -162,11 +258,13 @@
             const item = node('li');
             const head = node('div', undefined, 'learning-row');
             const names = node('div');
-            names.append(node('strong', row.material), node('p', [core.dateOf(row.day), row.subject, row.unit, row.format].filter(Boolean).join(' · '), 'study-muted'));
+            const method = core.timerNote.test(row.note ?? '') ? 'タイマー計測' : row.format;
+            names.append(node('strong', row.material), node('p', [core.dateOf(row.day), row.subject, row.unit, method].filter(Boolean).join(' · '), 'study-muted'));
             head.append(names, node('span', duration(row.activeMs)));
             item.append(head);
             if (row.offered) item.append(node('p', core.outcomeText(row.kind, row), 'study-muted'));
-            if (row.note) item.append(node('p', row.note, 'learning-note'));
+            const note = row.note?.replace(core.timerNote, '').replace(core.manualNote, '');
+            if (note) item.append(node('p', note, 'learning-note'));
             if (canEdit && row.source === 'manual') {
                 const actions = node('div', undefined, 'learning-toolbar justify-start');
                 actions.append(button('編集', () => startEdit(row)), button('削除', () => {
@@ -291,6 +389,8 @@
         syncStatus();
         const records = account.store.items(recordType);
         refreshOptions(records);
+        const highlights = element('Observations');
+        if (highlights) highlights.replaceChildren(...observations(records).map(message => node('li', message)));
         if (view === 'overview') { overview(records); return; }
         const [from, to] = selectedRange();
         const report = core.summarize(records, from, to, element('Step').value);
@@ -328,6 +428,8 @@
         element('Export').hidden = tab === 'overview';
         element('ExportPreview').hidden = true;
         element('ExportText').value = '';
+        if (element('ExportCopy')) element('ExportCopy').hidden = true;
+        if (element('ExportCopyStatus')) element('ExportCopyStatus').textContent = '';
         render();
         void load();
     }
@@ -376,6 +478,8 @@
         finish(false);
         account?.store.clearCache();
         account = undefined;
+        stopwatch = undefined;
+        tickStopwatch();
         switchTab('overview');
         cache = range = undefined;
         readNumber++;
@@ -402,6 +506,8 @@
         context.store = storage.store({ storage: local('localStorage'), backend, uid, current: () => account === context,
             notify: render });
         account = context;
+        stopwatch = getLocal('timer', undefined);
+        tickStopwatch();
         context.store.recover(owner);
         if (screenOpen) void load(true);
         else syncSoon();
@@ -430,10 +536,34 @@
             error.hidden = false;
             return;
         }
-        account.store.save(recordType, { ...core.empty(), id: edit?.id ?? core.id(), source: 'manual', kind: 'manual',
-            day, subject, material, genre: '外部学習', unit: '', format: '外部学習', activeMs: Number(value('minutes')) * 60_000,
+        const minutes = Number(value('minutes')), activeMs = minutes * 60000;
+        const measured = !edit && stopwatch?.ended && day === core.dayOf(stopwatch.first) && minutes === Math.floor(stopwatch.ms / 60000);
+        if (!edit && stopwatch && !stopwatch.ended) {
+            element('EntryError').textContent = '計測中のタイマーを終了してから保存してください。';
+            element('EntryError').hidden = false;
+            return;
+        }
+        const time = value('startTime');
+        const preserved = edit && edit.day === day && edit.activeMs === activeMs && !time ? core.recordedInterval(edit) : null;
+        const start = time ? core.startOf(day) + time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) * 60000 : null;
+        const interval = measured ? [stopwatch.first, stopwatch.ended] : start !== null ? [start, start + activeMs] : preserved;
+        const key = interval?.join(':');
+        if (key !== overlapConfirmed && core.overlap(account.store.items(recordType), interval, edit?.id)) {
+            overlapConfirmed = key;
+            element('EntryError').textContent = '記録済みの時間帯と重なる可能性があります。保存する場合はもう一度押してください。';
+            element('EntryError').hidden = false;
+            return;
+        }
+        const stamp = interval ? `[${measured || (preserved && core.timerNote.test(edit.note)) ? '計測' : '開始'} ${interval.join('–')}]\n` : '';
+        account.store.save(recordType, { ...core.empty(), id: edit?.id ?? (measured ? stopwatch.id : core.id()), source: 'manual', kind: 'manual',
+            day, subject, material, genre: '外部学習', unit: '', format: '外部学習', activeMs,
             loggedAt: edit?.loggedAt ?? Date.now(),
-            offered, answered, correct, note: core.label(value('note'), 1000) }, false, edit?.revision);
+            offered, answered, correct, note: stamp + core.label(value('note'), 1000 - stamp.length) }, false, edit?.revision);
+        if (!edit && stopwatch?.ended) {
+            stopwatch = undefined;
+            putLocal('timer', null);
+            tickStopwatch();
+        }
         resetForm();
         changed();
         element('Add').focus();
@@ -476,6 +606,12 @@
     element('GoalEditor').addEventListener('toggle', () => { if (!element('GoalEditor').open) fillGoalForm(); });
     element('GoalCancel').addEventListener('click', clearSubjectForm);
     element('Add').addEventListener('click', () => startEdit());
+    element('Favorite')?.addEventListener('change', event => { if (event.target.value) applyPair(JSON.parse(event.target.value)); });
+    element('Pin')?.addEventListener('click', () => favorite(false));
+    element('Unpin')?.addEventListener('click', () => favorite(true));
+    for (const [id, action] of [['TimerStart', 'start'], ['TimerPause', 'pause'], ['TimerStop', 'stop']]) {
+        element(id)?.addEventListener('click', () => controlStopwatch(action));
+    }
     element('Reuse').addEventListener('click', () => {
         const previous = recentEntry();
         if (!previous) return;
@@ -534,11 +670,22 @@
         const records = account.store.items(recordType);
         const report = core.summarize(records, from, to, element('Step').value);
         if (!cache || cache.partial || account.store.status().state !== 'ready') report.coverage = '端末にある記録を集計しています。';
+        if (format === 'text') {
+            const metrics = root.StudyDashboard?.planning?.() ?? {};
+            report.planning = [
+                metrics.available
+                    ? `作成時点 · 選択方向の復習期限到達 ${metrics.due + metrics.overdue}問 · 未暗記 ${metrics.learning}問`
+                    : '復習・暗記の件数は教材一覧を開くと集計されます。',
+                `配信通史（この端末） 閲覧済み ${metrics.viewed ?? 0}件／未閲覧 ${metrics.unread ?? 0}件`,
+                `未同期 ${account.store.status().pending}件`, ...observations(records)
+            ];
+        }
         const output = core.exportReport(report, goalsFor(records, from, to), format);
         if (format === 'text') {
             const textarea = element('ExportText');
             textarea.value = output;
             element('ExportPreview').hidden = false;
+            if (element('ExportCopy')) element('ExportCopy').hidden = false;
             textarea.focus();
             textarea.select();
             return;
@@ -549,6 +696,18 @@
         download.download = `学習記録_${report.from}_${report.to}.${format}`;
         download.click();
         setTimeout(() => URL.revokeObjectURL(href), 30_000);
+    });
+    element('ExportCopy')?.addEventListener('click', async () => {
+        const textarea = element('ExportText'), status = element('ExportCopyStatus'), context = account;
+        try {
+            await navigator.clipboard.writeText(textarea.value);
+            if (context === account) status.textContent = 'コピーしました。';
+        } catch (_) {
+            if (context !== account) return;
+            textarea.focus();
+            textarea.select();
+            status.textContent = '選択したテキストをコピーしてください。';
+        }
     });
 
     function foreground() { tracker.foreground(visible()); }
@@ -586,5 +745,22 @@
         return context.store.items(recordType).filter(row => !row.deleted && row.day === day).reduce((sum, row) => sum + row.activeMs, 0);
     }
 
-    root.StudyProgress = { attach, page, start, present, finish, todayTime, pause: tracker.pause, grade: tracker.grade };
+    function currentGoals() {
+        return goalsFor(account?.store.items(recordType) ?? [], today(), today(), true);
+    }
+
+    function observations(records) {
+        return core.observations(records, today(), currentGoals(), root.StudyDashboard?.planning?.());
+    }
+
+    function chronicleViewed() {
+        const delivery = root.StudyChronicle;
+        if (!delivery || !account) return [];
+        return account.store.items(recordType).filter(row => row.kind === 'reading' && row.format === delivery.format &&
+            row.genre.startsWith(delivery.key('')) && row.offered).map(row => row.genre.slice(delivery.key('').length));
+    }
+
+    root.StudyProgress = { attach, page, start, present, finish, todayTime, currentGoals, chronicleViewed,
+        openExternal() { root.showPage('progressPage'); if (account) startEdit(); },
+        pause: tracker.pause, grade: tracker.grade };
 })(window);

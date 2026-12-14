@@ -5,7 +5,7 @@
     const normalize = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
     const chosen = new Set(), contents = new Map(), deckRows = new Map();
     let catalogKey, pending, history = [], historyRequest, lastHistoryRead = 0, browserMaterial, browsing = false, limit = 80;
-    let workspaceRead = 0;
+    let workspaceRead = 0, chronicles = [], chronicleViewed = [];
     const onTop = () => byId('sheetPage')?.style.display === '';
 
     function node(tag, text, className) {
@@ -182,6 +182,59 @@
         }
         updateAcross();
         renderSessions();
+        renderPlan();
+    }
+
+    function planning() {
+        const now = day();
+        const words = [...normal(), ...history];
+        const review = root.StudyProgressCore.reviewCounts(words.map(state), now);
+        const viewed = new Set([...chronicleViewed, ...(root.StudyProgress?.chronicleViewed() ?? [])]);
+        const available = chronicles.filter(row => root.StudyProgressCore.parseDay(row.date) <= now);
+        const toRead = available.filter(row => !viewed.has(row.id));
+        const todayLesson = available.filter(row => root.StudyProgressCore.parseDay(row.date) === now)
+            .sort((a, b) => a.number - b.number)[0];
+        return { ...review, available: words.length > 0, unread: toRead.length, viewed: available.length - toRead.length, todayLesson };
+    }
+
+    function renderPlan() {
+        const target = byId('studyPlan');
+        if (!target) return;
+        const data = planning(), limits = loadReviewLimits();
+        const goals = root.StudyProgress?.currentGoals() ?? [];
+        const daily = goals.find(goal => goal.label === '1日');
+        const goal = byId('studyTodayGoal');
+        if (goal) goal.textContent = daily ? ` ／ 目標 ${daily.targetMinutes}分` : '';
+        byId('studyOpenChronicle').textContent = data.todayLesson ? '今日の配信通史 · ' + data.todayLesson.title : '配信通史';
+        const input = byId('studyPlanMinutes');
+        let remaining = input.value === '' ? Infinity : Math.max(0, Math.floor(Number(input.value)));
+        let reviewRoom = limits.reviewLimit;
+        const rows = [];
+        function questions(label, count, cap, perMinute) {
+            const size = Math.min(count, cap, remaining * perMinute);
+            if (size <= 0) return 0;
+            remaining -= Math.ceil(size / perMinute);
+            rows.push(node('li', `${label} ${size}問`));
+            return size;
+        }
+        reviewRoom -= questions('期限超過の復習', data.overdue, reviewRoom, 3);
+        reviewRoom -= questions('今日の復習', data.due, reviewRoom, 3);
+        questions('未暗記・直近誤答の確認（期限到達と重複あり）', Math.max(data.learning, data.recentWrong), reviewRoom, 3);
+        if (data.unread && remaining >= 10) {
+            rows.push(node('li', `配信通史 1件（未閲覧 ${data.unread}件）`));
+            remaining -= 10;
+        }
+        for (const subject of goals.filter(goal => !['1日', '1週間'].includes(goal.label) && goal.remainingMinutes)) {
+            const minutes = Math.min(remaining, Math.ceil(subject.remainingMinutes));
+            if (minutes <= 0) break;
+            remaining -= minutes;
+            rows.push(node('li', `${subject.label} ${minutes}分（今週の目標まで ${subject.remainingMinutes}分）`));
+        }
+        if (currentUser && data.available) {
+            questions('新規学習の目安', Math.max(0, limits.newLimit - newlyStudiedOn(day())), limits.newLimit, 3);
+        }
+        target.replaceChildren(...(rows.length ? rows : [node('li', 'この条件で表示する候補がありません。')]));
+        target.append(node('li', '時間の目安は問題3問／分・通史1件10分です。', 'study-muted'));
     }
 
     async function prepareCatalog() {
@@ -218,7 +271,11 @@
             }
         });
         const sessions = account.uid && studyWorkspace?.account(account.uid).then(snapshot => {
-            if (isCurrentAccount(account) && request === workspaceRead) adoptWorkspace(snapshot);
+            if (isCurrentAccount(account) && request === workspaceRead) {
+                adoptWorkspace(snapshot);
+                chronicles = snapshot?.chronicles ?? [];
+                chronicleViewed = snapshot?.chronicleViewed ?? [];
+            }
         });
         if (!historyRequest && Date.now() - lastHistoryRead > 300_000) {
             historyRequest = root.loadHistoryQuestions?.().then(questions => {
@@ -327,6 +384,8 @@
         workspaceRead++;
         chosen.clear();
         browserMaterial = null;
+        chronicles = [];
+        chronicleViewed = [];
         setText('studyTodayTime', '今日の学習 —');
         setText('workspaceSyncStatus', '');
         if (browsing) closeWords();
@@ -338,6 +397,9 @@
         }
         byId('studyAcross')?.addEventListener('click', loadSelected);
         byId('studyStartToday')?.addEventListener('click', todayReview);
+        byId('studyOpenChronicle')?.addEventListener('click', () => root.openStudyChronicle?.());
+        byId('studyLogExternal')?.addEventListener('click', () => root.StudyProgress?.openExternal());
+        byId('studyPlanMinutes')?.addEventListener('input', renderPlan);
         byId('studyBrowseAll')?.addEventListener('click', () => openWords(null));
         byId('studyRefreshMaterials')?.addEventListener('click', () => {
             contents.clear();
@@ -352,5 +414,5 @@
         byId('materialCategory')?.addEventListener('change', savePreference);
     });
 
-    root.StudyDashboard = { refresh, render, subject, accountChanged };
+    root.StudyDashboard = { refresh, render, subject, accountChanged, planning };
 })(window);

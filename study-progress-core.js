@@ -174,9 +174,12 @@
             const key = period(day);
             if (!series.has(key)) series.set(key, { activeMs: 0, kinds: {} });
         }
+        const delivered = row => row.kind === 'reading' && row.format === root.StudyChronicle?.format;
+        const materialId = row => row.materialId ?? (delivered(row) ? row.genre :
+            row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
         const materialNames = new Map();
         for (const row of inRange) {
-            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            const id = materialId(row);
             if (id) {
                 const named = materialNames.get(id);
                 if (!named || row.day >= named.day) materialNames.set(id, row);
@@ -186,10 +189,10 @@
             total[row.source] += row.activeMs;
             total.activeMs += row.activeMs;
             add(bySubject, row.subject, row);
-            const id = row.materialId ?? (row.source === 'app' && row.kind === 'quiz' ? root.studyLegacyMaterialId?.(row.material) : null);
+            const id = materialId(row);
             add(byMaterial, id ?? row.material, row);
             const genre = row.unit ? row.genre + '／' + row.unit : row.genre;
-            add(byGenre, id ?? genre, row);
+            add(byGenre, delivered(row) ? '配信通史／' + row.unit : id ?? genre, row);
             add(byKind, kinds[row.kind], row);
             add(series, period(row.day), row);
         }
@@ -208,6 +211,68 @@
         return { label: goal.name || (goal.scope === 'daily' ? '1日' : '1週間'), targetMinutes, actualMinutes: actual,
             remainingMinutes: Math.ceil(Math.max(0, targetMs - actualMs) / 6000) / 10,
             rate: targetMs ? Math.floor(actualMs / targetMs * 100 + Number.EPSILON) : null };
+    }
+
+    function reviewCounts(items, now) {
+        const counts = { overdue: 0, due: 0, learning: 0, recentWrong: 0, priorWrong: 0, recentLearning: 0, priorLearning: 0 };
+        for (const state of items) {
+            if (!state) continue;
+            if (Number.isInteger(state.nextDay) && state.nextDay < now) counts.overdue++;
+            if (state.nextDay === now) counts.due++;
+            if (state.memory === 'learning' && (state.assessedAt ?? -Infinity) >= (state.lastExerciseAt ?? -Infinity)) {
+                counts.learning++;
+                if (state.assessedAt && dayOf(state.assessedAt) >= now - 6) counts.recentLearning++;
+                else if (state.assessedAt && dayOf(state.assessedAt) >= now - 13) counts.priorLearning++;
+            }
+            if (state.lastCorrect === false && state.lastExerciseAt) {
+                if (dayOf(state.lastExerciseAt) >= now - 6) counts.recentWrong++;
+                else if (dayOf(state.lastExerciseAt) >= now - 13) counts.priorWrong++;
+            }
+        }
+        return counts;
+    }
+
+    function observations(records, day, goals, plan = {}) {
+        const findings = goals.filter(goal => goal.remainingMinutes > 0)
+            .map(goal => `${goal.label}の目標に対して残り ${goal.remainingMinutes} 分（目標 ${goal.targetMinutes} 分）`);
+        const recent = summarize(records, day - 6, day);
+        const previous = summarize(records, day - 13, day - 7);
+        if (recent.total.activeMs || previous.total.activeMs) findings.push(
+            `学習時間（直近7日／その前の7日） ${times(recent.total.activeMs)}分／${times(previous.total.activeMs)}分`);
+        const leading = recent.subjects[0];
+        if (recent.subjects.length > 1 && recent.total.activeMs >= 60 * 60000 && leading[1].activeMs / recent.total.activeMs >= 0.6) {
+            findings.push(`直近7日で ${leading[0]} が ${Math.round(100 * leading[1].activeMs / recent.total.activeMs)}%（記録60分以上・60%以上）`);
+        }
+        for (const [name, data] of recent.materials) {
+            const after = data.kinds.quiz, before = previous.materials.find(([label]) => label === name)?.[1].kinds.quiz;
+            if (after?.answered >= 20 && before?.answered >= 20 && data.activeMs >= 30 * 60000 &&
+                after.correct / after.answered < 0.8 && after.correct / after.answered - before.correct / before.answered < 0.05) {
+                findings.push(`${name}：各7日20解答以上・直近30分以上で、正答率 ${accuracy(before.correct, before.answered)}%→${accuracy(after.correct, after.answered)}%（80%未満・改善5ポイント未満）`);
+            }
+        }
+        if (plan.overdue) findings.push(`選択方向の期限超過 ${plan.overdue}問`);
+        if (plan.learning || plan.recentWrong) findings.push(`選択方向の未暗記 ${plan.learning ?? 0}問・直近7日の最新誤答 ${plan.recentWrong ?? 0}問（重複あり）`);
+        if (plan.recentWrong > plan.priorWrong || plan.recentLearning > plan.priorLearning) findings.push(
+            `現在も誤答・未暗記の問題数（直近7日／その前の7日に最後に記録） 誤答 ${plan.recentWrong}／${plan.priorWrong}、未暗記 ${plan.recentLearning}／${plan.priorLearning}。各問題の最新状態を集計。`);
+        if (plan.unread) findings.push(`端末にある配信通史の未閲覧 ${plan.unread}件`);
+        if (!recent.records.length) findings.push('直近7日の記録がありません。未学習と未記録は区別できません。');
+        return findings;
+    }
+
+    const elapsed = (timer, now) => timer.ms + (timer.started === null ? 0 : Math.max(0, now - timer.started));
+    const timerNote = /^\[計測 (\d{13})–(\d{13})\]\n/;
+    const manualNote = /^\[開始 (\d{13})–(\d{13})\]\n/;
+    function recordedInterval(row) {
+        if (row.source === 'app' && row.startedAt < row.endedAt) return [row.startedAt, row.endedAt];
+        const stamp = (row.note ?? '').match(timerNote) ?? (row.note ?? '').match(manualNote);
+        return stamp ? stamp.slice(1).map(Number) : null;
+    }
+    function overlap(records, interval, editedId) {
+        return Boolean(interval && records.some(row => {
+            if (row.deleted || row.id === editedId) return false;
+            const other = recordedInterval(row);
+            return other && interval[0] < other[1] && other[0] < interval[1];
+        }));
     }
 
     const localTime = time => Number.isFinite(time) ? new Date(time + JST).toISOString().replace('T', ' ').slice(0, 19) : '';
@@ -234,17 +299,20 @@
             return JSON.stringify({ timezone: 'Asia/Tokyo', ...summary, goals, records: contents }, null, 2);
         }
         if (format === 'text') {
+            const safe = value => String(value).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[省略]')
+                .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[省略]').replace(/(?:\+81[- ]?|0)\d{1,4}[- ]?\d{1,4}[- ]?\d{3,4}/g, '[省略]');
             const groups = entries => entries.map(([name, row]) => {
                 const scores = Object.entries(row.kinds).filter(([kind, data]) => kind !== 'reading' && (data.answered || data.confirmed))
                     .map(([kind, data]) => outcomeText(kind, data));
-                return `- ${name} ${times(row.activeMs)}分` + (scores.length ? `（${scores.join('／')}）` : '');
+                return `- ${safe(name)} ${times(row.activeMs)}分` + (scores.length ? `（${scores.join('／')}）` : '');
             });
             return [`学習記録 ${report.from}〜${report.to}（日本時間）`,
                 ...(summary.coverage ? [summary.coverage] : []),
                 `合計 ${times(report.total.activeMs)}分（アプリ内 ${times(report.total.app)}分・外部 ${times(report.total.manual)}分）`,
                 '科目別', ...groups(report.subjects), '教材別', ...groups(report.materials), '成績',
                 ...report.outcomes.flatMap(([, row]) => Object.entries(row.kinds).map(([kind, score]) => '- ' + outcomeText(kind, score))),
-                '目標', ...goals.map(goal => `- ${goal.label} ${goal.actualMinutes}/${goal.targetMinutes}分（${goal.rate}%、残り${goal.remainingMinutes}分）`)].join('\n');
+                '目標', ...goals.map(goal => `- ${safe(goal.label)} ${goal.actualMinutes}/${goal.targetMinutes}分（${goal.rate}%、残り${goal.remainingMinutes}分）`),
+                ...(report.planning ?? []).map(safe)].join('\n');
         }
         const lines = [['種別', '日付・項目', '科目', '教材', 'ジャンル', '単元', '形式', '分', '出題・閲覧', '解答', '正答・完答',
             '正答率%', '原文数', '空欄出題', '空欄解答', '空欄正答', '空欄正答率%', '開始JST', '終了JST', 'セッションID', 'メモ', '目標分', '残り分', '達成率%', '暗記確認']];
@@ -288,5 +356,6 @@
     }
 
     root.StudyProgressCore = { DAY, IDLE, CAPTURE_INTERVAL, subjects, kinds, dayOf, dateOf, startOf, monday, month, parseDay, label, id, empty,
-        times, vocabulary, recorder, ranges, summarize, goalProgress, formatAccuracy, outcomeText, exportReport };
+        times, vocabulary, recorder, ranges, summarize, goalProgress, formatAccuracy, outcomeText, exportReport,
+        reviewCounts, observations, elapsed, timerNote, manualNote, recordedInterval, overlap };
 })(globalThis);

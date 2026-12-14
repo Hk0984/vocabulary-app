@@ -1,5 +1,9 @@
 # 仕様と運用の決定
 
+## 総合学習管理 Phase 7（2026-12-14 JST）
+
+Phase 6で凍結した主要機能追加を、今回の依頼範囲で再開する。スケジュールからのアクションは接続・権限・実行時承認に依存するため、通史の受け渡しには端末内のJSON取込を採用する。通史本文はFirestoreに送らず、閲覧と計時は既存画面と `studyProgressRecords` を再利用する。追加のFirestore Rules・課金・本番データ変更は開発範囲に含めない。[定期タスク](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt)・[Google Drive接続](https://help.openai.com/en/articles/10929079-google-drive-app-and-setup-in-chatgpt)
+
 ## 学習管理基盤（2026-12-13 JST）
 
 通常教材は固定シートIDと本文の版で区別し、旧履歴の対応は根拠を確認して取り込む。今回の依頼に明記されたID指定、反復学習の中断・再開と同期を対象とする。長文専用SRSと認証機能の拡張は今回の範囲外。 [仕様・手順](../STUDY_LEARNING_PLATFORM.md)
