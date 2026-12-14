@@ -226,6 +226,7 @@ test('anonymous and signed out users do not write history; write rejection reach
 
 test('English ID range and count settings still select only available matching words', () => {
     const { context } = app();
+    context.window.StudyMaterials = globalThis.StudyMaterials;
     context.document.getElementById = id => ({ value: id === 'startIdInput' ? '2' : '4' });
     vm.runInContext(`
         showPage = () => {};
@@ -243,6 +244,12 @@ test('English ID range and count settings still select only available matching w
     assert.ok(selected.every(word => word.id >= 2 && word.id <= 4));
     vm.runInContext("studySettings.count = 30; beginStudy();", context);
     assert.equal(vm.runInContext('studyWords.length', context), 2);
+    vm.runInContext(`
+        studyWords = [{ id: '3-1' }, { id: 4 }, { id: '5-1' }].map(word =>
+            ({ ...word, front: 'w' + word.id, back: 'meaning' + word.id }));
+        beginStudy();
+    `, context);
+    assert.deepEqual(Array.from(vm.runInContext('studyWords', context), word => word.id).sort(), ['3-1', 4]);
 });
 
 test('existing navigation keeps English pages protected and history available without login', () => {

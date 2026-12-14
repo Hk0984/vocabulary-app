@@ -1336,6 +1336,8 @@ test('release candidate uses the approved production corpus without eager passag
     requests.length = 0;
     await open(402, 874, 'light', '?history-production');
     await evaluate("historyUser('release-fixture')");
+    await waitFor("currentUser?.uid === 'release-fixture' && ['ready','error'].includes(progressLoad.status)",
+        'The mock registered account did not finish loading');
     await openFlow();
     const started = performance.now();
     await click(course);

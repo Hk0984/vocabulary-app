@@ -12,6 +12,8 @@
     const compareText = value => canonical(value).normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
     const legacyDocument = name => name.replace(/[\/\\?#\[\]\.\s]+/g, '_').slice(0, 120);
     const totals = ['total', 'correct', 'wrong'];
+    const branchId = /^(0|[1-9][0-9]*)-([1-9][0-9]*)$/;
+    const rangeId = id => typeof id === 'number' ? id : Number(branchId.exec(id)?.[1]);
 
     function materialId(spreadsheetId, sheetId) {
         if (!/^[A-Za-z0-9_-]+$/.test(spreadsheetId) || !Number.isSafeInteger(sheetId) || sheetId < 0) {
@@ -41,11 +43,15 @@
         const frontTags = headers.indexOf('front_tags'), backTags = headers.indexOf('back_tags');
         for (const [i, cells] of values.entries()) {
             if (!i || !cells?.some(value => canonical(value))) continue;
-            const rawId = canonical(cells[index.id]), id = Number(rawId);
+            const rawId = canonical(cells[index.id]);
+            const branch = branchId.exec(rawId);
+            const id = branch ? rawId : Number(rawId);
             const front = canonical(cells[index.front]), back = canonical(cells[index.back]);
             const front_tags = String(cells[frontTags] ?? ''), back_tags = String(cells[backTags] ?? '');
             const row = i + 1;
-            const validId = /^[0-9]+$/.test(rawId) && Number.isSafeInteger(id);
+            const validId = branch
+                ? Number.isSafeInteger(Number(branch[1])) && Number.isSafeInteger(Number(branch[2]))
+                : /^[0-9]+$/.test(rawId) && Number.isSafeInteger(id);
             if (validId) ids.set(id, (ids.get(id) ?? 0) + 1);
             const pair = JSON.stringify([compareText(front), compareText(back)]);
             if (front && back) pairs.set(pair, (pairs.get(pair) ?? 0) + 1);
@@ -91,7 +97,7 @@
         }));
     }
 
-    const documentId = word => word.materialId + '.p' + Math.floor(word.id / 16);
+    const documentId = word => word.materialId + '.p' + Math.floor(rangeId(word.id) / 16);
     const questionKey = word => 'id_' + word.id + '_' + word.identityVersion;
 
     function reviewedSources(links) {
@@ -175,5 +181,5 @@
         return { writes, audit };
     }
 
-    root.StudyMaterials = { prefix, materialId, catalog, validate, version, identify, documentId, questionKey, reviewedSources, migration };
+    root.StudyMaterials = { prefix, materialId, catalog, validate, version, identify, documentId, questionKey, rangeId, reviewedSources, migration };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -52,6 +52,20 @@ test('reordering and adding cards preserves identity, while replacements and equ
     assert.equal(await core.version(' Cafe\u0301 ', ' A\r\nB '), await core.version('Café', 'A\nB'));
 });
 
+test('numbered subcards keep distinct progress and use their parent ID for ranges', async () => {
+    const [parent, first, second] = await identify('古文単語', 1, [
+        ['178', '親', '親の意味'], ['178-1', '枝一', '枝一の意味'], ['178-2', '枝二', '枝二の意味']
+    ]);
+    assert.deepEqual([parent.id, first.id, second.id], [178, '178-1', '178-2']);
+    assert.equal(core.rangeId(first.id), 178);
+    assert.equal(core.documentId(first), core.documentId(parent));
+    assert.equal(new Set([parent, first, second].map(core.questionKey)).size, 3);
+    const duplicates = parse([headers, ['178-1', '枝一', '甲'], ['178-1', '枝二', '乙']]);
+    assert.deepEqual(duplicates.issues.map(issue => issue.code), ['duplicate-id', 'duplicate-id']);
+    const old = { total: 1, correct: 1, wrong: 0, front: first.front, back: first.back };
+    assert.deepEqual(core.migration({}, [first], [['旧名', { id_178: old, ['front_' + first.front]: old }]]).writes, {});
+});
+
 test('migration imports an exact source once, preserves existing answers, and leaves changes to review', async () => {
     const [word, replaced] = await identify('英語', 1, [['1', 'apple', 'りんご'], ['2', 'pear', '洋梨']]);
     const key = core.questionKey(word);

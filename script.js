@@ -1397,7 +1397,7 @@ function beginStudy() {
             words.filter(
                 word =>
                     Number.isFinite(
-                        word.id
+                        window.StudyMaterials.rangeId(word.id)
                     )
             );
 
@@ -1415,14 +1415,10 @@ function beginStudy() {
 
 
         words =
-            words.filter(
-                word =>
-                    Number.isFinite(
-                        word.id
-                    ) &&
-                    word.id >= start &&
-                    word.id <= end
-            );
+            words.filter(word => {
+                const id = window.StudyMaterials.rangeId(word.id);
+                return id >= start && id <= end;
+            });
 
 
         if (words.length === 0) {
