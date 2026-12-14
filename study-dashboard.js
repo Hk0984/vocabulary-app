@@ -277,6 +277,12 @@
                 chronicleViewed = snapshot?.chronicleViewed ?? [];
             }
         });
+        const delivered = sessions && sessions.then(() => syncChronicleSheet(account)).then(snapshot => {
+            if (snapshot && isCurrentAccount(account) && request === workspaceRead) {
+                chronicles = snapshot.chronicles ?? [];
+                chronicleViewed = snapshot.chronicleViewed ?? [];
+            }
+        });
         if (!historyRequest && Date.now() - lastHistoryRead > 300_000) {
             historyRequest = root.loadHistoryQuestions?.().then(questions => {
                 history = questions.map(question => ({ ...historyProgressWord(question), question }));
@@ -284,7 +290,7 @@
             }).finally(() => { historyRequest = undefined; });
         }
         const qa = historyRequest;
-        await Promise.allSettled([today, sessions, qa, prepareCatalog()]);
+        await Promise.allSettled([today, sessions, delivered, qa, prepareCatalog()]);
         if (isCurrentAccount(account)) render();
     }
 

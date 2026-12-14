@@ -2,7 +2,7 @@
 
 ## Phase 7・配信通史と学習計画（2026-12-14 JST）
 
-開発ブランチは `codex/study-chronicle-integration`。配信通史はJSON貼り付け、通史本文・閲覧状態は本人用の端末領域、学習時間は既存同期を使用する。本番ビルド `90cb16a943112ea9b522` の教材と接続先を保持する。正式公開、Rules適用、本番データ変更は今回の承認範囲外。 [利用手順と入力形式](../STUDY_PROGRESS.md#配信通史と学習計画phase-7候補)・[検証](STATUS.md)
+開発ブランチは `codex/study-chronicle-integration`。配信通史はJSON貼り付けと専用Sheetsの取得に対応。本文と端末側閲覧状態は本人用の端末領域、学習時間は既存同期を使用する。Sheets経由の定期タスク書き込みは別途実証。本人実績の非公開Sheets連携はOAuth案まで。本番ビルド `90cb16a943112ea9b522` の教材と接続先を保持し、正式公開、Rules適用、本番データ変更は今回の承認範囲外。 [利用手順と入力形式](../STUDY_PROGRESS.md#配信通史と学習計画phase-7候補)・[検証](STATUS.md)
 
 ## 学習管理基盤（2026-12-13 JST）
 

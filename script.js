@@ -821,18 +821,66 @@ async function fetchSheetList(account) {
 // シートの問題データ取得
 // ============================================================
 
+function fetchStudySheet(spreadsheetId, sheetName, range = '', value = 'formattedValue', options) {
+    const query = new URLSearchParams({
+        ranges: "'" + sheetName.replaceAll("'", "''") + "'" + (range ? '!' + range : ''),
+        fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(' + value + '))))',
+        key: GOOGLE_SHEETS_API_KEY
+    });
+    return fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(spreadsheetId) + '?' + query, options);
+}
+
+const chronicleSheetRequests = new Map();
+const chronicleSheetInterval = 10 * 60 * 1000;
+
+async function syncChronicleSheet(account, force = false) {
+    if (!account.uid || !studyWorkspace || !isCurrentAccount(account) || currentUser.isAnonymous) return;
+    const state = await studyWorkspace.account(account.uid);
+    const source = state?.chronicleSheet;
+    if (!source || !isCurrentAccount(account) || navigator.onLine === false) return state;
+    const id = JSON.stringify([account.uid, account.generation, source.id, source.gid]);
+    const previous = chronicleSheetRequests.get(id);
+    if (previous?.pending) return previous.pending;
+    if (!force && Date.now() - Math.max(source.checkedAt ?? 0, previous?.at ?? 0) < chronicleSheetInterval) {
+        if (previous?.issue) throw previous.issue;
+        return state;
+    }
+    const request = { at: Date.now() };
+    request.pending = (async () => {
+        const core = window.StudyChronicle;
+        const response = await fetchStudySheet(source.id, core.sheetTitle, 'A1:B502', 'userEnteredValue',
+            { signal: AbortSignal.timeout(12000), cache: 'no-store' });
+        if (!response.ok) throw new Error('配信シートを取得できません。教材用ファイルの共有設定を確認してください。');
+        const rows = core.sheetRows(await response.json(), source);
+        if (!isCurrentAccount(account)) return;
+        return studyWorkspace.account(account.uid, stored => {
+            const current = stored.chronicleSheet;
+            if (!isCurrentAccount(account) || current?.id !== source.id || current.gid !== source.gid) return stored;
+            const { rows: lessons } = core.merge(stored.chronicles ?? [], rows);
+            stored.chronicles = lessons;
+            current.checkedAt = Date.now();
+            return stored;
+        });
+    })().catch(issue => {
+        request.issue = issue;
+        throw issue;
+    }).finally(() => {
+        request.pending = null;
+        for (const [key, old] of chronicleSheetRequests) {
+            if (!old.pending && Date.now() - old.at >= chronicleSheetInterval) chronicleSheetRequests.delete(key);
+        }
+    });
+    chronicleSheetRequests.set(id, request);
+    return request.pending;
+}
+
 async function fetchSheetData(sheetName) {
     const material = SHEETS.find(sheet => sheet.title === sheetName);
     if (!material) throw new Error('Unknown material.');
-    const query = new URLSearchParams({
-        ranges: "'" + sheetName.replaceAll("'", "''") + "'",
-        fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(formattedValue))))',
-        key: GOOGLE_SHEETS_API_KEY
-    });
     const requested = material.materialId;
     let response;
     try {
-        response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + '?' + query);
+        response = await fetchStudySheet(SHEET_ID, sheetName);
     } catch (error) {
         const cached = await studyWorkspace?.publicSheet(requested).catch(() => undefined);
         if (cached) return cached;

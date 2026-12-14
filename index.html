@@ -1055,6 +1055,19 @@
             </form>
         </details>
         <p id="flowV2ChronicleStatus" class="study-muted" role="status"></p>
+        <details class="study-details">
+            <summary>配信シートから自動取得</summary>
+            <form id="flowV2ChronicleSheetForm">
+                <label>公開教材専用タブのURL <input id="flowV2ChronicleSheetUrl" type="url" placeholder="https://docs.google.com/spreadsheets/…" required></label>
+                <div class="study-paired">
+                    <button type="submit">接続して取得</button>
+                    <button id="flowV2ChronicleSheetRefresh" type="button" class="study-link">今すぐ取得</button>
+                    <button id="flowV2ChronicleSheetDisconnect" type="button" class="study-link">接続を解除</button>
+                </div>
+                <p class="study-muted">公開を許可した教材だけのファイルを指定してください。</p>
+            </form>
+            <p id="flowV2ChronicleSheetStatus" class="study-muted" role="status"></p>
+        </details>
         <div class="study-catalog-controls">
             <label>題名・時代・地域・単元 <input id="flowV2ChronicleSearch" type="search"></label>
             <label>表示 <select id="flowV2ChronicleFilter"><option value="all">すべて</option><option value="today">今日の教材</option><option value="unread">未閲覧</option><option value="read">閲覧済み</option></select></label>

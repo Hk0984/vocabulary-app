@@ -6,6 +6,8 @@
     const key = id => '通史:' + id;
     const token = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
     const classification = /^[a-z][a-z0-9_.-]{0,39}$/;
+    const sheetTitle = 'chronicle_public';
+    const sheetHeaders = ['id', 'lesson_json'];
     const fail = field => { throw new Error('通史教材の「' + field + '」を確認してください。'); };
 
     function text(value, limit, field) {
@@ -76,5 +78,36 @@
             b.date.localeCompare(a.date) || b.number - a.number);
     }
 
-    root.StudyChronicle = { format, key, parse, merge, list };
+    function sheetSource(value) {
+        let url;
+        try { url = new URL(value.trim()); } catch (_) { fail('配信用Google SheetsのURL'); }
+        const id = /^\/spreadsheets\/d\/([A-Za-z0-9_-]+)\/edit\/?$/.exec(url.pathname)?.[1];
+        const idValues = [url.searchParams.get('gid'), new URLSearchParams(url.hash.slice(1)).get('gid')].filter(x => x !== null);
+        if (url.origin !== 'https://docs.google.com' || url.username || url.password || !id ||
+            !idValues.length || !idValues.every(x => /^\d+$/.test(x) && x === idValues[0]) ||
+            !Number.isSafeInteger(Number(idValues[0]))) fail('配信用Google SheetsのURLとgid');
+        return { id, gid: Number(idValues[0]) };
+    }
+
+    function sheetRows(response, source) {
+        const sheet = response?.sheets?.[0], props = sheet?.properties;
+        if (response?.sheets?.length !== 1 || props?.sheetId !== source.gid || props.title !== sheetTitle ||
+            props.hidden || props.sheetType !== 'GRID') fail('配信用シートの名前とgid');
+        const raw = sheet.data?.[0]?.rowData ?? [];
+        if (raw.length > 501) fail('配信用シートの行数');
+        const rows = raw.map(({ values = [] }) => values.map(cell => {
+            const input = cell.userEnteredValue;
+            if (input && typeof input.stringValue !== 'string') fail('配信用シートのセル（プレーンテキスト）');
+            return input?.stringValue ?? '';
+        }));
+        if (!sheetHeaders.every((header, index) => rows[0]?.[index] === header)) fail('配信用シートの見出し');
+        return rows.slice(1).flatMap(([id, json]) => {
+            if (!id && !json) return [];
+            const lessons = parse(json);
+            if (lessons.length !== 1 || id !== lessons[0].id) fail('配信用シートの固定ID');
+            return lessons;
+        });
+    }
+
+    root.StudyChronicle = { format, key, parse, merge, list, sheetTitle, sheetSource, sheetRows };
 })(typeof window === 'undefined' ? globalThis : window);

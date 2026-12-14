@@ -96,6 +96,11 @@ async function intercept({ requestId, request }) {
     }
     if (request.method === 'GET' && url.origin === 'https://sheets.googleapis.com') {
         if (routes.has('offline-public-sheets')) return send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+        if (url.pathname === '/v4/spreadsheets/phase7-delivery' && url.searchParams.get('ranges') === "'chronicle_public'!A1:B502") {
+            const result = routes.get('mock-chronicle-sheet')?.();
+            return reply(requestId, JSON.stringify(result?.body ?? {}), mime['.json'], result?.status ?? 404,
+                [{ name: 'Access-Control-Allow-Origin', value: origin }]);
+        }
         const range = decodeURIComponent(url.pathname).split('/values/')[1];
         const titles = ['英単語・熟語', '古文単語'];
         const materialIndex = titles.findIndex(title => url.searchParams.get('ranges') === "'" + title + "'");
@@ -1562,6 +1567,42 @@ test('delivered history reuses the reader, deduplicates imports and isolates the
     await waitFor("currentUser?.uid === 'chronicle-other' && progressLoad.status === 'ready'", 'Second account was not ready');
     await click('#studyOpenChronicle');
     await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('表示できる配信教材はありません')`, 'A different account could see the library');
+});
+
+test('chronicle Sheets persist delivery once and keep received rows when the source cannot be opened', async () => {
+    const chapter = { id: 'sheet-fixture', date: '2026-12-14', number: 1, subject: '世界史',
+        period: '古代', region: '東アジア', unit: '秦漢', title: 'シート配信の試験', body: '本文', sources: ['合成教材'] };
+    let reads = 0, status = 200;
+    routes.set('mock-chronicle-sheet', () => {
+        reads++;
+        const rowData = [['id', 'lesson_json'], [chapter.id, JSON.stringify(chapter)]]
+            .map(row => ({ values: row.map(stringValue => ({ userEnteredValue: { stringValue } })) }));
+        return { status, body: { sheets: [{ properties: { sheetId: 7, title: 'chronicle_public', sheetType: 'GRID' }, data: [{ rowData }] }] } };
+    });
+    try {
+        await open(375, 812, 'light', '?learning-chronicle');
+        await waitFor("progressLoad.status === 'ready'", 'Mock account was not ready');
+        await evaluate("learningAccount('chronicle-sheet-fixture')");
+        await waitFor("currentUser?.uid === 'chronicle-sheet-fixture' && progressLoad.status === 'ready'", 'Sheet test account was not ready');
+        await click('#studyOpenChronicle');
+        await waitFor(visible('#flowV2Chronicle'), 'The delivery library did not open');
+        await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('表示できる配信教材はありません')`, 'The library has not loaded');
+        await click('#flowV2Chronicle details:nth-of-type(2) summary');
+        await evaluate("document.getElementById('flowV2ChronicleSheetUrl').value = 'https://docs.google.com/spreadsheets/d/phase7-delivery/edit#gid=7'");
+        await click('#flowV2ChronicleSheetForm button[type=submit]');
+        await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('シート配信の試験') || ${node('#flowV2ChronicleSheetStatus')}.textContent.includes('保存済みの教材')`, 'The Sheet row was not imported');
+        assert.match(await content('#flowV2ChronicleList'), /シート配信の試験/, await content('#flowV2ChronicleSheetStatus'));
+        await click('#flowV2ChronicleSheetRefresh');
+        await waitFor(`${node('#flowV2ChronicleSheetStatus')}.textContent.includes('最終取得')`, 'The Sheet refresh did not complete');
+        assert.equal(await evaluate("document.querySelectorAll('#flowV2ChronicleList button').length"), 1);
+        assert.equal(reads, 2);
+        status = 403;
+        await click('#flowV2ChronicleSheetRefresh');
+        await waitFor(`${node('#flowV2ChronicleSheetStatus')}.textContent.includes('保存済みの教材')`, 'Saved material unavailable warning');
+        assert.match(await content('#flowV2ChronicleList'), /シート配信の試験/);
+    } finally {
+        routes.delete('mock-chronicle-sheet');
+    }
 });
 
 test('external stopwatch resumes without counting a pause and warns on known time overlaps', async () => {

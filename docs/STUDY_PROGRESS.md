@@ -28,7 +28,20 @@
 }
 ```
 
-定期タスクの外部書き込みは接続・権限・実行条件に依存し、今回の配信からFirestoreへ直接登録する権限や本人の成績を取得する正規接続は確認できなかった。貼り付けとChatGPT用出力を正式な運用経路とする。配信時刻やChatGPT内での閲覧から学習時間は見積もらない。[ChatGPTの定期タスク](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt)・[Google Driveアプリ](https://help.openai.com/en/articles/10929079-google-drive-app-and-setup-in-chatgpt)
+定期タスクの外部書き込みは接続・権限・実行条件に依存する。専用シートへの配信書き込みは別途実証し、従来のJSON貼り付けとChatGPT用出力を代替経路として使えるようにする。配信時刻やChatGPT内での閲覧から学習時間は見積もらない。[ChatGPTの定期タスク](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt)・[Google Driveアプリ](https://help.openai.com/en/articles/10929079-google-drive-app-and-setup-in-chatgpt)
+
+#### 教材用Google Sheetsからの取得
+
+- 配信専用ファイルの `chronicle_public` タブに `id` と `lesson_json` の2列を置く。2行目から501行目まで、A列に固定ID、B列に同じIDを含む教材JSONオブジェクト1件をプレーンテキストで入れる。ChatGPTからの更新では固定IDを先に検索し、同じ教材がある場合は追加を省く。式、ID不一致、同一IDに複数の異なる本文がある入力は取り込まない。
+- ファイルに公開可能な教材だけがあることを確認し、閲覧者として読み取りできる状態にする。個人の実績や管理用タブは別の非公開ファイルに置く。アプリの「配信通史 → 配信シートから自動取得」にタブのURL（`gid` 付き）を設定する。
+- 学習トップまたは配信通史を開いた時に取得する。自動取得は同じ端末・アカウントで10分に1回までとし、「今すぐ取得」も使える。取得範囲は専用タブの2列に固定し、ファイル・タブIDを照合する。同じID・同じ教材は追加しない。変更・エラー・オフライン時は取り込んでいた教材を保持する。
+- ChatGPTの定期タスクが専用シートに書き込む動作は別途実証する。タスク側では既知のダミー教材を1件書き込み、再実行で同じIDの行数が増えないことと、アプリの取得結果まで確認する。JSON手動取込は引き続き利用できる。
+
+#### 非公開の学習実績Sheetsへの連携案
+
+本人が既存のFirebase認証で取得できる自身の集計を、画面上の操作でGoogle OAuth認可した別ファイルへ送る案を採用候補とする。Google Identity Servicesによる短期トークンと `drive.file` を使い、Google Pickerで明示的に選んだ本人所有の非共有ファイルに限定する。実行直前に公開・共有権限、教材用ファイルとの相違、Firebaseのアカウントが切り替わっていないことを確認する。対象期間・送信項目を表示し、期間をキーに同じ集計範囲を更新する。保管するのは期間、科目・教材別時間、目標、集計値と同期上の注意事項に絞り、本文、メモ、UID、認証情報は送らない。
+
+この経路にはWeb向けOAuthクライアント、承認済み配信origin、Google Picker・Drive・Sheetsの有効化と本人の同意が必要。現在は設定・実データ送信とも未実施で、従来の学習実績出力を使用する。FirebaseのRules、Spark、既存同期を維持し、トークンの端末保存や有料のサーバーを前提にしない。[Google Sheetsの認可スコープ](https://developers.google.com/workspace/sheets/api/scopes)・[Google Picker](https://developers.google.com/workspace/drive/picker/guides/overview)
 
 Firestoreのパス・Rulesは現行を使用する。配信通史は既存の `reading` 形式で、JSTの日・セッション・教材単位に記録する。タイマーは計測中のFirestore書き込み0件、保存時のみ既存の外部学習レコード1件。本文取込、閲覧一覧とアプリ内の判定のための専用クエリ・リスナーは追加しない。1人が1日に1教材を1セッション閲覧し、外部タイマー1件を保存すると、既存の同期上は最大2件の追加レコードになる。同期時に各レコードの版確認と現行Rulesのスイッチ参照を行う。
 

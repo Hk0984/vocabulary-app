@@ -27,6 +27,25 @@ test('delivery import validates and deduplicates by ID without replacing a previ
     assert.deepEqual(list([item], new Set(['wh-1']), { day, status: 'unread' }), []);
 });
 
+test('chronicle Sheets only accept the configured tab, exact header and literal JSON rows', () => {
+    const { sheetSource, sheetRows } = globalThis.StudyChronicle;
+    const source = sheetSource('https://docs.google.com/spreadsheets/d/public-example/edit#gid=4');
+    const item = { id: 'wh-1', date: '2026-11-30', number: 1, subject: '世界史', period: '古代',
+        region: 'アジア', unit: '秦', title: '統一', body: '本文', sources: ['校内教材 p.10'] };
+    const response = { sheets: [{ properties: { sheetId: 4, title: 'chronicle_public', sheetType: 'GRID' },
+        data: [{ rowData: [['id', 'lesson_json'], ['wh-1', JSON.stringify(item)]]
+            .map(row => ({ values: row.map(stringValue => ({ userEnteredValue: { stringValue } })) })) }] }] };
+    assert.equal(sheetRows(response, source)[0].id, 'wh-1');
+    assert.throws(() => sheetRows(response, { ...source, gid: 5 }), /gid/);
+    assert.throws(() => sheetSource('https://example.org/spreadsheets/d/public-example/edit#gid=4'), /URL/);
+    assert.throws(() => sheetSource('https://docs.google.com/spreadsheets/d/public-example/edit?gid=3#gid=4'), /gid/);
+    const cell = response.sheets[0].data[0].rowData[1].values[0];
+    cell.userEnteredValue.stringValue = 'different';
+    assert.throws(() => sheetRows(response, source), /固定ID/);
+    cell.userEnteredValue = { formulaValue: '="wh-1"' };
+    assert.throws(() => sheetRows(response, source), /プレーンテキスト/);
+});
+
 test('Phase 7 reporting keeps reading views separate and timing overlap requires known intervals', () => {
     const reading = raw({ source: 'app', kind: 'reading', format: '配信通史', genre: '通史:wh-1', unit: '秦', offered: 1, originals: 1 });
     const report = core.summarize([reading], day, day);

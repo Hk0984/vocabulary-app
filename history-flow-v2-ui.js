@@ -374,6 +374,32 @@
     const chronicle = root.StudyChronicle;
     let delivery = { rows: [], viewed: new Set() };
 
+    function showChronicleStore(state) {
+        delivery = { rows: state?.chronicles ?? [], viewed: new Set(state?.chronicleViewed ?? []) };
+        drawChronicle();
+        const source = state?.chronicleSheet;
+        node('ChronicleSheetUrl').value = source ? 'https://docs.google.com/spreadsheets/d/' + source.id + '/edit#gid=' + source.gid : '';
+        node('ChronicleSheetRefresh').disabled = !source;
+        node('ChronicleSheetDisconnect').disabled = !source;
+        node('ChronicleSheetStatus').textContent = source?.checkedAt
+            ? '最終取得 ' + new Date(source.checkedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) : '';
+    }
+
+    async function refreshChronicleSheet(account, version, force = false) {
+        if (force && isCurrent(version) && isCurrentAccount(account)) {
+            node('ChronicleSheetStatus').textContent = navigator.onLine === false
+                ? 'オフラインです。保存済みの教材を表示します。' : '配信シートを確認しています…';
+        }
+        try {
+            const state = await syncChronicleSheet(account, force);
+            if (state && isCurrent(version) && isCurrentAccount(account)) showChronicleStore(state);
+        } catch (error) {
+            if (isCurrent(version) && isCurrentAccount(account)) {
+                node('ChronicleSheetStatus').textContent = error.message + ' 保存済みの教材は引き続き開けます。';
+            }
+        }
+    }
+
     function drawChronicle() {
         const visited = new Set([...delivery.viewed, ...(root.StudyProgress?.chronicleViewed?.() ?? [])]);
         const rows = chronicle.list(delivery.rows, visited, {
@@ -408,9 +434,9 @@
         try {
             const state = await studyWorkspace.account(account.uid);
             if (!isCurrent(version) || !isCurrentAccount(account)) return;
-            delivery = { rows: state?.chronicles ?? [], viewed: new Set(state?.chronicleViewed ?? []) };
-            drawChronicle();
+            showChronicleStore(state);
             node('ChronicleStatus').textContent = '';
+            if (state?.chronicleSheet) void refreshChronicleSheet(account, version);
         } catch (_) {
             if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleStatus').textContent = 'この端末の教材を開けません。';
         }
@@ -1334,6 +1360,8 @@
             delivery = { rows: [], viewed: new Set() };
             node('ChronicleList').replaceChildren();
             node('ChronicleInput').value = '';
+            node('ChronicleSheetUrl').value = '';
+            node('ChronicleSheetStatus').textContent = '';
             node('ChronicleStatus').textContent = '';
             if (reading?.delivery) {
                 clearStudyView();
@@ -1344,6 +1372,39 @@
         };
         node('OpenChronicle').addEventListener('click', openChronicle);
         node('ChronicleBack').addEventListener('click', () => root.showPage('sheetPage'));
+        node('ChronicleSheetForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const account = captureAccountContext(), version = renderVersion;
+            if (!account.uid || currentUser.isAnonymous) return;
+            try {
+                const source = chronicle.sheetSource(node('ChronicleSheetUrl').value);
+                if ([SHEET_ID, root.HISTORY_QUESTIONS_CONFIG?.spreadsheetId, root.HISTORY_FLOW_CONFIG?.spreadsheetId].includes(source.id)) {
+                    throw new Error('既存教材とは別の配信用ファイルを指定してください。');
+                }
+                const state = await studyWorkspace.account(account.uid, stored => {
+                    stored.chronicleSheet = source;
+                    return stored;
+                });
+                if (!isCurrent(version) || !isCurrentAccount(account)) return;
+                showChronicleStore(state);
+                await refreshChronicleSheet(account, version, true);
+            } catch (error) {
+                if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleSheetStatus').textContent = error.message;
+            }
+        });
+        node('ChronicleSheetRefresh').addEventListener('click', () => refreshChronicleSheet(captureAccountContext(), renderVersion, true));
+        node('ChronicleSheetDisconnect').addEventListener('click', async () => {
+            const account = captureAccountContext(), version = renderVersion;
+            try {
+                const state = await studyWorkspace.account(account.uid, stored => {
+                    delete stored.chronicleSheet;
+                    return stored;
+                });
+                if (isCurrent(version) && isCurrentAccount(account)) showChronicleStore(state);
+            } catch (error) {
+                if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleSheetStatus').textContent = error.message;
+            }
+        });
         for (const [control, event] of [['ChronicleSearch', 'input'], ['ChronicleFilter', 'change'], ['ChronicleOrder', 'change']]) {
             node(control).addEventListener(event, drawChronicle);
         }
