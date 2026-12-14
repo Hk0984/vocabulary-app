@@ -4,9 +4,13 @@
 
 ## Phase 6の公開判定（2026-12-14 JST）
 
-包括承認を受領。通常教材と世界史の公開候補試験を完了。Pages本番はActions方式で `c68c1371aada1ea47b80`。公開マニフェストと退避済みの310資産は一致した。枝番対応後の候補 `f404d254e913e91e9926` は公開なしのActionsとローカル出力で、マニフェストと全資産のSHA-256が一致した。[Actions実行履歴](https://github.com/Hk0984/vocabulary-app/actions/runs/49205501346)
+GitHub Pagesで `90cb16a943112ea9b522` を正式公開。公開元のmainは `624c77e3f8faeb2ed0f08819cf19200ba054e17b`。ビルド・公開・検証の3ジョブが成功し、配信中の316ファイルはmainの公開前レビュー成果物と一致した。旧版 `c68c1371aada1ea47b80` の310ファイルは、ローカルと本番Actionsの成果物に退避した。[正式公開Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/49208431865)・[公開前Actions](https://github.com/Hk0984/vocabulary-app/actions/runs/49206435376)
 
-Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退避した。改行を正規化したSHA-256は `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537` で、現行mainの総合学習記録Rulesと一致。候補との差分は教材固定IDと暗記確認数の許可・検証。現行の `studyProgressSettings/global.enabled` は boolean の `true`。現行Rulesの退避と同期値は開発作業ツリー内のGit除外先 `dist/phase6-inputs/` に保存した。
+利用者本人は、旧学習履歴が失われたり参照できなくなったりするリスクを受容し、Firestoreの公式・独自バックアップ、隔離環境での復元検証、旧履歴の追加照合と移行を公開条件から除外した。既存履歴は保持し、旧版成績の独立閲覧を維持した。FirebaseはSparkのまま。課金・権限設定の変更は実施していない。
+
+既存Rulesの正規化SHA-256 `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537` を照合し、Git除外先 `dist/phase6-inputs/firestore-current.rules` に退避した。同期を停止し、ハッシュ照合済みの候補Rulesを12:52 JSTに公開した。候補との差分は教材固定IDと暗記確認数を既存の本人専用パスに許可する検証条件。公開後に同期を再開し、`studyProgressSettings/global.enabled` が boolean の `true` であることを読み戻した。
+
+本番の確認用アカウントで四択1問の正答を登録し、固定教材IDの履歴、表→裏の段階1、翌日12月15日の復習予定をFirestoreから読み戻した。同期再開後、未同期1件が解消し、演習1問・学習時間10,801 msの記録1件が同じ確認用アカウントに保存された。通常教材5件の有効問題数と世界史一問一答1,551問は監査値と一致。世界史の流れは旧形式61題を含め337題・920パターンを本番で表示した。確認には新規の専用アカウントを使用した。
 
 ### 公開教材の監査
 
@@ -24,11 +28,9 @@ Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退�
 
 世界史の公開教材試験は、退避済みの承認済み一問一答13列・1,551問と所有者出力の旧形式61問を隔離Chromiumで再生した。併せて276原文・859パターンの取得と本文の遅延読込を確認した。所有者出力の旧一問一答9列・430問は別形式として識別した。
 
-### 公開前に残る照合
+### 保留した旧履歴
 
 所有者が古文単語・家庭科・公共の現在の `gid` を確認済み。過去のIDを示す記録は所在不明のため対応表への登録を保留。対応保留中の成績は「学習状況」から本人が旧ドキュメント名と保存時の表裏・回答数・正誤で閲覧できる。表示には既存の本人の進捗読み込みを使用する。教材の照合・同期・学習状況の計算から独立した経路とし、追加のFirestoreアクセスは発生しない。
-
-現行公開資産・Rules・教材スナップショットを確認した。復元に使えるFirestoreのデータ退避は未確認。実履歴に書き込む前に、本番の対象データベースを確認し、既存の管理権限で限定アクセスの保存先へバックアップする。管理エクスポートでは完了状態、対象範囲、取得時刻、出力場所を記録し、隔離した復元先で記録数と代表データが復元できることを確認する。新規の請求契約や権限付与が必要な場合は管理者が判断する。切替直前に未同期回答を確認し、旧ブラウザタブとPWAの終了を案内する。実履歴の照合では件数・ハッシュ・差分を記録する。[Firestoreのエクスポートとインポート](https://firebase.google.com/docs/firestore/manage-data/export-import)
 
 ## 旧教材と履歴の照合
 
@@ -57,7 +59,7 @@ Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退�
 
 旧成績の閲覧を含む候補は `90cb16a943112ea9b522`（マニフェストを含む316ファイル、現行からの削除0）。出力は `dist/phase6-archive-review/`。候補Rulesは `dist/final-study-progress.rules`、SHA-256は `0577d0af5372c090adad77a6b1993a4acbd4aaf35110153b988d1762b029431c`。前回のレビュー画像9点は `dist/final-study-ui-review.zip` に保存した。
 
-閲覧追加後にWeb 222件、Bot 159件、隔離Chromiumの合成回帰23件が成功。公開教材の遅延取得とService Workerの更新・通信断の2件は別実行で成功。変更のない候補Rulesはデモ環境29件の結果を再利用。前回の候補に対する四択・期限順・長い暗記カード・Service Workerの4件、および長文SDK・HTTPSゲートウェイの2件は前回記録。実iPhoneと実アカウントの同期確認は未実施。
+閲覧追加後にWeb 222件、Bot 159件、隔離Chromiumの合成回帰23件が成功。公開教材の遅延取得とService Workerの更新・通信断の2件は別実行で成功。候補Rulesはデモ環境29件の結果を再利用。前回の候補に対する四択・期限順・長い暗記カード・Service Workerの4件、および長文SDK・HTTPSゲートウェイの2件は前回記録。iPhone実機と利用者本人の既存アカウントでの確認は未実施。
 
 ```powershell
 node scripts/build-web.mjs --published-baseline dist/final-live-snapshot/backup --out dist/phase6-archive-review
@@ -67,10 +69,7 @@ node scripts/build-study-progress-rules.mjs
 
 候補Rulesは既知の世界史Rulesを基準に生成済み。旧総合学習記録の候補との差は、自動学習記録に固定教材IDと暗記確認数を許可する検証条件。固定履歴・方向別状態・再送番号は本人の既存 `progress` パスを使う。既存進捗と候補学習記録の匿名アクセス条件には、それぞれ従来のRulesを適用する。現在適用中の本番Rulesは所有者が読み取り、既知の基準と差があれば承認前に差分を再審査する。
 
-1. mainへの統合後、手動Actionsを `deploy=false`、`published_base=<現行ビルドID>` で実行する。生成した候補のビルドIDと資産を照合する。
-2. 現行ビルドと有効なRules、本番データのバックアップと復元可能性を確認する。同一性を確認できない旧履歴は閲覧できる状態で保留する。
-3. 学習記録の同期を停止し、候補Rulesを適用する。Pagesには `deploy=true`、`REPLACE_PRODUCTION`、`published_base`、`published_review_build=<確認した候補ID>` を指定する。公開資産を照合し、安全に対応できる履歴を移行する。実機・実アカウントで確認して同期を再開する。
-4. 問題が出たら同期を停止し、退避済みの `c68c1371aada1ea47b80` へ切り戻す。必要に応じて退避済みRulesを復元する。旧履歴と固定ID側の新履歴を保持する。詳細は [既存の公開・復旧手順](STUDY_PROGRESS.md#公開と復旧)。
+重大な異常時は `studyProgressSettings/global.enabled` を `false` にし、退避した旧Web資産 `c68c1371aada1ea47b80` を復旧候補として全ファイルのハッシュを照合して再公開する。必要に応じて退避済みRulesを復元し、公開ビルド・Service Worker・保存状況を確認する。旧履歴と固定ID側の新履歴を保持する。[既存の公開・復旧手順](STUDY_PROGRESS.md#公開と復旧)
 
 ## 利用者の実機確認
 
