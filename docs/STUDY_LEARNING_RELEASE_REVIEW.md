@@ -4,7 +4,7 @@
 
 ## Phase 6の公開判定（2026-12-14 JST）
 
-包括承認を受領。通常教材と世界史の公開候補試験を完了。公開は旧履歴の来歴照合と履歴バックアップの確認待ち。現行`main`は `99aeeaaabbceee71a9a09b4998f8a489ded63183`、PagesはActions方式で `c68c1371aada1ea47b80`。公開マニフェストと退避済みの310資産は一致した。監査前の候補 `9b5a58e695cce7a21097` は公開なしのActionsとローカル出力で、マニフェストと全資産のSHA-256が一致した。[Actions実行履歴](https://github.com/Hk0984/vocabulary-app/actions/runs/49126131026)
+包括承認を受領。通常教材と世界史の公開候補試験を完了。Pages本番はActions方式で `c68c1371aada1ea47b80`。公開マニフェストと退避済みの310資産は一致した。枝番対応後の候補 `f404d254e913e91e9926` は公開なしのActionsとローカル出力で、マニフェストと全資産のSHA-256が一致した。[Actions実行履歴](https://github.com/Hk0984/vocabulary-app/actions/runs/49205501346)
 
 Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退避した。改行を正規化したSHA-256は `e482c196e3a1a2b7e7876773e30d3e6c7bc5b513907d32932e058f6714de1537` で、現行mainの総合学習記録Rulesと一致。候補との差分は教材固定IDと暗記確認数の許可・検証。現行の `studyProgressSettings/global.enabled` は boolean の `true`。現行Rulesの退避と同期値は開発作業ツリー内のGit除外先 `dist/phase6-inputs/` に保存した。
 
@@ -26,11 +26,13 @@ Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退�
 
 ### 公開前に残る照合
 
-古文単語・家庭科・公共について、当時のタブ名と `gid` が確認できる版履歴や承認済み記録を使用する。CSVのファイル名からは過去のタブの固定IDを確定できない。移行対象の進捗・学習記録・関連設定を復旧できるバックアップについて、保管先・日時・対象範囲を記録する。切替直前に未同期回答を確認し、旧ブラウザタブとPWAの終了を案内する。実履歴の照合では件数・ハッシュ・差分を記録する。
+所有者が古文単語・家庭科・公共の現在の `gid` を確認済み。過去のIDを示す記録は所在不明のため対応表への登録を保留。対応保留中の成績は「学習状況」から本人が旧ドキュメント名と保存時の表裏・回答数・正誤で閲覧できる。表示には既存の本人の進捗読み込みを使用する。教材の照合・同期・学習状況の計算から独立した経路とし、追加のFirestoreアクセスは発生しない。
+
+現行公開資産・Rules・教材スナップショットを確認した。復元に使えるFirestoreのデータ退避は未確認。実履歴に書き込む前に、本番の対象データベースを確認し、既存の管理権限で限定アクセスの保存先へバックアップする。管理エクスポートでは完了状態、対象範囲、取得時刻、出力場所を記録し、隔離した復元先で記録数と代表データが復元できることを確認する。新規の請求契約や権限付与が必要な場合は管理者が判断する。切替直前に未同期回答を確認し、旧ブラウザタブとPWAの終了を案内する。実履歴の照合では件数・ハッシュ・差分を記録する。[Firestoreのエクスポートとインポート](https://firebase.google.com/docs/firestore/manage-data/export-import)
 
 ## 旧教材と履歴の照合
 
-| 現行タブ（依頼時の提示情報） | sheetId | 対応案・必要な証跡 |
+| 現行タブ | sheetId | 対応案・必要な証跡 |
 | --- | ---: | --- |
 | 英単語（準１級） | 0 | 旧「英単語(テスト用)」から改名し、教材を置換。教材単位の対応は登録保留。旧版の同一ID・表裏一致が確認できる行だけを候補にする。 |
 | history_questions | 1843304634 | 専用経路 `progress/history_questions` と `history_<ID>` を維持。 |
@@ -53,20 +55,20 @@ Firebase Consoleの公開履歴で現行Rulesを特定し、ローカルに退�
 
 現行 `c68c1371aada1ea47b80` の公開資産310点を検証済みマニフェストから退避した。既存ビルドの `--published-baseline` で現行の公開用設定・旧形式・解説と地図・276原文／859パターンのハッシュを維持した候補を生成し、公開ガードに通した。公開側の管理用ファイルはビルド許可リストに含めない。
 
-枝番修正後の候補は `f404d254e913e91e9926`（マニフェストを含む316ファイル、現行からの削除0）。出力は `dist/phase6-final-review/`。候補Rulesは `dist/final-study-progress.rules`、SHA-256は `0577d0af5372c090adad77a6b1993a4acbd4aaf35110153b988d1762b029431c`。前回のレビュー画像9点は `dist/final-study-ui-review.zip` に保存した。
+旧成績の閲覧を含む候補は `90cb16a943112ea9b522`（マニフェストを含む316ファイル、現行からの削除0）。出力は `dist/phase6-archive-review/`。候補Rulesは `dist/final-study-progress.rules`、SHA-256は `0577d0af5372c090adad77a6b1993a4acbd4aaf35110153b988d1762b029431c`。前回のレビュー画像9点は `dist/final-study-ui-review.zip` に保存した。
 
 修正後にWeb 222件、Bot 159件、デモRules 29件が成功。隔離Chromiumは合成教材22件に加え、別実行で公開教材の遅延取得とService Workerの更新・通信断の2件が成功。前回の候補に対する四択・期限順・長い暗記カード・Service Workerの4件、および長文SDK・HTTPSゲートウェイの2件は前回記録。今回の実iPhoneと実アカウントの同期確認は未実施。
 
 ```powershell
-node scripts/build-web.mjs --published-baseline dist/final-live-snapshot/backup --out dist/phase6-final-review
-& '../../bot/.venv/Scripts/python.exe' scripts/stage-history-material-release.py guard --out dist/final-live-snapshot --web dist/phase6-final-review
+node scripts/build-web.mjs --published-baseline dist/final-live-snapshot/backup --out dist/phase6-archive-review
+& '../../bot/.venv/Scripts/python.exe' scripts/stage-history-material-release.py guard --out dist/final-live-snapshot --web dist/phase6-archive-review
 node scripts/build-study-progress-rules.mjs
 ```
 
 候補Rulesは既知の世界史Rulesを基準に生成済み。旧総合学習記録の候補との差は、自動学習記録に固定教材IDと暗記確認数を許可する検証条件。固定履歴・方向別状態・再送番号は本人の既存 `progress` パスを使う。既存進捗と候補学習記録の匿名アクセス条件には、それぞれ従来のRulesを適用する。現在適用中の本番Rulesは所有者が読み取り、既知の基準と差があれば承認前に差分を再審査する。
 
-1. 旧履歴の照合・バックアップを確認し、現行ビルドと有効なRulesを再照合する。
-2. mainへの統合後、手動Actionsを `deploy=false`、`published_base=<現行ビルドID>` で実行する。生成した候補のビルドIDと資産を照合する。
+1. mainへの統合後、手動Actionsを `deploy=false`、`published_base=<現行ビルドID>` で実行する。生成した候補のビルドIDと資産を照合する。
+2. 現行ビルドと有効なRules、本番データのバックアップと復元可能性を確認する。同一性を確認できない旧履歴は閲覧できる状態で保留する。
 3. 学習記録の同期を停止し、候補Rulesを適用する。Pagesには `deploy=true`、`REPLACE_PRODUCTION`、`published_base`、`published_review_build=<確認した候補ID>` を指定する。公開資産を照合し、安全に対応できる履歴を移行する。実機・実アカウントで確認して同期を再開する。
 4. 問題が出たら同期を停止し、退避済みの `c68c1371aada1ea47b80` へ切り戻す。必要に応じて退避済みRulesを復元する。旧履歴と固定ID側の新履歴を保持する。詳細は [既存の公開・復旧手順](STUDY_PROGRESS.md#公開と復旧)。
 

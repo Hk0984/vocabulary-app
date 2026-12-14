@@ -2744,7 +2744,15 @@ function clearProgressView(clearGenres = false) {
     progressRenderRequest += 1;
     progressViewContext = null;
     if (typeof window !== "undefined") window.currentProgressWords = [];
-    if (clearGenres) setText("progressSheetList", "");
+    if (clearGenres) {
+        setText("progressSheetList", "");
+        setText("legacyVocabularyProgressList", "");
+        const archive = document.getElementById("legacyVocabularyProgress");
+        if (archive) {
+            archive.open = false;
+            archive.hidden = true;
+        }
+    }
     for (const id of ["wordProgressList", "progressSheetName", "totalQuestions",
         "overallAccuracy", "currentStreak", "bestStreak", "bucket0", "bucket1", "bucket2", "bucket3", "bucket4", "bucket5"]) {
         setText(id, "");
@@ -3153,6 +3161,7 @@ function loadProgressSheetList() {
     }
 
     container.innerHTML = "";
+    renderLegacyVocabularyProgress();
 
 
     learningGenres().forEach(
@@ -3180,6 +3189,41 @@ function loadProgressSheetList() {
             );
         }
     );
+}
+
+function renderLegacyVocabularyProgress() {
+    const archive = document.getElementById("legacyVocabularyProgress");
+    const list = document.getElementById("legacyVocabularyProgressList");
+    const prefix = window.StudyMaterials?.prefix;
+    if (!archive || !list) return;
+    list.textContent = "";
+    archive.hidden = true;
+    if (!prefix || !currentUser || currentUser.isAnonymous || progressLoad.uid !== currentUser.uid ||
+        progressLoad.status !== "ready") return;
+
+    for (const [name, documentProgress] of Object.entries(progress)) {
+        if (name.startsWith(prefix) || name.startsWith("history_")) continue;
+        const rows = Object.entries(documentProgress).filter(([key, row]) =>
+            /^(id|front)_/.test(key) && typeof row?.front === "string" && typeof row.back === "string" &&
+            Number.isSafeInteger(row.total) && row.total > 0);
+        if (!rows.length) continue;
+
+        const group = document.createElement("details");
+        const title = document.createElement("summary");
+        title.textContent = `${name}（${rows.length}問）`;
+        const words = document.createElement("ul");
+        group.append(title, words);
+        group.addEventListener("toggle", () => {
+            if (!group.open || words.childElementCount) return;
+            for (const [, row] of rows) {
+                const item = document.createElement("li");
+                item.textContent = `${row.front} ／ ${row.back}（回答 ${row.total}、正解 ${progressCount(row.correct)}、誤答 ${progressCount(row.wrong)}）`;
+                words.append(item);
+            }
+        });
+        list.append(group);
+        archive.hidden = false;
+    }
 }
 
 

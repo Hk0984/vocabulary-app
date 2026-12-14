@@ -778,6 +778,10 @@ main button:hover:not(:disabled) {
    単語別学習状況
 ========================= */
 
+#legacyVocabularyProgress {
+    overflow-wrap: anywhere;
+}
+
 .word-progress-header {
     display: flex;
     align-items: center;

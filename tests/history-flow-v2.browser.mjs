@@ -1531,6 +1531,33 @@ test('release candidate worker preserves the shell through an update and network
     }
 });
 
+test('old vocabulary progress stays readable without adding it to the current deck', async () => {
+    await open(375, 812, 'light', '?learning-dashboard');
+    await waitFor("currentUser?.uid === 'learning-fixture' && progressLoad.status === 'ready'", 'Mock progress was not ready');
+    await evaluate(`(() => {
+        const prefix = 'learning-test:users/learning-fixture/progress/';
+        const old = { front: '旧版の語', back: '<b>旧版の意味</b>', total: 3, correct: 2, wrong: 1 };
+        sessionStorage.setItem(prefix + '旧教材', JSON.stringify({ front_旧版の語: old }));
+        sessionStorage.setItem(prefix + StudyMaterials.prefix + 'fixture.1.p0', JSON.stringify({ id_1: old }));
+        sessionStorage.setItem(prefix + 'history_questions', JSON.stringify({ id_1: old }));
+    })()`);
+    await evaluate('loadProgress()');
+    await click(progress);
+    const archive = '#legacyVocabularyProgress';
+    await waitFor(visible(archive), 'Old progress was not available');
+    await click(archive + ' > summary');
+    assert.equal(await evaluate("document.querySelectorAll('#legacyVocabularyProgressList > details').length"), 1);
+    await click('#legacyVocabularyProgressList summary');
+    await waitFor(`${node('#legacyVocabularyProgressList')}.textContent.includes('回答 3、正解 2、誤答 1')`, 'Old counts were not shown');
+    assert.equal(await evaluate("document.querySelector('#legacyVocabularyProgressList b')"), null);
+    assert.equal(await evaluate("Object.keys(progress['旧教材']).length"), 1);
+    await evaluate("learningAccount('different-fixture')");
+    await waitFor("currentUser?.uid === 'different-fixture' && progressLoad.status === 'ready'", 'Second account did not load');
+    await click(progress);
+    assert.equal(await evaluate("document.getElementById('legacyVocabularyProgress').hidden"), true);
+    assert.equal(await content('#legacyVocabularyProgressList'), '');
+});
+
 test('learning dashboard records external and app study, restores the outbox and isolates signed-in accounts', async () => {
     await open(402, 874, 'light', '?learning-dashboard');
     await waitFor(visible(home), 'The shared home was not available');
