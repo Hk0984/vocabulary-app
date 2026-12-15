@@ -124,10 +124,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     } catch (error) {
 
-        console.error(
-            "Firebase initialization error:",
-            error
-        );
+        console.error("Firebase initialization error.");
 
         const message =
             document.getElementById("homeMessage");
@@ -553,10 +550,7 @@ async function handleAuth() {
 
     } catch (error) {
 
-        console.error(
-            "Authentication error:",
-            error
-        );
+        console.error("Authentication error.");
 
         showAuthMessage(
             translateAuthError(error),
@@ -697,10 +691,7 @@ async function startAsAnonymous() {
 
     } catch (error) {
 
-        console.error(
-            "Anonymous login error:",
-            error
-        );
+        console.error("Anonymous login error.");
 
         const message =
             document.getElementById(
@@ -740,10 +731,7 @@ async function logout() {
 
     } catch (error) {
 
-        console.error(
-            "Logout error:",
-            error
-        );
+        console.error("Logout error.");
 
         alert(
             "ログアウトに失敗しました。"
@@ -824,18 +812,66 @@ async function fetchSheetList(account) {
 // シートの問題データ取得
 // ============================================================
 
+function fetchStudySheet(spreadsheetId, sheetName, range = '', value = 'formattedValue', options) {
+    const query = new URLSearchParams({
+        ranges: "'" + sheetName.replaceAll("'", "''") + "'" + (range ? '!' + range : ''),
+        fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(' + value + '))))',
+        key: GOOGLE_SHEETS_API_KEY
+    });
+    return fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(spreadsheetId) + '?' + query, options);
+}
+
+const chronicleSheetRequests = new Map();
+const chronicleSheetInterval = 10 * 60 * 1000;
+
+async function syncChronicleSheet(account, force = false) {
+    if (!account.uid || !studyWorkspace || !isCurrentAccount(account) || currentUser.isAnonymous) return;
+    const state = await studyWorkspace.account(account.uid);
+    const source = state?.chronicleSheet;
+    if (!source || !isCurrentAccount(account) || navigator.onLine === false) return state;
+    const id = JSON.stringify([account.uid, account.generation, source.id, source.gid]);
+    const previous = chronicleSheetRequests.get(id);
+    if (previous?.pending) return previous.pending;
+    if (!force && Date.now() - Math.max(source.checkedAt ?? 0, previous?.at ?? 0) < chronicleSheetInterval) {
+        if (previous?.issue) throw previous.issue;
+        return state;
+    }
+    const request = { at: Date.now() };
+    request.pending = (async () => {
+        const core = window.StudyChronicle;
+        const response = await fetchStudySheet(source.id, core.sheetTitle, 'A1:B502', 'userEnteredValue',
+            { signal: AbortSignal.timeout(12000), cache: 'no-store' });
+        if (!response.ok) throw new Error('配信シートを取得できません。教材用ファイルの共有設定を確認してください。');
+        const rows = core.sheetRows(await response.json(), source);
+        if (!isCurrentAccount(account)) return;
+        return studyWorkspace.account(account.uid, stored => {
+            const current = stored.chronicleSheet;
+            if (!isCurrentAccount(account) || current?.id !== source.id || current.gid !== source.gid) return stored;
+            const { rows: lessons } = core.merge(stored.chronicles ?? [], rows);
+            stored.chronicles = lessons;
+            current.checkedAt = Date.now();
+            return stored;
+        });
+    })().catch(issue => {
+        request.issue = issue;
+        throw issue;
+    }).finally(() => {
+        request.pending = null;
+        for (const [key, old] of chronicleSheetRequests) {
+            if (!old.pending && Date.now() - old.at >= chronicleSheetInterval) chronicleSheetRequests.delete(key);
+        }
+    });
+    chronicleSheetRequests.set(id, request);
+    return request.pending;
+}
+
 async function fetchSheetData(sheetName) {
     const material = SHEETS.find(sheet => sheet.title === sheetName);
     if (!material) throw new Error('Unknown material.');
-    const query = new URLSearchParams({
-        ranges: "'" + sheetName.replaceAll("'", "''") + "'",
-        fields: 'sheets(properties(sheetId,title,hidden,sheetType),data(rowData(values(formattedValue))))',
-        key: GOOGLE_SHEETS_API_KEY
-    });
     const requested = material.materialId;
     let response;
     try {
-        response = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + '?' + query);
+        response = await fetchStudySheet(SHEET_ID, sheetName);
     } catch (error) {
         const cached = await studyWorkspace?.publicSheet(requested).catch(() => undefined);
         if (cached) return cached;
@@ -2465,10 +2501,7 @@ async function answerQuestion(
     } catch (error) {
 
         if (!isCurrentAccount(account)) return;
-        console.error(
-            "recordAnswer error:",
-            error
-        );
+        console.error("recordAnswer error.");
         setText("studySaveStatus", "履歴を保存できませんでした。今回の成績は画面で確認できます。未保存の回答は自動再送されません。");
     } finally {
         if (checkpoint && isCurrentAccount(account) && vocabularyCheckpoint === checkpoint && currentIndex === index && nextButton) {
@@ -2717,6 +2750,7 @@ function resetProgressLoad(user) {
     workspaceRetryDelay = 5000;
     progress = {};
     globalThis.StudyDashboard?.accountChanged();
+    globalThis.clearStudyChronicle?.();
     progressLoad = {
         status: user && !user.isAnonymous ? "idle" : "disabled",
         uid: user?.uid || null,
@@ -3482,10 +3516,7 @@ async function renderProgress(
     } catch (error) {
 
         if (!isCurrentProgressView(view)) return;
-        console.error(
-            "renderProgress error:",
-            error
-        );
+        console.error("renderProgress error.");
 
         alert(
             "学習状況の読み込みに失敗しました。"
@@ -3882,10 +3913,7 @@ async function resetProgress() {
     } catch (error) {
 
         if (!isCurrentAccount(account)) return;
-        console.error(
-            "resetProgress error:",
-            error
-        );
+        console.error("resetProgress error.");
 
         alert(
             "学習状況のリセットに失敗しました。"

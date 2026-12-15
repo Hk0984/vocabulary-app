@@ -56,7 +56,10 @@
     function view(name, message = '') {
         if (!name) root.StudyProgress?.pause();
         renderVersion += 1;
-        for (const stage of ['Settings', 'Reading', 'Work', 'Summary']) node(stage).hidden = stage !== name;
+        for (const stage of ['Settings', 'Reading', 'Work', 'Summary', 'Chronicle']) {
+            const panel = node(stage);
+            if (panel) panel.hidden = stage !== name;
+        }
         document.body.classList.toggle('study-active', name === 'Work' || name === 'Reading');
         node('Status').textContent = message;
         node('RetryLoad').hidden = true;
@@ -368,13 +371,146 @@
         target.replaceChildren(...prose.split(/\n[ \t]*\n(?:[ \t]*\n)*/).map(part => element('p', part)));
     }
 
+    const chronicle = root.StudyChronicle;
+    let delivery = { rows: [], viewed: new Set() };
+
+    function showChronicleStore(state) {
+        delivery = { rows: state?.chronicles ?? [], viewed: new Set(state?.chronicleViewed ?? []) };
+        drawChronicle();
+        const source = state?.chronicleSheet;
+        node('ChronicleSheetUrl').value = source ? 'https://docs.google.com/spreadsheets/d/' + source.id + '/edit#gid=' + source.gid : '';
+        node('ChronicleSheetRefresh').disabled = !source;
+        node('ChronicleSheetDisconnect').disabled = !source;
+        node('ChronicleSheetStatus').textContent = source?.checkedAt
+            ? '最終取得 ' + new Date(source.checkedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) : '';
+    }
+
+    async function refreshChronicleSheet(account, version, force = false) {
+        if (force && isCurrent(version) && isCurrentAccount(account)) {
+            node('ChronicleSheetStatus').textContent = navigator.onLine === false
+                ? 'オフラインです。保存済みの教材を表示します。' : '配信シートを確認しています…';
+        }
+        try {
+            const state = await syncChronicleSheet(account, force);
+            if (state && isCurrent(version) && isCurrentAccount(account)) showChronicleStore(state);
+        } catch (error) {
+            if (isCurrent(version) && isCurrentAccount(account)) {
+                node('ChronicleSheetStatus').textContent = error.message + ' 保存済みの教材は引き続き開けます。';
+            }
+        }
+    }
+
+    function drawChronicle() {
+        const visited = new Set([...delivery.viewed, ...(root.StudyProgress?.chronicleViewed?.() ?? [])]);
+        const rows = chronicle.list(delivery.rows, visited, {
+            day: root.StudyProgressCore.dayOf(Date.now()), status: node('ChronicleFilter').value,
+            query: node('ChronicleSearch').value, order: node('ChronicleOrder').value
+        });
+        node('ChronicleList').replaceChildren(...rows.map((item, index) => {
+            const row = element('div', undefined, 'study-list-row');
+            row.append(button(item.title, 'study-link', () => {
+                reading = { entries: rows, index, delivery: true };
+                root.StudyProgress?.start('flow');
+                readDelivery();
+            }), element('small', `${item.date}・第${item.number}回・${item.unit}・${visited.has(item.id) ? '閲覧済み' : '未閲覧'}`));
+            return row;
+        }));
+        if (!rows.length) node('ChronicleList').append(element('p', '表示できる配信教材はありません。'));
+    }
+
+    async function openChronicle() {
+        const account = captureAccountContext();
+        if (!account.uid || currentUser.isAnonymous) {
+            root.showPage('authPage');
+            return;
+        }
+        root.showPage('flowV2Page');
+        currentPage = pageGeneration;
+        clearStudyView();
+        const version = view('Chronicle');
+        node('ChronicleInput').value = '';
+        node('ChronicleStatus').textContent = '端末の教材を読み込んでいます…';
+        node('ChronicleList').replaceChildren();
+        try {
+            const state = await studyWorkspace.account(account.uid);
+            if (!isCurrent(version) || !isCurrentAccount(account)) return;
+            showChronicleStore(state);
+            node('ChronicleStatus').textContent = '';
+            if (state?.chronicleSheet) void refreshChronicleSheet(account, version);
+        } catch (_) {
+            if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleStatus').textContent = 'この端末の教材を開けません。';
+        }
+    }
+
+    async function showDeliveryLinks(entry, version) {
+        const target = node('ReadRelated');
+        const account = captureAccountContext();
+        const append = control => {
+            if (!isCurrent(version) || !isCurrentAccount(account)) return;
+            target.append(control);
+            target.hidden = false;
+        };
+        const classified = row => entry.historyContext && row.period_codes?.split(';').includes(entry.historyContext.period) &&
+            row.area_codes?.split(';').includes(entry.historyContext.area);
+        if (entry.qa.length) void root.loadHistoryQuestions().then(rows => {
+            const questions = rows.filter(row => entry.qa.includes(row.id) && classified(row));
+            if (questions.length) append(button(`関連する世界史一問一答（${questions.length}問）`, 'secondary-button', () => {
+                selectedSheet = 'history_questions';
+                void root.startHistoryQuiz({ questions, count: questions.length, order: 'registered' });
+            }));
+        }).catch(() => {});
+        if (entry.flow.length && (entry.unitId || entry.historyContext)) void catalogSource.load().then(async loaded => {
+            const older = entry.historyContext && entry.flow.some(id => !loaded.entries.some(row => row.id === id))
+                ? (await root.HistoryFlowSource.load(loaded.regions).catch(() => ({}))).questions ?? [] : [];
+            const matches = [...loaded.entries.filter(row => row.unit_id === entry.unitId), ...older.filter(classified)]
+                .filter(row => entry.flow.includes(row.id));
+            if (matches.length) append(button(`関連する世界史の流れ（${matches.length}題）`, 'secondary-button', () => {
+                catalog = loaded;
+                beginRun(matches, { ...defaultSettings, formats: allFormats, count: String(matches.length) });
+            }));
+        }).catch(() => {});
+    }
+
+    function readDelivery() {
+        const account = captureAccountContext();
+        const entry = reading.entries[reading.index];
+        node('ReadingTitle').textContent = entry.title;
+        paragraphs(node('ReadingText'), entry.body);
+        node('ReadingText').prepend(element('p', [entry.date, `第${entry.number}回`, entry.period, entry.region, entry.unit].join(' · ')));
+        const sources = element('ul');
+        sources.append(...entry.sources.map(source => element('li', source)));
+        node('ReadingText').append(section('出典・参照情報', sources));
+        node('ReadPractice').hidden = true;
+        node('ReadRelated').replaceChildren();
+        node('ReadRelated').hidden = true;
+        node('ReadPrev').disabled = reading.index === 0;
+        node('ReadNext').disabled = reading.index + 1 >= reading.entries.length;
+        node('ReadingPosition').textContent = `${reading.index + 1} / ${reading.entries.length} 題`;
+        node('ReadingProgress').max = reading.entries.length;
+        node('ReadingProgress').value = reading.index + 1;
+        const version = view('Reading');
+        root.StudyProgress?.present({ kind: 'reading', format: chronicle.format, subject: entry.subject,
+            material: entry.title, genre: chronicle.key(entry.id), unit: entry.unit }, { original: entry.id });
+        delivery.viewed.add(entry.id);
+        void studyWorkspace.account(account.uid, state => {
+            state.chronicleViewed = [...new Set([...(state.chronicleViewed ?? []), entry.id])];
+        }).catch(() => {
+            if (isCurrent(version) && isCurrentAccount(account)) node('Status').textContent = '端末に閲覧状態を保存できませんでした。';
+        });
+        void showDeliveryLinks(entry, version);
+        focus(node('ReadingTitle'));
+    }
+
     async function readCurrent() {
+        if (reading.delivery) return readDelivery();
         const version = view('', '長文を読み込んでいます…');
         const entry = reading.entries[reading.index];
         try {
             const passage = await root.HistoryFlowV2Catalog.loadPassage(entry);
             if (!isCurrent(version)) return;
             node('ReadingTitle').textContent = passage.title;
+            node('ReadPractice').hidden = false;
+            if (node('ReadRelated')) node('ReadRelated').hidden = true;
             paragraphs(node('ReadingText'), root.HistoryFlowV2.completed(passage));
             node('ReadPrev').disabled = reading.index === 0;
             node('ReadNext').disabled = reading.index === reading.entries.length - 1;
@@ -1215,8 +1351,84 @@
     root.openUnifiedHistoryFlow = open;
     node('Back').addEventListener('click', () => root.showPage('sheetPage'));
     node('StudyExit').addEventListener('click', openSettings);
-    node('ReadingExit').addEventListener('click', openSettings);
-    node('Change').addEventListener('click', openSettings);
+    const exitReading = () => reading?.delivery ? openChronicle() : openSettings();
+    node('ReadingExit').addEventListener('click', exitReading);
+    node('Change').addEventListener('click', exitReading);
+    if (node('Chronicle')) {
+        root.openStudyChronicle = openChronicle;
+        root.clearStudyChronicle = () => {
+            delivery = { rows: [], viewed: new Set() };
+            node('ChronicleList').replaceChildren();
+            node('ChronicleInput').value = '';
+            node('ChronicleSheetUrl').value = '';
+            node('ChronicleSheetStatus').textContent = '';
+            node('ChronicleStatus').textContent = '';
+            if (reading?.delivery) {
+                clearStudyView();
+                node('ReadingTitle').textContent = '';
+                node('ReadRelated').replaceChildren();
+                view('');
+            }
+        };
+        node('OpenChronicle').addEventListener('click', openChronicle);
+        node('ChronicleBack').addEventListener('click', () => root.showPage('sheetPage'));
+        node('ChronicleSheetForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const account = captureAccountContext(), version = renderVersion;
+            if (!account.uid || currentUser.isAnonymous) return;
+            try {
+                const source = chronicle.sheetSource(node('ChronicleSheetUrl').value);
+                if ([SHEET_ID, root.HISTORY_QUESTIONS_CONFIG?.spreadsheetId, root.HISTORY_FLOW_CONFIG?.spreadsheetId].includes(source.id)) {
+                    throw new Error('既存教材とは別の配信用ファイルを指定してください。');
+                }
+                const state = await studyWorkspace.account(account.uid, stored => {
+                    stored.chronicleSheet = source;
+                    return stored;
+                });
+                if (!isCurrent(version) || !isCurrentAccount(account)) return;
+                showChronicleStore(state);
+                await refreshChronicleSheet(account, version, true);
+            } catch (error) {
+                if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleSheetStatus').textContent = error.message;
+            }
+        });
+        node('ChronicleSheetRefresh').addEventListener('click', () => refreshChronicleSheet(captureAccountContext(), renderVersion, true));
+        node('ChronicleSheetDisconnect').addEventListener('click', async () => {
+            const account = captureAccountContext(), version = renderVersion;
+            try {
+                const state = await studyWorkspace.account(account.uid, stored => {
+                    delete stored.chronicleSheet;
+                    return stored;
+                });
+                if (isCurrent(version) && isCurrentAccount(account)) showChronicleStore(state);
+            } catch (error) {
+                if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleSheetStatus').textContent = error.message;
+            }
+        });
+        for (const [control, event] of [['ChronicleSearch', 'input'], ['ChronicleFilter', 'change'], ['ChronicleOrder', 'change']]) {
+            node(control).addEventListener(event, drawChronicle);
+        }
+        node('ChronicleImport').addEventListener('submit', async event => {
+            event.preventDefault();
+            const account = captureAccountContext(), version = renderVersion;
+            if (!account.uid || currentUser.isAnonymous) return;
+            try {
+                const incoming = chronicle.parse(node('ChronicleInput').value);
+                const result = await studyWorkspace.account(account.uid, state => {
+                    const result = chronicle.merge(state.chronicles ?? [], incoming);
+                    state.chronicles = result.rows;
+                    return result;
+                });
+                if (!isCurrent(version) || !isCurrentAccount(account)) return;
+                delivery.rows = result.rows;
+                node('ChronicleInput').value = '';
+                node('ChronicleStatus').textContent = result.added ? `${result.added}件の教材を取り込みました。` : '登録済みの教材です。';
+                drawChronicle();
+            } catch (error) {
+                if (isCurrent(version) && isCurrentAccount(account)) node('ChronicleStatus').textContent = error.message;
+            }
+        });
+    }
     node('RetryLoad').addEventListener('click', () => retryLoad?.());
     node('Settings').addEventListener('change', () => {
         try { root.localStorage.setItem(settingsKey, JSON.stringify(settings())); }

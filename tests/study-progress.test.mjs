@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import '../study-progress-core.js';
+import '../study-chronicle.js';
 import '../study-progress-store.js';
 import { buildStudyProgressRules } from '../scripts/build-study-progress-rules.mjs';
 
@@ -12,6 +13,84 @@ const day = core.parseDay('2026-11-30');
 const raw = fields => ({ ...core.empty(), id: core.id(), day, source: 'manual', kind: 'manual', subject: '数学',
     material: '問題集', genre: '外部学習', unit: '', format: '外部学習', note: '', activeMs: 1_800_000, ...fields });
 const meta = { subject: '世界史', material: '世界史の流れ', genre: '穴埋め', unit: '古代', kind: 'long', format: '混合形式' };
+
+test('delivery import validates and deduplicates by ID without replacing a previously imported chapter', () => {
+    const { parse, merge, list } = globalThis.StudyChronicle;
+    const base = { id: 'wh-1', date: '2026-11-30', number: 1, subject: '世界史', period: '古代', region: 'アジア',
+        unit: '秦', title: '統一', body: '<b>本文</b>', sources: ['校内教材 p.10'] };
+    const [item] = parse('```json\n' + JSON.stringify(base) + '\n```');
+    assert.equal(item.body, '<b>本文</b>');
+    assert.deepEqual(merge([item], [item]), { rows: [item], added: 0 });
+    assert.throws(() => merge([item], [{ ...item, body: '差し替え' }]), /固定ID/);
+    assert.throws(() => parse(JSON.stringify({ ...base, date: '2026-02-30' })), /配信日/);
+    assert.deepEqual(list([item], new Set(), { day, status: 'today', query: '古代 秦' }), [item]);
+    assert.deepEqual(list([item], new Set(['wh-1']), { day, status: 'unread' }), []);
+});
+
+test('chronicle Sheets only accept the configured tab, exact header and literal JSON rows', () => {
+    const { sheetSource, sheetRows } = globalThis.StudyChronicle;
+    const source = sheetSource('https://docs.google.com/spreadsheets/d/public-example/edit#gid=4');
+    const item = { id: 'wh-1', date: '2026-11-30', number: 1, subject: '世界史', period: '古代',
+        region: 'アジア', unit: '秦', title: '統一', body: '本文', sources: ['校内教材 p.10'] };
+    const response = { sheets: [{ properties: { sheetId: 4, title: 'chronicle_public', sheetType: 'GRID' },
+        data: [{ rowData: [['id', 'lesson_json'], ['wh-1', JSON.stringify(item)]]
+            .map(row => ({ values: row.map(stringValue => ({ userEnteredValue: { stringValue } })) })) }] }] };
+    assert.equal(sheetRows(response, source)[0].id, 'wh-1');
+    assert.throws(() => sheetRows(response, { ...source, gid: 5 }), /gid/);
+    assert.throws(() => sheetSource('https://example.org/spreadsheets/d/public-example/edit#gid=4'), /URL/);
+    assert.throws(() => sheetSource('https://docs.google.com/spreadsheets/d/public-example/edit?gid=3#gid=4'), /gid/);
+    const cell = response.sheets[0].data[0].rowData[1].values[0];
+    cell.userEnteredValue.stringValue = 'different';
+    assert.throws(() => sheetRows(response, source), /固定ID/);
+    cell.userEnteredValue = { formulaValue: '="wh-1"' };
+    assert.throws(() => sheetRows(response, source), /プレーンテキスト/);
+});
+
+test('Phase 7 reporting keeps reading views separate and timing overlap requires known intervals', () => {
+    const reading = raw({ source: 'app', kind: 'reading', format: '配信通史', genre: '通史:wh-1', unit: '秦', offered: 1, originals: 1 });
+    const report = core.summarize([reading], day, day);
+    assert.equal(report.genres[0][0], '配信通史／秦');
+    assert.match(core.exportReport(report, [], 'text'), /閲覧 1題/);
+    assert.doesNotMatch(core.exportReport(report, [], 'text'), /解答 1/);
+    const at = dated('2026-11-30T16:00:00');
+    assert.equal(core.elapsed({ ms: 60_000, started: at }, at + 30_000), 90_000);
+    assert.equal(core.elapsed({ ms: 60_000, started: null }, at + 30_000), 60_000);
+    const recorded = raw({ note: `[計測 ${at}–${at + 120_000}]\n` });
+    assert.ok(core.overlap([recorded], [at + 60_000, at + 180_000]));
+    assert.ok(!core.overlap([recorded], [at + 120_000, at + 180_000]));
+    assert.ok(!core.overlap([recorded], [at + 60_000, at + 180_000], recorded.id));
+    assert.ok(!core.overlap([raw({ loggedAt: at })], [at, at + 60000]));
+    assert.match(core.observations([], day, [])[0], /未学習と未記録/);
+    assert.deepEqual(core.reviewCounts([{ nextDay: day - 1 }, { nextDay: day, memory: 'learning', assessedAt: at },
+        { lastCorrect: false, lastExerciseAt: at }], day), { overdue: 1, due: 1, learning: 1, recentWrong: 1,
+        priorWrong: 0, recentLearning: 1, priorLearning: 0 });
+});
+
+test('delivery reading reuses bounded daily records and retries one write after the response is lost', async () => {
+    const backend = fakeCloud();
+    const local = store({ storage: new MemoryStorage(), backend, uid: 'chronicle-reader' });
+    let at = dated('2026-11-30T16:00:00'), monotonic = 0;
+    const tracker = core.recorder({ wall: () => at, monotonic: () => monotonic,
+        checkpoint: (session, rows) => local.checkpoint(session, rows, 'test') });
+    tracker.start('flow');
+    tracker.present({ kind: 'reading', format: '配信通史', subject: '世界史', material: '通史',
+        genre: '通史:wh-1', unit: '秦' }, { original: 'wh-1' });
+    monotonic += 10_000;
+    at += 10_000;
+    tracker.tick();
+    const id = tracker.runId();
+    local.finish(id, tracker.finish());
+    assert.equal(backend.savedWrites, 0);
+    backend.loseAck = true;
+    await local.flush();
+    backend.loseAck = false;
+    await local.flush();
+    assert.equal(backend.savedWrites, 1);
+    const [row] = local.items('record');
+    assert.equal(row.offered, 1);
+    assert.equal(row.answered, 0);
+    assert.equal(row.activeMs, 10_000);
+});
 
 class MemoryStorage {
     data = new Map();
@@ -392,4 +471,94 @@ test('private sheet refresh replaces dates after errors, edits, late arrivals an
     assert.equal(data[2][9], 1800);
     assert.equal(data[2][1], '');
     assert.equal(data[2][9], core.summarize(rows, day + 1, day + 1).total.activeMs / 1000);
+});
+
+test('cloud checkpoints share one record through retries, midnight and finalization', async () => {
+    const backend = fakeCloud(), storage = new MemoryStorage();
+    const account = store({ storage, uid: 'integration', backend, online: () => true });
+    let clock = core.startOf(day + 1) - 5000;
+    const tracker = core.recorder({ wall: () => clock, monotonic: () => clock,
+        checkpoint: (id, rows) => account.checkpoint(id, rows, 'tab') });
+    tracker.start('flow');
+    tracker.present({ ...meta, kind: 'reading', format: '配信通史' });
+    const session = tracker.runId();
+    clock += 10000;
+    tracker.tick();
+    account.publishDraft(session);
+    backend.loseAck = true;
+    await account.flush();
+    backend.loseAck = false;
+    await account.flush();
+    assert.equal(backend.savedWrites, 2);
+    assert.ok(account.items('record').every(row => row.provisional));
+    account.publishDraft(session);
+    assert.equal(account.status().pending, 0);
+    clock += 1000;
+    tracker.foreground(false);
+    account.publishDraft(session);
+    await account.flush();
+    assert.equal(backend.savedWrites, 3);
+    account.finish(session, tracker.finish());
+    await account.flush();
+    assert.equal(account.items('record').length, 2);
+    assert.ok(account.items('record').every(row => !row.provisional));
+    assert.equal(core.summarize(account.items('record'), day, day + 1).total.app, 11000);
+});
+
+test('app reading takes priority over overlapping manual time, preserving stopwatch pauses and daily status', async () => {
+    const { runInNewContext } = await import('node:vm');
+    const code = await readFile(new URL('../integrations/daily/Daily.gs', import.meta.url), 'utf8');
+    const daily = runInNewContext(code + '\ndailyRow', { StudyProgressCore: core });
+    const t = core.startOf(day);
+    const spans = core.timerSpans([t, t + 40000, t + 160000, t + 185000], 60000);
+    assert.deepEqual(spans, [t, t + 40000, t + 160000, t + 180000]);
+    const rows = [
+        raw({ format: '世界史通史', activeMs: 60000, spans }),
+        raw({ format: '塾', activeMs: 60000, spans: [t + 10000, t + 70000] }),
+        raw({ format: '配信通史', kind: 'reading', source: 'app', activeMs: 60000,
+            provisional: true, spans: [t + 20000, t + 80000] }),
+        raw({ format: '学校通常授業（集計外）' })
+    ];
+    const result = daily(day, rows, [], 'now');
+    assert.equal(result[9], 100);
+    assert.equal(result[6], 40);
+    assert.equal(result[14], 60);
+    assert.match(result[13], /未確定/);
+    assert.equal(core.summarize(rows, day, day).total.activeMs, 100000);
+    delete rows[2].provisional;
+    assert.doesNotMatch(daily(day, rows, [], 'later')[13], /未確定/);
+});
+
+test('JST scheduled retry preserves previous result and runs a second pre-notification refresh', async () => {
+    const { runInNewContext } = await import('node:vm');
+    const code = await readFile(new URL('../integrations/daily/Daily.gs', import.meta.url), 'utf8');
+    let minute = 5, hour = '00', attempts = 0;
+    const properties = new Map([['SHEET_ID', 'test']]);
+    const data = [[], [core.dateOf(day), ...Array(11).fill(0), 'previous', '同期済み分', 0]];
+    const context = {
+        Date: class extends Date { constructor() { super(core.startOf(day + 1)); } },
+        Utilities: { formatDate: (_, zone, fmt) => fmt === 'HH' ? hour : fmt === 'mm' ? minute : 'test-' + hour },
+        StudyProgressCore: core, PropertiesService: { getUserProperties: () => ({
+            getProperty: k => properties.get(k), setProperty: (k, v) => properties.set(k, v)
+        }) },
+        SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'test', getSheetByName: () => ({
+            getDataRange: () => ({ getDisplayValues: () => data }),
+            getRange: (r, c) => ({ setValue: value => { data[r - 1][c - 1] = value; } })
+        }) }) },
+        mockSync() { if (++attempts === 1) throw Error('unavailable'); }
+    };
+    const api = runInNewContext(code + '\nsyncDaily = mockSync; ({ scheduledDaily, columns })', context);
+    data[0] = api.columns;
+    assert.throws(api.scheduledDaily);
+    assert.equal(data[1][12], 'previous');
+    assert.match(data[1][13], /再取得失敗/);
+    api.scheduledDaily();
+    api.scheduledDaily();
+    minute = 20;
+    api.scheduledDaily();
+    hour = '06';
+    api.scheduledDaily();
+    hour = '12';
+    api.scheduledDaily();
+    assert.equal(attempts, 4);
 });

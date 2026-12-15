@@ -52,16 +52,27 @@
                 const ref = document(operation.type, operation.id);
                 const compare = remote => {
                     if (remote?.mutation === operation.payload.mutation) return { saved: remote };
+                    if (operation.payload.source === 'app') {
+                        if (remote && (remote.source !== 'app' || remote.sessionId !== operation.payload.sessionId)) {
+                            return { conflict: remote };
+                        }
+                        // A delayed checkpoint must never replace a final or a newer snapshot.
+                        if (remote && (!remote.provisional || (operation.payload.provisional &&
+                            remote.revision >= operation.payload.revision))) return { saved: remote };
+                        return undefined;
+                    }
                     if ((remote?.revision ?? 0) !== operation.payload.revision - 1) return { conflict: remote ?? null };
                     return undefined;
                 };
                 try {
                     return await db.runTransaction(async transaction => {
-                        const result = compare(getRow(await transaction.get(ref)));
+                        const remote = getRow(await transaction.get(ref));
+                        const result = compare(remote);
                         if (result) return result;
                         const { id, ...data } = operation.payload;
+                        if (data.source === 'app') data.revision = (remote?.revision ?? 0) + 1;
                         transaction.set(ref, data);
-                        return { saved: operation.payload };
+                        return { saved: { id, ...data } };
                     });
                 } catch (error) {
                     if (error.code === 'permission-denied') {
@@ -114,10 +125,11 @@
 
         function save(type, payload, removed = false, expectedRevision) {
             const id = payload.id;
-            const automatic = payload.source === 'app' || type === 'usage';
+            const automatic = type === 'usage';
             if (automatic && (local.get(key(type, id)) || local.get(key('op', id)))) return;
             const existing = automatic ? undefined : items(type, true).find(row => row.id === id);
-            const mutation = automatic ? id : core.id();
+            if (payload.source === 'app' && existing && !existing.provisional) return;
+            const mutation = automatic || (payload.source === 'app' && !payload.provisional) ? id : core.id();
             const revision = (expectedRevision ?? existing?.revision ?? 0) + 1;
             const row = removed ? { id, ...(type === 'record' ? { day: payload.day, source: 'manual' } : {}), deleted: true }
                 : type === 'goal' ? { ...payload, deleted: false } : payload;
@@ -182,7 +194,9 @@
                     if (Object.hasOwn(result, 'conflict')) {
                         local.set(conflictKey(op.type, op.id), { type: op.type, id: op.id, row: result.conflict });
                     } else {
-                        local.set(key(op.type, op.id), result.saved);
+                        const savedKey = key(op.type, op.id);
+                        const cached = local.get(savedKey);
+                        if (!cached || cached.revision <= result.saved.revision) local.set(savedKey, result.saved);
                         local.delete(operationKey(op));
                     }
                 }
@@ -269,6 +283,18 @@
             return !result.partial;
         }
 
+        function publishDraft(session) {
+            const draft = local.get(key('draft', session));
+            if (!draft || !online() || !backend) return;
+            const previous = new Map(items('record').map(row => [row.id, row]));
+            for (const row of draft.rows) {
+                const old = previous.get(row.id);
+                if (old && (!old.provisional || (old.activeMs === row.activeMs && old.offered === row.offered &&
+                    old.answered === row.answered && old.confirmed === row.confirmed))) continue;
+                save('record', { ...row, provisional: true });
+            }
+        }
+
         function checkpoint(session, rows, owner) {
             local.set(key('draft', session), { rows, owner, session });
         }
@@ -296,7 +322,7 @@
             for (const type of ['record', 'goal', 'conflict', 'usage']) for (const item of local.keys(key(type, ''))) local.delete(item);
         }
 
-        return { recoverUsage, usageCheckpoint, sealUsage, usage, readUsage, items, save, resolve, status, load, flush, recover, checkpoint, finish, clearCache };
+        return { publishDraft, recoverUsage, usageCheckpoint, sealUsage, usage, readUsage, items, save, resolve, status, load, flush, recover, checkpoint, finish, clearCache };
     }
 
     root.StudyProgressStorage = { base, cloud, store };

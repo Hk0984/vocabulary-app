@@ -1,10 +1,8 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
-## C-7 画面整理・時間計測・日次実績（2026-12-15 JST）
+## P7・C-7 統合候補（2026-12-15 JST）
 
-main ab4b2e0（#17）起点の feat/ui-simplification-study-tracking。前回の学習基盤は公開済み（#16、ビルド 90cb16a943112ea9b522）。以前の公開準備・移行作業は再実行しない。今回分は未公開。次は [実機と認証、Rules差分、日次設定](../STUDY_DAILY.md) と [画面比較](../study-ui-review/README.md) の確認。公開、Rules適用、マージは別承認。試験結果は [STATUS](STATUS.md) を参照。
-
-既存Draft #18（01f8718）との仮想マージで study-progress-core.js、study-progress.js と引き継ぎ4文書に競合を確認。両方を採用する場合、先行PR統合後に再調整し、配信通史は reading としてアプリ内数に含める。#18 のタイマーとメモ内の時刻を保持し、本案の外部区分と集計外判定を合わせて検証する。教材用シートと実績シートは別。#7 のRules変更も別途照合する。今後は検索結果だけでなく gh pr list --state open を併用する。
+main ab4b2e0 → #19 512c173 と #18 01f8718 を integration/study-daily-release に統合。#7 は履歴権限とログの必要部分のみ。公開・正式マージ・Rules適用・実績送信は未実施。次は[実機と公開承認の順序](../INTEGRATION_RELEASE.md)・[本人の認証と日次設定](../STUDY_DAILY.md)。下記は過去の記録で、完了した公開準備を再実行しない。
 
 ## C-6 本番導入前の最終確認（2026-12-03 JST）
 

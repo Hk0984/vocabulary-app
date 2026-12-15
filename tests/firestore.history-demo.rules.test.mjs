@@ -149,9 +149,10 @@ test('a recursive owner grant bypasses a protected collection; the candidate pre
     await assertSucceeds(create(db, uid, value));
     await assertFails(updateDoc(path(db, uid, value.attemptId), { correctCount: 2 }));
 
-    const legacy = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+    // The broad grant has been removed from all candidate files. Recreate it only for this negative control.
+    const legacy = 'match /users/{userId}/{document=**} { allow read, write: if request.auth != null && request.auth.uid == userId; }';
     const comparison = await initializeTestEnvironment({ projectId, firestore: {
-        host: '127.0.0.1', port: 18080, rules: rules.replace(/}\s*}\s*$/, legacy.match(/match \/users\/\{userId\}\/\{document=\*\*\} \{[^}]+}/)[0] + '\n}\n}')
+        host: '127.0.0.1', port: 18080, rules: rules.replace(/}\s*}\s*$/, legacy + '\n}\n}')
     } });
     try {
         const sameOwner = comparison.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' } }).firestore();

@@ -203,3 +203,30 @@ test('daily export queries run as the signed-in owner and return only projected 
     assert.equal(result[5], 60);
     assert.equal(result[9], 60);
 });
+
+test('app checkpoints finalize once, reject immutable edits and cannot roll back after delayed delivery', async () => {
+    await toggle({ enabled: true });
+    const { auth, db } = client();
+    const { user } = await auth.createUserWithEmailAndPassword(randomUUID() + '@example.test', 'synthetic-password-123');
+    const backend = cloud(db, user.uid);
+    const id = core.id(), sessionId = core.id(), at = core.startOf(day);
+    const row = { ...core.empty(), id, source: 'app', kind: 'reading', day, subject: '世界史',
+        material: '配信通史', genre: '配信', format: '通史', unit: '1', sessionId, startedAt: at, offered: 1 };
+    const snapshot = (revision, seconds, draft = true) => ({
+        type: 'record', id, payload: { ...row, revision, activeMs: seconds * 1000,
+            endedAt: at + seconds * 1000, spans: [at, at + seconds * 1000],
+            ...(draft ? { provisional: true, mutation: core.id() } : { mutation: id }) }
+    });
+    const first = snapshot(1, 50), second = snapshot(2, 100), last = snapshot(3, 110, false);
+    assert.deepEqual((await backend.write(first)).saved, first.payload);
+    assert.deepEqual((await backend.write(second)).saved, second.payload);
+    assert.deepEqual((await backend.write(first)).saved, second.payload);
+    assert.deepEqual((await backend.write(last)).saved, last.payload);
+    assert.deepEqual((await backend.write(second)).saved, last.payload);
+    assert.deepEqual((await backend.list(day, day)).records, [last.payload]);
+    const own = owner(user.uid);
+    await assertFails(updateDoc(record(own, user.uid, id), { provisional: true, revision: 4, mutation: core.id() }));
+    await assertSucceeds(setDoc(record(own, user.uid, core.id()), manual({ format: '世界史通史', spans: [at, at + 60000] })));
+    const guest = env.authenticatedContext(user.uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+    await assertFails(getDocFromServer(progress(guest, user.uid)));
+});

@@ -125,7 +125,7 @@ test('artifact contains exactly the reviewed web assets and excludes operational
     const expected = ['index.html','style.css','script.js','study-ui.css','study-ui.js','history-config.js','history_questions.js',
         'study-progress.css','study-progress-core.js','study-progress-store.js','study-progress.js',
         'history-classification.js','history-regions.json',
-        'study-materials.js','study-material-links.js','study-srs.js','study-workspace.js','study-dashboard.js',
+        'study-materials.js','study-material-links.js','study-srs.js','study-workspace.js','study-dashboard.js','study-chronicle.js',
         'attribute-tags.js','choice-dictionary.json','history-flow.js','history-flow-ui.js','history-flow-data.json',
         'history-flow-config.js','history-flow-source.js',
         'history-flow-v2.js','history-flow-v2-ui.js','history-flow-v2-history.js','history-flow-v2.css','history-flow-v2-catalog.js','history-flow-v2-catalog.json',
