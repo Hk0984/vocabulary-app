@@ -21,19 +21,19 @@
 @media (prefers-color-scheme: dark) {
     :root {
         color-scheme: dark;
-        --canvas: #12171f;
-        --surface: #1b2430;
-        --surface-hover: #303e4e;
-        --surface-subtle: #232f3e;
-        --text: #f1f4f8;
-        --muted: #bdcadd;
-        --border: #526279;
-        --control-border: #7588a1;
-        --focus: #a1c7ff;
-        --primary: #bdd6fa;
-        --primary-hover: #d5e5ff;
-        --primary-text: #132034;
-        --primary-muted: #334865;
+        --canvas: #333333;
+        --surface: #555555;
+        --surface-hover: #616161;
+        --surface-subtle: var(--surface);
+        --text: #F5F5F5;
+        --muted: #CCCCCC;
+        --border: #777777;
+        --control-border: #BBBBBB;
+        --focus: #F5F5F5;
+        --primary: #DDDDDD;
+        --primary-hover: #EEEEEE;
+        --primary-text: var(--canvas);
+        --primary-muted: #666666;
         --correct-bg: #20452f;
         --correct-border: #70cc91;
         --incorrect-bg: #542a32;
@@ -111,7 +111,7 @@ nav {
 
 nav button,
 .header-auth-button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 12px;
 
     border: 1px solid var(--control-border);
@@ -198,9 +198,8 @@ main button:hover:not(:disabled) {
     background: var(--surface);
 
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 8px;
 
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 .auth-box h2 {
@@ -311,9 +310,8 @@ main button:hover:not(:disabled) {
     background: var(--surface);
 
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 8px;
 
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 .sheet-box h2 {
@@ -324,28 +322,7 @@ main button:hover:not(:disabled) {
 #sheetList {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-
     margin-bottom: 18px;
-}
-
-#sheetList button {
-    text-align: left;
-
-    background: var(--surface);
-    color: var(--text);
-
-    border: 1px solid var(--control-border);
-}
-
-#sheetList button:hover:not(:disabled) {
-    background: var(--surface-hover);
-}
-
-#sheetList button.selected {
-    background: var(--primary);
-    color: var(--primary-text);
-    border-color: var(--primary);
 }
 
 .loading {
@@ -368,9 +345,8 @@ main button:hover:not(:disabled) {
     background: var(--surface);
 
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 8px;
 
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
 .settings-box h2 {
@@ -400,21 +376,9 @@ main button:hover:not(:disabled) {
 
 .setting-option {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
-
-    min-height: 60px;
-
-    padding: 11px 13px;
-
-    background: var(--surface) !important;
-    color: var(--text) !important;
-
-    border: 1px solid var(--control-border) !important;
-    border-radius: 8px;
-
-    text-align: left;
+    gap: 4px;
 }
 
 .setting-option strong {
@@ -429,16 +393,7 @@ main button:hover:not(:disabled) {
     font-weight: 400;
 }
 
-.setting-option.selected {
-    background: var(--primary) !important;
-    color: var(--primary-text) !important;
 
-    border-color: var(--primary) !important;
-}
-
-.setting-option.selected span {
-    color: var(--primary-muted);
-}
 
 .settings-message {
     min-height: 24px;
@@ -485,7 +440,7 @@ main button:hover:not(:disabled) {
     width: 100%;
     min-width: 0;
 
-    min-height: 40px;
+    min-height: 44px;
     padding: 7px 9px;
 
     border: 1px solid var(--control-border);
@@ -539,7 +494,7 @@ main button:hover:not(:disabled) {
 .change-sheet-button {
     width: auto !important;
 
-    min-height: 36px !important;
+    min-height: 44px !important;
 
     padding: 6px 10px !important;
 
@@ -579,11 +534,10 @@ main button:hover:not(:disabled) {
     background: var(--surface);
 
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 8px;
 
     text-align: center;
 
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
 #questionType,
@@ -799,7 +753,7 @@ main button:hover:not(:disabled) {
 }
 
 #wordSortSelect {
-    min-height: 38px;
+    min-height: 44px;
 
     padding: 6px 8px;
 
@@ -839,7 +793,6 @@ main button:hover:not(:disabled) {
     border: 1px solid var(--border);
     border-radius: 8px;
 
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
 
 .word-progress-item .word {
@@ -1025,7 +978,7 @@ main button:hover:not(:disabled) {
 
     nav button,
     .header-auth-button {
-        min-height: 34px;
+        min-height: 44px;
 
         padding: 6px 7px;
 
@@ -1049,7 +1002,7 @@ main button:hover:not(:disabled) {
     .auth-box {
         padding: 18px 12px;
 
-        border-radius: 10px;
+        border-radius: 8px;
     }
 
 
@@ -1130,7 +1083,7 @@ main button:hover:not(:disabled) {
     }
 
     .id-range-inputs input {
-        min-height: 38px;
+        min-height: 44px;
 
         padding: 6px 7px;
 
@@ -1151,7 +1104,7 @@ main button:hover:not(:disabled) {
     .change-sheet-button {
         width: 100% !important;
 
-        min-height: 36px !important;
+        min-height: 44px !important;
 
         padding: 6px 5px !important;
 
@@ -1221,7 +1174,7 @@ main button:hover:not(:disabled) {
     /* 結果 */
 
     #result {
-        min-height: 40px;
+        min-height: 44px;
 
         margin: 7px 0;
 
@@ -1368,7 +1321,7 @@ main button:hover:not(:disabled) {
 
     nav button,
     .header-auth-button {
-        min-height: 32px;
+        min-height: 44px;
 
         padding: 5px;
 
@@ -1474,7 +1427,7 @@ main button:hover:not(:disabled) {
 
 .history-settings select {
     max-width: 100%;
-    min-height: 40px;
+    min-height: 44px;
     margin: 6px 0 6px 8px;
     font: inherit;
 }
@@ -1725,9 +1678,8 @@ header {
     width: min(17rem, calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
     padding: 6px;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--surface);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 16%);
 }
 
 .header-menu-panel > button {

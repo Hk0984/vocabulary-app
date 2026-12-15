@@ -113,7 +113,8 @@ const dockMetrics = () => evaluate(`(() => {
     const dock = document.querySelector('#historyQuiz .study-dock').getBoundingClientRect();
     const choices = [...document.querySelectorAll('#historyChoices button')].map(button => button.getBoundingClientRect());
     return { bottom: next.bottom, dock: dock.top, contentHeight: content.height,
-        singleColumn: choices.every((box, index) => index === 0 || box.top > choices[index - 1].top),
+        twoByTwo: choices.length === 4 && choices[0].top === choices[1].top && choices[2].top === choices[3].top &&
+            choices[2].top > choices[0].top && choices.every(box => box.height >= 44 && box.right <= innerWidth),
         fits: next.top >= dock.top && next.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth };
 })()`);
 
@@ -124,14 +125,14 @@ for (const [width, height] of [[375, 680], [402, 874], [1280, 900]]) {
         assert.equal(await evaluate('document.getElementById("settingsPage").style.display'), '');
         assert.equal(await evaluate('document.getElementById("vocabularyRange").hidden'), true);
         assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false);
-        await evaluate(`document.querySelector('[name=historyScope][value=areas]').click();
+        await evaluate(`document.querySelector("#studyAdvanced summary").click();document.querySelector('[name=historyScope][value=areas]').click();
             document.querySelector('#historyFilterOptions input[value="geo.france"]').click()`);
         assert.equal(await evaluate(`document.querySelector('#historyFilterOptions input[value="geo.normandy"]').checked`), true);
         await evaluate(`document.querySelector('#historyFilterOptions input[value="geo.normandy"]').click()`);
         assert.equal(await evaluate(`document.querySelector('#historyFilterOptions input[value="geo.france"]').indeterminate`), true);
         await evaluate(`document.querySelector('[name=historyScope][value=all]').click(); beginStudy()`);
         const layout = await dockMetrics();
-        assert.ok(layout.fits && layout.singleColumn && layout.contentHeight > 100, JSON.stringify(layout));
+        assert.ok(layout.fits && layout.twoByTwo && layout.contentHeight > 100, JSON.stringify(layout));
         assert.equal(await evaluate('document.getElementById("historyNext").disabled'), true);
         assert.equal(await evaluate('document.getElementById("historyExplanation").hidden'), true);
 

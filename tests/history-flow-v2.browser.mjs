@@ -96,6 +96,11 @@ async function intercept({ requestId, request }) {
     }
     if (request.method === 'GET' && url.origin === 'https://sheets.googleapis.com') {
         if (routes.has('offline-public-sheets')) return send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+        if (url.pathname === '/v4/spreadsheets/phase7-delivery' && url.searchParams.get('ranges') === "'chronicle_public'!A1:B502") {
+            const result = routes.get('mock-chronicle-sheet')?.();
+            return reply(requestId, JSON.stringify(result?.body ?? {}), mime['.json'], result?.status ?? 404,
+                [{ name: 'Access-Control-Allow-Origin', value: origin }]);
+        }
         const range = decodeURIComponent(url.pathname).split('/values/')[1];
         const titles = ['英単語・熟語', '古文単語'];
         const materialIndex = titles.findIndex(title => url.searchParams.get('ranges') === "'" + title + "'");
@@ -182,11 +187,15 @@ before(async () => {
         } });
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
-        if (['?learning-dashboard', '?learning-resume', '?learning-srs'].includes(location.search)) {
+        const fixtureUid = {
+            '?learning-dashboard': 'learning-fixture', '?learning-resume': 'resume-fixture',
+            '?learning-srs': 'srs-fixture', '?learning-chronicle': 'chronicle-fixture', '?learning-timer': 'timer-fixture'
+        }[location.search];
+        if (fixtureUid) {
             const resumeFixture = location.search === '?learning-resume';
             const app = { options: { projectId: 'isolated-learning-test' } };
             const registered = uid => ({ uid, isAnonymous: false, email: uid + '@example.test', providerData: [{ providerId: 'password' }] });
-            const uid = resumeFixture ? 'resume-fixture' : location.search === '?learning-srs' ? 'srs-fixture' : 'learning-fixture';
+            const uid = fixtureUid;
             const auth = { app, currentUser: registered(uid), setPersistence: async () => {},
                 onAuthStateChanged(next) {
                     globalThis.learningAccount = uid => { auth.currentUser = uid ? registered(uid) : null; next(auth.currentUser); };
@@ -670,7 +679,7 @@ test('touch selects mixed blanks, moves a shared word, grades partial credit, an
 
 test('402 × 874 dark layout keeps all controls reachable and restores settings after reload', async () => {
     await openMing(402, 874, 'dark');
-    assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), 'rgb(18, 23, 31)');
+    assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), 'rgb(51, 51, 51)');
     assert.equal(await noOverflow(), true);
     await click('#flowV2Start');
     await waitFor(visible(blank('policy_summary')), 'The mixed exercise did not load');
@@ -1004,9 +1013,14 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
     await open(390, 844, 'light', '?study-ui');
     await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Dynamic vocabulary genre is missing');
     await screenshot('study-top-390');
+    await click('#catalogTools summary');
+    assert.ok(await evaluate(visible('#studyMaterialSearch')));
+    await click('#catalogTools summary');
     await click('[data-study-genre="英単語・熟語"]');
     await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
     await click('#settingsPage [data-setting=count][data-value="20"]');
+    assert.ok(await evaluate('!document.getElementById("studyAdvanced").open'));
+    assert.match(await content('#studyConditions'), /全範囲/);
     await screenshot('vocabulary-settings-390', true);
     await click('#beginStudyButton');
     await waitFor(visible('#choices button'), 'Vocabulary questions did not render');
@@ -1104,6 +1118,7 @@ test('scheduled vocabulary review prioritizes overdue and today, respects limits
         await recordAnswer(selectedGenreWords[2], true, selectedSheet, 'frontToBack', today - 1000);
         return true;
     })()`);
+    await click('#studyAdvanced > summary');
     await click('[data-setting=mode][data-value=recommended]');
     await evaluate(`(() => {
         document.getElementById('reviewNewLimit').value = '0';
@@ -1178,6 +1193,7 @@ test('search, bookmarks and cross-material study keep equal IDs separate and res
     await click('#materialBrowserBack');
     await click(english);
     await waitFor(enabled('#beginStudyButton'), 'Bookmarked genre could not open');
+    await click('#studyAdvanced > summary');
     await click('[data-setting=mode][data-value=bookmarked]');
     await click('[data-setting=activity][data-value=memory]');
     await click('#beginStudyButton');
@@ -1531,6 +1547,108 @@ test('release candidate worker preserves the shell through an update and network
     }
 });
 
+test('delivered history reuses the reader, deduplicates imports and isolates the library by account', async () => {
+    await open(375, 812, 'light', '?learning-chronicle');
+    await waitFor("currentUser?.uid === 'chronicle-fixture' && progressLoad.status === 'ready'", 'Mock account was not ready');
+    await click('#studyOpenChronicle');
+    await waitFor(visible('#flowV2Chronicle'), 'The delivery library did not open');
+    await click('#flowV2Chronicle details summary');
+    const item = { id: 'mock-chronicle-1', date: '2026-11-30', number: 1, subject: '世界史',
+        period: '古代', region: '西アジア', unit: '古代国家', title: '通史の試験教材',
+        body: '<b>本文は文字として表示</b>', sources: ['試験用の参照資料'],
+        qa: ['hv1_test_001', 'unknown'], historyContext: { period: 'ancient', area: 'geo.china' } };
+    for (const expected of ['1件の教材を取り込みました', '登録済みの教材です']) {
+        await evaluate(`document.getElementById('flowV2ChronicleInput').value = ${JSON.stringify(JSON.stringify(item))}`);
+        await click('#flowV2ChronicleImport button');
+        await waitFor(`${node('#flowV2ChronicleStatus')}.textContent.includes(${JSON.stringify(expected)})`, 'Import status did not update');
+    }
+    await click('#flowV2ChronicleList button');
+    await waitFor(visible('#flowV2Reading'), 'The shared reading stage did not open');
+    assert.match(await content('#flowV2ReadingText'), /<b>本文は文字として表示<\/b>/);
+    assert.equal(await evaluate("document.querySelector('#flowV2ReadingText b')"), null);
+    await waitFor(`${node('#flowV2ReadRelated')}.textContent.includes('関連する世界史一問一答（1問）')`, 'The related ID and classification were not checked');
+    assert.ok(await noOverflow());
+    await click('#flowV2ReadingExit');
+    await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('閲覧済み')`, 'Viewing state was not saved');
+    await evaluate("learningAccount('chronicle-other')");
+    await waitFor("currentUser?.uid === 'chronicle-other' && progressLoad.status === 'ready'", 'Second account was not ready');
+    await click('#studyOpenChronicle');
+    await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('表示できる配信教材はありません')`, 'A different account could see the library');
+});
+
+test('chronicle Sheets persist delivery once and keep received rows when the source cannot be opened', async () => {
+    const chapter = { id: 'sheet-fixture', date: '2026-12-14', number: 1, subject: '世界史',
+        period: '古代', region: '東アジア', unit: '秦漢', title: 'シート配信の試験', body: '本文', sources: ['合成教材'] };
+    let reads = 0, status = 200;
+    routes.set('mock-chronicle-sheet', () => {
+        reads++;
+        const rowData = [['id', 'lesson_json'], [chapter.id, JSON.stringify(chapter)]]
+            .map(row => ({ values: row.map(stringValue => ({ userEnteredValue: { stringValue } })) }));
+        return { status, body: { sheets: [{ properties: { sheetId: 7, title: 'chronicle_public', sheetType: 'GRID' }, data: [{ rowData }] }] } };
+    });
+    try {
+        await open(375, 812, 'light', '?learning-chronicle');
+        await waitFor("progressLoad.status === 'ready'", 'Mock account was not ready');
+        await evaluate("learningAccount('chronicle-sheet-fixture')");
+        await waitFor("currentUser?.uid === 'chronicle-sheet-fixture' && progressLoad.status === 'ready'", 'Sheet test account was not ready');
+        await click('#studyOpenChronicle');
+        await waitFor(visible('#flowV2Chronicle'), 'The delivery library did not open');
+        await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('表示できる配信教材はありません')`, 'The library has not loaded');
+        await click('#flowV2Chronicle details:nth-of-type(2) summary');
+        await evaluate("document.getElementById('flowV2ChronicleSheetUrl').value = 'https://docs.google.com/spreadsheets/d/phase7-delivery/edit#gid=7'");
+        await click('#flowV2ChronicleSheetForm button[type=submit]');
+        await waitFor(`${node('#flowV2ChronicleList')}.textContent.includes('シート配信の試験') || ${node('#flowV2ChronicleSheetStatus')}.textContent.includes('保存済みの教材')`, 'The Sheet row was not imported');
+        assert.match(await content('#flowV2ChronicleList'), /シート配信の試験/, await content('#flowV2ChronicleSheetStatus'));
+        await click('#flowV2ChronicleSheetRefresh');
+        await waitFor(`${node('#flowV2ChronicleSheetStatus')}.textContent.includes('最終取得')`, 'The Sheet refresh did not complete');
+        assert.equal(await evaluate("document.querySelectorAll('#flowV2ChronicleList button').length"), 1);
+        assert.equal(reads, 2);
+        status = 403;
+        await click('#flowV2ChronicleSheetRefresh');
+        await waitFor(`${node('#flowV2ChronicleSheetStatus')}.textContent.includes('保存済みの教材')`, 'Saved material unavailable warning');
+        assert.match(await content('#flowV2ChronicleList'), /シート配信の試験/);
+    } finally {
+        routes.delete('mock-chronicle-sheet');
+    }
+});
+
+test('external stopwatch resumes without counting a pause and warns on known time overlaps', async () => {
+    await open(375, 812, 'light', '?learning-timer');
+    await waitFor("currentUser?.uid === 'timer-fixture' && progressLoad.status === 'ready'", 'Mock account was not ready');
+    await click('#studyLogExternal');
+    await click('#learningTimer summary');
+    await evaluate(`window.phase7Clock = Date.parse('2026-12-14T12:00:00+09:00');
+        window.phase7RealNow = Date.now;
+        Date.now = () => window.phase7Clock;
+        document.querySelector('#learningEntry [name=subject]').value = '数学';
+        document.querySelector('#learningEntry [name=material]').value = 'タイマー試験';`);
+    try {
+        await click('#learningPin');
+        assert.match(await content('#learningFavorite'), /数学 · タイマー試験/);
+        await click('#learningTimerStart');
+        await evaluate('window.phase7Clock += 40_000');
+        await click('#learningTimerPause');
+        await evaluate('window.phase7Clock += 120_000');
+        await click('#learningTimerStart');
+        await evaluate('window.phase7Clock += 25_000');
+        await click('#learningTimerStop');
+        assert.equal(await evaluate("document.querySelector('#learningEntry [name=minutes]').value"), '1');
+        await click('#learningEntry button[type=submit]');
+        await waitFor(`!${visible('#learningEntry')}`, 'The timer entry did not save');
+        await click('#learningAdd');
+        await evaluate(`const form = document.getElementById('learningEntry').elements;
+            form.date.value = '2026-12-14';
+            form.startTime.value = '12:00';
+            form.minutes.value = '1';
+            form.subject.value = '数学';
+            form.material.value = '重複の確認';`);
+        await click('#learningEntry button[type=submit]');
+        assert.match(await content('#learningEntryError'), /重なる可能性があります/);
+    } finally {
+        await evaluate('Date.now = window.phase7RealNow');
+    }
+});
+
 test('old vocabulary progress stays readable without adding it to the current deck', async () => {
     await open(375, 812, 'light', '?learning-dashboard');
     await waitFor("currentUser?.uid === 'learning-fixture' && progressLoad.status === 'ready'", 'Mock progress was not ready');
@@ -1722,4 +1840,30 @@ test('learning dashboard records external and app study, restores the outbox and
     await click(progress);
     await waitFor(`${node('#learningRecent')}.textContent.includes('学習記録はありません')`, 'The other account saw previous records');
     assert.doesNotMatch(await content('#learningTotals'), /70分/);
+});
+
+test('small dark screen keeps the study palette, usage and account boundaries', async () => {
+    await open(320, 640, 'dark', '?learning-dashboard');
+    await click(home);
+    await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Missing deck');
+    assert.ok(await noOverflow());
+    await screenshot('top-dark-320');
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Missing settings');
+    assert.ok(await noOverflow());
+    await screenshot('settings-dark-320');
+    await click('#beginStudyButton');
+    await waitFor(visible('#choices button'), 'Missing choices');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#choices button')).backgroundColor"), 'rgb(85, 85, 85)');
+    assert.ok(await noOverflow());
+    await screenshot('quiz-dark-320');
+    await click('#choices button');
+    await click('#studyPage .study-toolbar button:first-child');
+    await evaluate("dispatchEvent(new Event('blur'));dispatchEvent(new Event('focus'))");
+    await click(progress);
+    await waitFor(`${node('#learningUsage')}.textContent.includes('無操作')`, 'No foreground usage recorded');
+    assert.ok(await noOverflow());
+    await screenshot('progress-dark-320');
+    await evaluate("learningAccount(null)");
+    assert.equal(await content('#learningUsage'), '');
 });

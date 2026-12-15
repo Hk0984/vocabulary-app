@@ -8,8 +8,8 @@
 
 @media (prefers-color-scheme: dark) {
     #flowV2Page {
-        --flow-accent: #9de1d9;
-        --flow-accent-surface: #24423f;
+        --flow-accent: var(--primary);
+        --flow-accent-surface: var(--surface);
     }
 }
 

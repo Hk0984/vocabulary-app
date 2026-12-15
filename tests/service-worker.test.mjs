@@ -13,7 +13,7 @@ function worker() {
     const assets=['./','./index.html','./style.css','./script.js','./study-ui.css','./study-ui.js','./history-config.js','./history_questions.js',
         './study-progress.css','./study-progress-core.js','./study-progress-store.js','./study-progress.js',
         './history-classification.js','./history-regions.json',
-        './study-materials.js','./study-material-links.js','./study-srs.js','./study-workspace.js','./study-dashboard.js',
+        './study-materials.js','./study-material-links.js','./study-srs.js','./study-workspace.js','./study-dashboard.js','./study-chronicle.js',
         './attribute-tags.js','./choice-dictionary.json','./history-flow.js','./history-flow-ui.js','./history-flow-data.json',
         './history-flow-config.js','./history-flow-source.js',
         './history-flow-v2.js','./history-flow-v2-catalog.js','./history-flow-v2-ui.js','./history-flow-v2-history.js','./history-flow-v2-client.js','./history-flow-v2.css',
@@ -35,8 +35,8 @@ async function lifecycle(handler) {let task;handler({waitUntil(promise){task=pro
 test('install refreshes all shell assets but does not force an update onto open study tabs', async () => {
     const app = worker();
     await lifecycle(app.handlers.install);
-    assert.equal(app.installed.length,36);
-    for (const file of ["study-ui.css", "study-ui.js", "study-progress.css", "study-progress-core.js", "study-progress-store.js", "study-progress.js"]) {
+    assert.equal(app.installed.length,37);
+    for (const file of ["study-ui.css", "study-ui.js", "study-progress.css", "study-progress-core.js", "study-progress-store.js", "study-progress.js", "study-chronicle.js"]) {
         assert.ok(app.installed.some(request => request.url === scope + file));
     }
     assert.ok(app.installed.every(request=>!request.url.endsWith('history-flow-v2-catalog.json') &&

@@ -5,7 +5,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/progress/{sheetId} {
       allow get, list, create, update, delete:
-        if request.auth != null && request.auth.uid == uid;
+        if request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function owner(uid) {

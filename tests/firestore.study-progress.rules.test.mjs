@@ -149,3 +149,84 @@ test('real Auth clients use versioned transactions, retry safely and read an edi
     await a.write({ id: daily.id, type: 'goal', payload: daily });
     assert.deepEqual(await b.goals(), [daily]);
 });
+
+test('usage batches are immutable and only accessible by their password owner while enabled', async () => {
+    const uid = 'usage-owner', id = core.id(), start = core.startOf(day);
+    const ref = db => doc(db, 'users', uid, 'studyUsage', id);
+    const batch = { revision: 1, mutation: id, day, spans: [start, start + 1000], awake: [] };
+    const own = ref(owner(uid)), other = ref(owner('different'));
+    await toggle({ enabled: true });
+    await assertFails(setDoc(other, batch));
+    await assertFails(setDoc(own, { ...batch, spans: [start - 1, start] }));
+    await assertSucceeds(setDoc(own, batch));
+    await assertSucceeds(getDocFromServer(own));
+    await assertFails(getDocFromServer(other));
+    await assertFails(setDoc(own, batch));
+    await assertFails(deleteDoc(own));
+    await assertSucceeds(setDoc(record(owner(uid), uid, core.id()), manual({ format: '塾' })));
+    await toggle({ enabled: false });
+    await assertFails(getDocFromServer(own));
+});
+
+test('daily export queries run as the signed-in owner and return only projected fields', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { runInNewContext } = await import('node:vm');
+    const code = await readFile(new URL('../integrations/daily/Daily.gs', import.meta.url), 'utf8');
+    await toggle({ enabled: true });
+    const { user } = await client().auth.createUserWithEmailAndPassword(randomUUID() + '@example.test', 'synthetic-password-123');
+    const id = core.id(), start = core.startOf(day);
+    await setDoc(record(owner(user.uid), user.uid, core.id()), manual({ note: 'private', format: '参考書・問題集' }));
+    await setDoc(doc(owner(user.uid), 'users', user.uid, 'studyUsage', id),
+        { day, mutation: id, revision: 1, spans: [start, start + 5000], awake: [] });
+    const url = 'http://127.0.0.1:18080/v1/projects/' + projectId + '/databases/(default)/documents/users/' + user.uid + ':runQuery';
+    let body, reply = [{ readTime: 'empty' }];
+    const api = runInNewContext(code + '\n({queryDays, dailyRow})', { StudyProgressCore: core, UrlFetchApp: {
+        fetch(_, options) {
+            body = options.payload;
+            return { getResponseCode: () => 200, getContentText: () => JSON.stringify(reply) };
+        }
+    } });
+    async function read(name) {
+        const query = () => api.queryDays(url, 'mock', name, day - 6, day);
+        reply = [{ readTime: 'empty' }];
+        query();
+        const response = await fetch(url, { method: 'POST', body, headers: {
+            'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken()
+        } });
+        assert.equal(response.status, 200);
+        reply = await response.json();
+        assert.doesNotMatch(JSON.stringify(reply), /private/);
+        return query();
+    }
+    const result = api.dailyRow(day, await read('studyProgressRecords'), await read('studyUsage'), 'now');
+    assert.equal(result[1], 5);
+    assert.equal(result[5], 60);
+    assert.equal(result[9], 60);
+});
+
+test('app checkpoints finalize once, reject immutable edits and cannot roll back after delayed delivery', async () => {
+    await toggle({ enabled: true });
+    const { auth, db } = client();
+    const { user } = await auth.createUserWithEmailAndPassword(randomUUID() + '@example.test', 'synthetic-password-123');
+    const backend = cloud(db, user.uid);
+    const id = core.id(), sessionId = core.id(), at = core.startOf(day);
+    const row = { ...core.empty(), id, source: 'app', kind: 'reading', day, subject: '世界史',
+        material: '配信通史', genre: '配信', format: '通史', unit: '1', sessionId, startedAt: at, offered: 1 };
+    const snapshot = (revision, seconds, draft = true) => ({
+        type: 'record', id, payload: { ...row, revision, activeMs: seconds * 1000,
+            endedAt: at + seconds * 1000, spans: [at, at + seconds * 1000],
+            ...(draft ? { provisional: true, mutation: core.id() } : { mutation: id }) }
+    });
+    const first = snapshot(1, 50), second = snapshot(2, 100), last = snapshot(3, 110, false);
+    assert.deepEqual((await backend.write(first)).saved, first.payload);
+    assert.deepEqual((await backend.write(second)).saved, second.payload);
+    assert.deepEqual((await backend.write(first)).saved, second.payload);
+    assert.deepEqual((await backend.write(last)).saved, last.payload);
+    assert.deepEqual((await backend.write(second)).saved, last.payload);
+    assert.deepEqual((await backend.list(day, day)).records, [last.payload]);
+    const own = owner(user.uid);
+    await assertFails(updateDoc(record(own, user.uid, id), { provisional: true, revision: 4, mutation: core.id() }));
+    await assertSucceeds(setDoc(record(own, user.uid, core.id()), manual({ format: '世界史通史', spans: [at, at + 60000] })));
+    const guest = env.authenticatedContext(user.uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+    await assertFails(getDocFromServer(progress(guest, user.uid)));
+});
