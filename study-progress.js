@@ -26,7 +26,7 @@
     } catch (_) { /* Recovery can still use the durable draft if available. */ }
     const studyPages = { vocabulary: 'studyPage', qa: 'historyPage', flow: 'flowV2Page', legacy: 'flowPage' };
     let account, view = 'overview', screenOpen = false, pageId, range, cache, edit, editGoal, readNumber = 0, pageSize = 30;
-    let refreshTimer, timer;
+    let refreshTimer, timer, usageTimer, recoveryTimer;
     const totalGoalDraft = new Map();
     const tracker = core.recorder({ checkpoint: (session, rows) => account?.store.checkpoint(session, rows, owner) });
 
@@ -70,7 +70,8 @@
 
     function goalsFor(records, from, to, exact = false) {
         const currentDays = core.ranges(today());
-        const totals = (period, subject) => records.reduce((total, row) => total +
+        const counted = core.credited(records.filter(core.counted));
+        const totals = (period, subject) => counted.reduce((total, row) => total +
             (row.day >= period[0] && row.day <= period[1] && (!subject || row.subject === subject) ? row.activeMs : 0), 0);
         const days = to - from + 1;
         return profile().filter(goal => goal.minutes > 0)
@@ -99,6 +100,7 @@
         field(form, 'date').max = core.dateOf(today());
         field(form, 'date').min = '2000-01-01';
         for (const name of ['subject', 'material', 'note']) field(form, name).value = row?.[name] ?? '';
+        field(form, 'category').value = row?.format ?? 'その他';
         if (row) field(form, 'minutes').value = core.times(row.activeMs);
         if (row?.offered) {
             for (const name of ['offered', 'answered', 'correct']) field(form, name).value = row[name];
@@ -182,17 +184,28 @@
         if (!entries.length) target.append(node('li', '表示期間に学習記録はありません。', 'study-muted'));
     }
 
+    function showUsage() {
+        const usage = account.store.usage(today());
+        element('Usage').textContent = usage
+            ? 'アプリ利用 ' + duration(usage.total) + '（うち無操作 ' + duration(usage.idle) + '）' +
+                (account.usageDay === today() ? '' : ' · 端末の記録')
+            : 'アプリ利用 · 未取得';
+    }
+
     function overview(records) {
         const day = today();
+        showUsage();
+        const daily = core.summarize(records, day, day);
+        const week = core.summarize(records, day - 6, day);
+        element('Totals').replaceChildren(stat('今日合計', daily.total.activeMs),
+            stat('アプリ内', daily.total.app), stat('外部', daily.total.manual));
         const periods = core.ranges(day);
-        const [daily, weekly, monthly] = Object.values(periods).map(([from, to]) => core.summarize(records, from, to).total);
-        element('Totals').replaceChildren(stat('今日', daily.activeMs), stat('今週', weekly.activeMs), stat('今月', monthly.activeMs));
-        const split = element('Split');
-        const meter = node('progress');
-        meter.max = Math.max(1, monthly.activeMs);
-        meter.value = monthly.app;
-        meter.setAttribute('aria-label', '今月の学習時間に占めるアプリ内学習');
-        split.replaceChildren(node('span', `今月  アプリ内 ${duration(monthly.app)} ／ 外部 ${duration(monthly.manual)}`), meter);
+        const periodTotal = ([from, to]) => core.summarize(records, from, to).total;
+        const monthly = periodTotal(periods.month);
+        element('Periods').textContent = '今週 ' + duration(periodTotal(periods.week).activeMs) +
+            ' · 今月 ' + duration(monthly.activeMs) + '（アプリ内 ' + duration(monthly.app) + ' ／ 外部 ' + duration(monthly.manual) + '）';
+        element('Split').replaceChildren(node('h4', '今日の科目別'), bars(daily.subjects),
+            node('h4', '過去7日間 · ' + duration(week.total.activeMs)), bars(week.series, date => date.slice(5).replace('-', '/')));
         const goals = goalsFor(records, day, day, true);
         element('GoalList').replaceChildren(...goals.map(goal => {
             const item = node('li');
@@ -296,7 +309,7 @@
         const report = core.summarize(records, from, to, element('Step').value);
         if (view === 'analysis') analysis(report);
         else {
-            const entries = report.records.sort(byDate);
+            const entries = core.credited(records.filter(row => row.day >= from && row.day <= to)).sort(byDate);
             rows(element('RecordList'), entries.slice(0, pageSize), true);
             element('More').hidden = entries.length <= pageSize;
         }
@@ -311,6 +324,14 @@
             return;
         }
         const request = ++readNumber;
+        const context = account;
+        const day = today();
+        context.usageDay = undefined;
+        void context.store.readUsage(day).then(complete => {
+            if (context !== account || request !== readNumber || !complete) return;
+            context.usageDay = day;
+            if (screenOpen) showUsage();
+        }).catch(() => { /* Retain the explicitly labelled local view. */ });
         const work = account.store.load(ranges);
         syncStatus();
         const result = await work;
@@ -373,6 +394,9 @@
     function attach(db, user) {
         const uid = user && !user.isAnonymous && (user.providerData ?? []).some(item => item.providerId === 'password') ? user.uid : null;
         if (uid && account?.uid === uid) return;
+        clearInterval(usageTimer);
+        clearTimeout(recoveryTimer);
+        account?.usage.foreground(false);
         finish(false);
         account?.store.clearCache();
         account = undefined;
@@ -387,7 +411,7 @@
         element('ExportPreview').hidden = true;
         element('ExportText').value = '';
         for (const id of ['Recent', 'RecordList', 'Subjects', 'Materials', 'Conflicts', 'Scores', 'Accuracy',
-            'GoalList', 'SubjectsList', 'Split', 'Totals', 'Trend', 'Breakdown']) {
+            'GoalList', 'SubjectsList', 'Split', 'Usage', 'Periods', 'Totals', 'Trend', 'Breakdown']) {
             element(id).replaceChildren();
         }
         element('Period').value = 'month';
@@ -402,7 +426,30 @@
         context.store = storage.store({ storage: local('localStorage'), backend, uid, current: () => account === context,
             notify: render });
         account = context;
+        context.usage = core.usageRecorder({
+            checkpoint: context.store.usageCheckpoint,
+            seal(row) {
+                context.store.sealUsage(row);
+                syncSoon();
+            }
+        });
+        context.usage.foreground(visible());
+        let lastDay = today();
+        usageTimer = setInterval(() => {
+            context.usage.foreground(visible());
+            context.usage.tick();
+            if (lastDay !== today()) {
+                lastDay = today();
+                if (screenOpen) { render(); void load(true); }
+                else if (pageId === 'sheetPage') void root.StudyDashboard?.refresh?.();
+            }
+            if (screenOpen && view === 'overview') showUsage();
+        }, core.CAPTURE_INTERVAL);
         context.store.recover(owner);
+        recoveryTimer = setTimeout(() => {
+            context.store.recoverUsage();
+            syncSoon();
+        }, 31_000);
         if (screenOpen) void load(true);
         else syncSoon();
     }
@@ -411,6 +458,7 @@
         pageId = id;
         if (studyPages[tracker.channel()] !== id) finish();
         screenOpen = id === 'progressPage';
+        if (screenOpen) account?.usage.tick();
         if (screenOpen) { render(); void load(); }
         else resetForm();
     }
@@ -431,7 +479,7 @@
             return;
         }
         account.store.save(recordType, { ...core.empty(), id: edit?.id ?? core.id(), source: 'manual', kind: 'manual',
-            day, subject, material, genre: '外部学習', unit: '', format: '外部学習', activeMs: Number(value('minutes')) * 60_000,
+            day, subject, material, genre: '外部学習', unit: '', format: value('category'), activeMs: Number(value('minutes')) * 60_000,
             loggedAt: edit?.loggedAt ?? Date.now(),
             offered, answered, correct, note: core.label(value('note'), 1000) }, false, edit?.revision);
         resetForm();
@@ -551,17 +599,28 @@
         setTimeout(() => URL.revokeObjectURL(href), 30_000);
     });
 
-    function foreground() { tracker.foreground(visible()); }
+    function foreground() {
+        tracker.foreground(visible());
+        account?.usage.foreground(visible());
+    }
+    function background() {
+        tracker.foreground(false);
+        account?.usage.foreground(false);
+        if (account) void account.store.flush();
+    }
     for (const event of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) {
-        document.addEventListener(event, tracker.interact, { capture: true, passive: true });
+        document.addEventListener(event, () => {
+            tracker.interact();
+            account?.usage.interact();
+        }, { capture: true, passive: true });
     }
     document.addEventListener('visibilitychange', foreground);
-    document.addEventListener('freeze', () => tracker.foreground(false));
+    document.addEventListener('freeze', background);
     document.addEventListener('resume', foreground);
-    root.addEventListener('blur', () => tracker.foreground(false));
+    root.addEventListener('blur', background);
     root.addEventListener('focus', () => { foreground(); if (screenOpen) void load(); else syncSoon(); });
     root.addEventListener('pagehide', event => {
-        tracker.foreground(false);
+        background();
         if (!event.persisted) finish(false);
     });
     root.addEventListener('pageshow', () => { foreground(); syncSoon(); });
@@ -583,7 +642,7 @@
         }
         await context.todayLoad;
         if (context !== account) return 0;
-        return context.store.items(recordType).filter(row => !row.deleted && row.day === day).reduce((sum, row) => sum + row.activeMs, 0);
+        return core.summarize(context.store.items(recordType), day, day).total.activeMs;
     }
 
     root.StudyProgress = { attach, page, start, present, finish, todayTime, pause: tracker.pause, grade: tracker.grade };

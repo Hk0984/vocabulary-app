@@ -1,12 +1,8 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
-## 学習管理基盤・正式公開準備（2026-12-13 JST）
+## C-7 画面整理・時間計測・日次実績（2026-12-15 JST）
 
-公開版の教材を保持するビルドとSRSの時刻判定を検証した。通常教材の公開タブ再照合、移行根拠、適用中Rules、実機確認と個別承認が残っている。 [公開候補・照合表・切り戻し](../STUDY_LEARNING_RELEASE_REVIEW.md)
-
-## 学習管理基盤（2026-12-13 JST）
-
-開発ブランチは `codex/study-learning-platform`。固定教材ID、確認済み旧履歴の移行、暗記、SRS、学習トップ、教材・単語検索、ブックマーク、横断学習、端末での中断・再開と再送を実装した。次は旧シートの来歴・本番Rules・公開教材の照合、iPhone実機と実アカウントの確認。 [仕様・照合手順](../STUDY_LEARNING_PLATFORM.md)・[試験・状態](STATUS.md)
+main ab4b2e0（#17）起点の feat/ui-simplification-study-tracking。前回の学習基盤は公開済み（#16、ビルド 90cb16a943112ea9b522）。以前の公開準備・移行作業は再実行しない。今回分は未公開。次は [実機と認証、Rules差分、日次設定](../STUDY_DAILY.md) と [画面比較](../study-ui-review/README.md) の確認。公開、Rules適用、マージは別承認。試験結果は [STATUS](STATUS.md) を参照。
 
 ## C-6 本番導入前の最終確認（2026-12-03 JST）
 

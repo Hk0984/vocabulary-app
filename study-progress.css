@@ -29,7 +29,7 @@
 .learning-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: .6rem 0; }
 .learning-totals > div { min-width: 0; padding: .6rem; border-left: var(--study-line); }
 .learning-totals > div:first-child { border-left: 0; }
-.learning-totals dt, .learning-split { color: var(--muted); font-size: .88rem; }
+.learning-totals dt { color: var(--muted); font-size: .88rem; }
 .learning-totals dd { margin: .1rem 0 0; font-size: clamp(1.05rem, 4vw, 1.4rem); font-weight: 650; overflow-wrap: anywhere; }
 .learning-dashboard progress {
     width: 100%; height: .55rem; display: block; margin: .4rem 0; border: 0; border-radius: .5rem;
@@ -53,6 +53,7 @@
 #learningAdd, .learning-dashboard form button[type="submit"], #learningApply { background: var(--study-accent); color: var(--study-accent-text); }
 #learningGoalForm > button { grid-column: 1 / -1; }
 @media (max-width: 450px) {
+    .learning-totals > div { padding-inline: .25rem; }
     .learning-fields { grid-template-columns: minmax(0, 1fr); }
     .learning-fields > button { width: 100%; }
     #learningAdd { padding-inline: .55rem; }

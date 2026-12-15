@@ -36,6 +36,105 @@
     const times = ms => Math.round(ms / 60_000 * 10) / 10;
     const vocabulary = genre => /^英/.test(genre) ? '英語' : /古文|漢文|現代文|国語/.test(genre) ? '国語' : 'その他';
 
+    // Flat [start, end, ...] pairs work in Firestore (nested arrays do not).
+    function extend(spans, start, end) {
+        if (end <= start) return;
+        if (spans.at(-1) === start) spans[spans.length - 1] = end;
+        else spans.push(start, end);
+    }
+
+    function usageRecorder({ wall = Date.now, monotonic = () => performance.now(), checkpoint, seal }) {
+        let cursor, at, touched, row;
+        function flush() {
+            if (row) seal(row);
+            row = undefined;
+        }
+        function sample() {
+            const now = Math.floor(monotonic()), time = wall(), gap = now - cursor;
+            if (gap >= 0 && gap <= MAX_SAMPLE_GAP && Math.abs(time - at - gap) <= CAPTURE_INTERVAL) {
+                const awakeUntil = at + touched + IDLE - cursor;
+                const end = time;
+                while (at < end) {
+                    const day = dayOf(at);
+                    const stop = Math.min(end, startOf(day + 1));
+                    row ??= { id: id(), day, spans: [], awake: [] };
+                    extend(row.spans, at, stop);
+                    extend(row.awake, at, Math.min(stop, awakeUntil));
+                    at = stop;
+                    if (dayOf(stop) !== day || stop - row.spans[0] >= 300_000 || row.awake.length >= 1900) flush();
+                }
+            } else flush();
+            at = time;
+            cursor = now;
+        }
+        function tick() {
+            if (cursor === undefined) return;
+            sample();
+            if (row) checkpoint(row);
+        }
+        function foreground(visible) {
+            if (visible === (cursor !== undefined)) return;
+            if (visible) {
+                touched = cursor = Math.floor(monotonic());
+                at = wall();
+            } else {
+                tick();
+                flush();
+                cursor = undefined;
+            }
+        }
+        return { foreground, tick, interact() {
+            if (cursor !== undefined) { sample(); touched = cursor; }
+        } };
+    }
+
+    function intervals(rows, field, day) {
+        const list = [];
+        for (const row of rows) {
+            const spans = row[field];
+            if (row.day !== day || !Array.isArray(spans)) continue;
+            for (let i = 0; i + 1 < spans.length; i += 2) {
+                const start = spans[i], end = spans[i + 1];
+                if (Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+                    start >= startOf(day) && end <= startOf(day + 1) && start < end) list.push({ start, end, row });
+            }
+        }
+        return list.sort((a, b) => a.start - b.start || String(a.row.id).localeCompare(String(b.row.id)));
+    }
+
+    // Attribute concurrent seconds once to the interval starting first. Never discard scores.
+    function union(list, credit) {
+        let until = 0, total = 0;
+        for (const { start, end, row } of list) {
+            const elapsed = Math.max(0, end - Math.max(start, until));
+            if (credit) credit(row, elapsed);
+            total += elapsed;
+            until = Math.max(until, end);
+        }
+        return total;
+    }
+
+    function usageTotal(rows, day) {
+        const total = union(intervals(rows, 'spans', day));
+        if (!total) return null;
+        return { total, idle: Math.max(0, total - union(intervals(rows, 'awake', day))) };
+    }
+
+    function credited(records) {
+        const days = new Map();
+        const result = records.map(row => {
+            if (row.source !== 'app' || !Array.isArray(row.spans)) return row;
+            if (!days.has(row.day)) days.set(row.day, []);
+            const copy = { ...row, activeMs: 0 };
+            days.get(row.day).push(copy);
+            return copy;
+        });
+        for (const [day, rows] of days) {
+            union(intervals(rows, 'spans', day), (row, ms) => { row.activeMs += ms; });
+        }
+        return result;
+    }
+
     function recorder({ wall = Date.now, monotonic = () => performance.now(), newId = id, checkpoint = () => {} } = {}) {
         let run, current, cursor, wallAt, touched, active;
         const groups = new Map();
@@ -63,6 +162,7 @@
                 const day = dayOf(at);
                 const elapsed = Math.min(remaining, startOf(day + 1) - at);
                 const row = bucket(current.meta, day, at);
+                extend(row.spans ??= [], at, at + elapsed);
                 row.activeMs += elapsed;
                 at += elapsed;
                 row.endedAt = Math.max(at, row.endedAt);
@@ -155,8 +255,10 @@
         return { today: [today, today], week: [monday(today), today], month: [month(today), today] };
     }
 
+    const counted = row => !row.deleted && row.format !== '学校通常授業（集計外）';
+
     function summarize(records, from, to, step = 'day') {
-        const inRange = records.filter(row => !row.deleted && row.day >= from && row.day <= to);
+        const inRange = credited(records.filter(row => counted(row) && row.day >= from && row.day <= to));
         const total = { app: 0, manual: 0, activeMs: 0 };
         const bySubject = new Map(), byMaterial = new Map(), byGenre = new Map(), byKind = new Map(), series = new Map();
         const period = step === 'week' ? monday : step === 'month' ? month : day => day;
@@ -229,7 +331,7 @@
                 summary[axis] = summary[axis].map(([name, row]) => [name, { ...row, minutes: times(row.activeMs),
                     kinds: Object.fromEntries(Object.entries(row.kinds).map(([kind, data]) => [kind, { ...data, ...percentages(data) }])) }]);
             }
-            const contents = records.map(({ mutation, revision, id, ...row }) => ({ ...row, date: dateOf(row.day),
+            const contents = records.map(({ mutation, revision, id, spans, ...row }) => ({ ...row, date: dateOf(row.day),
                 minutes: times(row.activeMs), ...percentages(row) }));
             return JSON.stringify({ timezone: 'Asia/Tokyo', ...summary, goals, records: contents }, null, 2);
         }
@@ -288,5 +390,5 @@
     }
 
     root.StudyProgressCore = { DAY, IDLE, CAPTURE_INTERVAL, subjects, kinds, dayOf, dateOf, startOf, monday, month, parseDay, label, id, empty,
-        times, vocabulary, recorder, ranges, summarize, goalProgress, formatAccuracy, outcomeText, exportReport };
+        times, vocabulary, usageRecorder, usageTotal, counted, credited, recorder, ranges, summarize, goalProgress, formatAccuracy, outcomeText, exportReport };
 })(globalThis);

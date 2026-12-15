@@ -23,7 +23,7 @@ class MemoryStorage {
 }
 
 function fakeCloud() {
-    const db = { record: new Map(), goal: new Map() };
+    const db = { record: new Map(), goal: new Map(), usage: new Map() };
     const fixture = {
         allowed: true,
         loseAck: false,
@@ -41,9 +41,9 @@ function fakeCloud() {
             return { saved: payload };
         },
         async goals() { return [...db.goal.values()].filter(row => !row.deleted); },
-        async list(from, to) {
+        async list(from, to, type = 'record') {
             fixture.listReads++;
-            return { records: [...db.record.values()].filter(row => row.day >= from && row.day <= to), partial: false };
+            return { records: [...db[type].values()].filter(row => row.day >= from && row.day <= to), partial: false };
         }
     };
     return fixture;
@@ -285,4 +285,111 @@ test('Rules verification accepts Windows line endings and rejects permission dif
     const windows = '\ufeff' + base.trimEnd().replaceAll('\n', '\r\n');
     assert.equal(await buildStudyProgressRules(windows), await buildStudyProgressRules(base));
     await assert.rejects(buildStudyProgressRules(base.replace('request.auth != null', 'true')), /do not match/);
+});
+
+test('foreground across JST midnight, active versus idle, suspend, resume and logout', () => {
+    const rows = [];
+    let elapsed = 0;
+    const clock = core.usageRecorder({ wall: () => core.startOf(day) - 5000 + elapsed, monotonic: () => elapsed,
+        checkpoint() {}, seal: row => rows.push(row) });
+    const step = ms => { elapsed += ms; clock.tick(); };
+    clock.foreground(true);
+    for (let i = 0; i < 10; i++) step(10000);
+    clock.interact();
+    step(5000);
+    clock.foreground(false);
+    step(10000);
+    clock.foreground(true);
+    step(3600000);
+    clock.interact();
+    step(10000);
+    clock.foreground(false);
+    step(10000);
+    assert.deepEqual(core.usageTotal(rows, day - 1), { total: 5000, idle: 0 });
+    assert.deepEqual(core.usageTotal(rows, day), { total: 110000, idle: 10000 });
+    assert.equal(core.usageTotal(rows, day + 1), null);
+    assert.deepEqual(core.usageTotal([...rows, ...rows], day), core.usageTotal(rows, day));
+    assert.equal(core.summarize([], day, day).total.activeMs, 0);
+});
+
+test('offline checkpoints batch after five minutes, survive reload and retry a lost acknowledgement', async () => {
+    const storage = new MemoryStorage(), backend = fakeCloud();
+    let elapsed = 0, online = false;
+    const now = () => core.startOf(day) + elapsed;
+    const open = () => store({ uid: 'usage', storage, backend, online: () => online, now });
+    const a = open();
+    const clock = core.usageRecorder({ wall: now, monotonic: () => elapsed, checkpoint: a.usageCheckpoint, seal: a.sealUsage });
+    clock.foreground(true);
+    for (let i = 0; i < 31; i++) { elapsed += 10000; clock.tick(); }
+    assert.equal(a.status().pending, 1);
+    await a.flush();
+    assert.equal(backend.savedWrites, 0);
+    elapsed += 31000;
+    const b = open();
+    b.recover('new');
+    assert.equal(b.status().pending, 2);
+    online = true;
+    backend.loseAck = true;
+    await b.flush();
+    backend.loseAck = false;
+    await b.flush();
+    assert.equal(backend.savedWrites, 2);
+    assert.equal(b.status().pending, 0);
+    assert.deepEqual(b.usage(day), { total: 310000, idle: 220000 });
+    assert.equal(b.items('record').length, 0);
+    assert.equal(store({ storage, uid: 'other' }).usage(day), null);
+    b.clearCache();
+    assert.equal(b.usage(day), null);
+    await b.readUsage(day);
+    assert.equal(b.usage(day).total, 310000);
+});
+
+test('overlapping study spans count once without dropping answers or changing legacy rows', () => {
+    const start = core.startOf(day);
+    const a = raw({ source: 'app', kind: 'quiz', answered: 1, correct: 1, activeMs: 10000, spans: [start, start + 10000] });
+    const b = { ...a, id: 'b', spans: [start + 5000, start + 15000] };
+    const records = [b, a, raw({ source: 'app', kind: 'quiz', activeMs: 500 }), raw({ format: '学校通常授業（集計外）' })];
+    const report = core.summarize(records, day, day);
+    assert.equal(report.total.activeMs, 15500);
+    assert.equal(report.subjects[0][1].kinds.quiz.answered, 2);
+    assert.equal(JSON.parse(core.exportReport(report, [], 'json')).total.activeMs, 15500);
+    assert.equal(b.activeMs, 10000);
+});
+
+test('private sheet refresh replaces dates after errors, edits, late arrivals and deletions, distinguishes missing from zero', async () => {
+    const { runInNewContext } = await import('node:vm');
+    const code = await readFile(new URL('../integrations/daily/Daily.gs', import.meta.url), 'utf8');
+    const api = runInNewContext(code + '\n({columns, updateDays, queryDays})', { StudyProgressCore: core });
+    const data = [api.columns];
+    const sheet = { getDataRange: () => ({ getDisplayValues: () => data.slice() }), getMaxRows: () => 1000,
+        getLastRow: () => data.length, getRange: n => ({ setNumberFormat() {}, setValues: ([values]) => { data[n - 1] = values; } }) };
+    const start = core.startOf(day);
+    const usage = [{ day, spans: [start, start + 180000], awake: [start, start + 90000] }];
+    const rows = [];
+    const update = () => api.updateDays(sheet, day, day + 1, name => name === 'studyUsage' ? usage : rows, 'now');
+    update();
+    assert.equal(data[1][9], 0);
+    assert.equal(data[2][9], '');
+    assert.equal(data[2][13], '未取得');
+    rows.push(raw({ format: '塾' }), raw({ format: '世界史通史' }), raw({ format: '参考書・問題集' }),
+        raw({ format: '学校通常授業（集計外）' }), raw({ source: 'app', kind: 'reading', activeMs: 30000 }));
+    update();
+    assert.deepEqual(Array.from(data[1].slice(1, 8)), [180, 90, 30, 1800, 1800, 1800, 0]);
+    assert.equal(data[1][9], 5430);
+    assert.equal(data[1][14], 30);
+    assert.throws(() => api.updateDays(sheet, day, day, name => {
+        if (name === 'studyUsage') throw Error('offline');
+        return [];
+    }, 'failed'));
+    assert.equal(data[1][9], 5430);
+    rows[0].activeMs = 60000;
+    rows[1].deleted = true;
+    rows[2].day++;
+    update();
+    update();
+    assert.equal(data.length, 3);
+    assert.equal(data[1][9], 90);
+    assert.equal(data[2][9], 1800);
+    assert.equal(data[2][1], '');
+    assert.equal(data[2][9], core.summarize(rows, day + 1, day + 1).total.activeMs / 1000);
 });

@@ -6,7 +6,7 @@
 
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7fa">
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12171f">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#333333">
 
     <title>単語学習</title>
 
@@ -186,15 +186,18 @@
                 <h3>中断中の学習</h3>
                 <div id="studyResumeRows"></div>
             </section>
-            <div class="study-catalog-controls">
-                <label>教材を検索 <input id="studyMaterialSearch" type="search" autocomplete="off"></label>
-                <label>教科 <select id="studySubjectFilter"><option value="">すべて</option><option>英語</option><option>国語</option><option>数学</option><option>世界史</option><option>理科</option><option>その他</option></select></label>
-                <label>並べ替え <select id="studyMaterialSort"><option value="sheet">シート順</option><option value="name">名前順</option><option value="count">問題数順</option><option value="due">復習数順</option></select></label>
-            </div>
-            <div class="study-paired">
-                <button id="studyBrowseAll" type="button" class="study-link">単語・熟語を探す</button>
-                <button id="studyRefreshMaterials" type="button" class="study-link">教材一覧を更新</button>
-            </div>
+            <details class="study-details" id="catalogTools">
+                <summary>教材の検索・絞り込み・更新</summary>
+                <div class="study-catalog-controls">
+                    <label>教材を検索 <input id="studyMaterialSearch" type="search" autocomplete="off"></label>
+                    <label>教科 <select id="studySubjectFilter"><option value="">すべて</option><option>英語</option><option>国語</option><option>数学</option><option>世界史</option><option>理科</option><option>その他</option></select></label>
+                    <label>並べ替え <select id="studyMaterialSort"><option value="sheet">シート順</option><option value="name">名前順</option><option value="count">問題数順</option><option value="due">復習数順</option></select></label>
+                </div>
+                <div class="study-paired">
+                    <button id="studyBrowseAll" type="button" class="study-link">単語・熟語を探す</button>
+                    <button id="studyRefreshMaterials" type="button" class="study-link">教材一覧を更新</button>
+                </div>
+            </details>
             <button id="studyAcross" type="button" hidden></button>
             <div id="sheetList" class="study-list"><p>教材を読み込んでいます…</p></div>
         </div>
@@ -229,80 +232,6 @@
                 <h2 id="settingsGenre">学習設定</h2>
             </div>
             <p id="materialIssues" role="status"></p>
-
-            <div class="setting-section">
-
-                <h3>出題対象</h3>
-
-                <div class="setting-options">
-
-                    <button
-                        class="setting-option selected"
-                        data-setting="mode"
-                        data-value="normal"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>通常学習</strong>
-                        <span>すべての単語から出題</span>
-                    </button>
-
-                    <button
-                        class="setting-option"
-                        data-setting="mode"
-                        data-value="weak"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>苦手単語</strong>
-                        <span>誤答率41%以上の単語</span>
-                    </button>
-
-                    <button
-                        class="setting-option"
-                        data-setting="mode"
-                        data-value="unlearned"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>未学習単語</strong>
-                        <span>まだ回答したことのない単語</span>
-                    </button>
-
-                    <button class="setting-option" data-setting="mode" data-value="memorizing" onclick="selectSetting(this)">暗記中</button>
-                    <button class="setting-option" data-setting="mode" data-value="bookmarked" onclick="selectSetting(this)">ブックマーク</button>
-                    <button class="setting-option" data-setting="mode" data-value="due" onclick="selectSetting(this)">復習期限到達</button>
-                    <button class="setting-option" data-setting="mode" data-value="recommended" onclick="selectSetting(this)">おすすめ復習</button>
-                    <button
-                        class="setting-option"
-                        data-setting="mode"
-                        data-value="incorrect"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>間違えた単語</strong>
-                        <span>1回でも間違えたことのある単語</span>
-                    </button>
-
-                </div>
-
-            </div>
-
-
-            <details id="reviewLimits" class="setting-section study-details" hidden>
-                <summary>復習の出題数</summary>
-                <label>新規問題／日 <input id="reviewNewLimit" type="number" min="0" max="200" value="20" onchange="saveReviewLimits()"></label>
-                <label>復習問題／回 <input id="reviewSessionLimit" type="number" min="0" max="200" value="30" onchange="saveReviewLimits()"></label>
-            </details>
-            <section id="historyFilters" class="setting-section history-filter-panel" hidden>
-                <fieldset class="study-field">
-                    <legend>出題範囲</legend>
-                    <label class="study-check"><input type="radio" name="historyScope" value="all" checked>全範囲</label>
-                    <label class="study-check"><input type="radio" name="historyScope" value="areas">地域から選択</label>
-                    <label class="study-check"><input type="radio" name="historyScope" value="periods">時代から選択</label>
-                    <label class="study-check study-muted"><input type="radio" disabled>単元から選択（分類データなし）</label>
-                </fieldset>
-                <div id="historyFilterOptions"></div>
-                <h3>出題順</h3>
-                <select id="historyOrder" class="study-source"><option value="random">ランダム</option><option value="registered">登録順</option></select>
-                <div class="study-segments" data-study-select="historyOrder"></div>
-            </section>
 
             <div id="vocabularyActivity" class="setting-section">
                 <h3>学習形式</h3>
@@ -339,90 +268,6 @@
                         <strong id="backToFrontLabel">
                             裏面 → 表面
                         </strong>
-                    </button>
-
-                </div>
-
-            </div>
-
-
-            <div id="vocabularyRange" class="setting-section">
-    <h3>出題範囲</h3>
-
-    <div class="setting-options">
-        <button
-            class="setting-option selected"
-            data-setting="rangeMode"
-            data-value="all"
-            onclick="selectSetting(this)"
-        >
-            <strong>全範囲</strong>
-            <span>すべてのIDから出題</span>
-        </button>
-
-        <button
-            class="setting-option"
-            data-setting="rangeMode"
-            data-value="id"
-            onclick="selectSetting(this)"
-        >
-            <strong>ID指定</strong>
-            <span>指定したIDの範囲から出題</span>
-        </button>
-    </div>
-
-    <div
-        id="idRangeInputs"
-        class="id-range-inputs"
-        style="display: none;"
-    >
-        <label for="startIdInput">開始ID</label>
-
-        <input
-            id="startIdInput"
-            type="number"
-            inputmode="numeric"
-            placeholder="例：1200"
-            oninput="updateBeginStudyButton()"
-        >
-
-        <span>～</span>
-
-        <label for="endIdInput">終了ID</label>
-
-        <input
-            id="endIdInput"
-            type="number"
-            inputmode="numeric"
-            placeholder="例：1300"
-            oninput="updateBeginStudyButton()"
-        >
-    </div>
-</div>
-
-
-            <div id="vocabularyMeaning" class="setting-section">
-
-                <h3>意味の表示</h3>
-
-                <div class="setting-options horizontal">
-
-                    <button
-                        class="setting-option selected"
-                        data-setting="meaningDisplay"
-                        data-value="normal"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>通常版</strong>
-                    </button>
-
-                    <button
-                        class="setting-option"
-                        data-setting="meaningDisplay"
-                        data-value="hard"
-                        onclick="selectSetting(this)"
-                    >
-                        <strong>高難易度版</strong>
                     </button>
 
                 </div>
@@ -486,6 +331,167 @@
             </div>
 
 
+            <details id="studyAdvanced" class="study-details">
+                <summary>詳細設定 <span id="studyConditions" class="study-muted"></span></summary>
+                <div class="setting-section">
+
+                    <h3>出題対象</h3>
+
+                    <div class="setting-options">
+
+                        <button
+                            class="setting-option selected"
+                            data-setting="mode"
+                            data-value="normal"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>通常学習</strong>
+                            <span>すべての単語から出題</span>
+                        </button>
+
+                        <button
+                            class="setting-option"
+                            data-setting="mode"
+                            data-value="weak"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>苦手単語</strong>
+                            <span>誤答率41%以上の単語</span>
+                        </button>
+
+                        <button
+                            class="setting-option"
+                            data-setting="mode"
+                            data-value="unlearned"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>未学習単語</strong>
+                            <span>まだ回答したことのない単語</span>
+                        </button>
+
+                        <button class="setting-option" data-setting="mode" data-value="memorizing" onclick="selectSetting(this)">暗記中</button>
+                        <button class="setting-option" data-setting="mode" data-value="bookmarked" onclick="selectSetting(this)">ブックマーク</button>
+                        <button class="setting-option" data-setting="mode" data-value="due" onclick="selectSetting(this)">復習期限到達</button>
+                        <button class="setting-option" data-setting="mode" data-value="recommended" onclick="selectSetting(this)">おすすめ復習</button>
+                        <button
+                            class="setting-option"
+                            data-setting="mode"
+                            data-value="incorrect"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>間違えた単語</strong>
+                            <span>1回でも間違えたことのある単語</span>
+                        </button>
+
+                    </div>
+
+                </div>
+
+
+                <details id="reviewLimits" class="setting-section study-details" hidden>
+                    <summary>復習の出題数</summary>
+                    <label>新規問題／日 <input id="reviewNewLimit" type="number" min="0" max="200" value="20" onchange="saveReviewLimits()"></label>
+                    <label>復習問題／回 <input id="reviewSessionLimit" type="number" min="0" max="200" value="30" onchange="saveReviewLimits()"></label>
+                </details>
+                <section id="historyFilters" class="setting-section history-filter-panel" hidden>
+                    <fieldset class="study-field">
+                        <legend>出題範囲</legend>
+                        <label class="study-check"><input type="radio" name="historyScope" value="all" checked>全範囲</label>
+                        <label class="study-check"><input type="radio" name="historyScope" value="areas">地域から選択</label>
+                        <label class="study-check"><input type="radio" name="historyScope" value="periods">時代から選択</label>
+                        <label class="study-check study-muted"><input type="radio" disabled>単元から選択（分類データなし）</label>
+                    </fieldset>
+                    <div id="historyFilterOptions"></div>
+                    <h3>出題順</h3>
+                    <select id="historyOrder" class="study-source"><option value="random">ランダム</option><option value="registered">登録順</option></select>
+                    <div class="study-segments" data-study-select="historyOrder"></div>
+                </section>
+
+                <div id="vocabularyRange" class="setting-section">
+        <h3>出題範囲</h3>
+
+        <div class="setting-options">
+            <button
+                class="setting-option selected"
+                data-setting="rangeMode"
+                data-value="all"
+                onclick="selectSetting(this)"
+            >
+                <strong>全範囲</strong>
+                <span>すべてのIDから出題</span>
+            </button>
+
+            <button
+                class="setting-option"
+                data-setting="rangeMode"
+                data-value="id"
+                onclick="selectSetting(this)"
+            >
+                <strong>ID指定</strong>
+                <span>指定したIDの範囲から出題</span>
+            </button>
+        </div>
+
+        <div
+            id="idRangeInputs"
+            class="id-range-inputs"
+            style="display: none;"
+        >
+            <label for="startIdInput">開始ID</label>
+
+            <input
+                id="startIdInput"
+                type="number"
+                inputmode="numeric"
+                placeholder="例：1200"
+                oninput="updateBeginStudyButton()"
+            >
+
+            <span>～</span>
+
+            <label for="endIdInput">終了ID</label>
+
+            <input
+                id="endIdInput"
+                type="number"
+                inputmode="numeric"
+                placeholder="例：1300"
+                oninput="updateBeginStudyButton()"
+            >
+        </div>
+    </div>
+
+
+                <div id="vocabularyMeaning" class="setting-section">
+
+                    <h3>意味の表示</h3>
+
+                    <div class="setting-options horizontal">
+
+                        <button
+                            class="setting-option selected"
+                            data-setting="meaningDisplay"
+                            data-value="normal"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>通常版</strong>
+                        </button>
+
+                        <button
+                            class="setting-option"
+                            data-setting="meaningDisplay"
+                            data-value="hard"
+                            onclick="selectSetting(this)"
+                        >
+                            <strong>高難易度版</strong>
+                        </button>
+
+                    </div>
+
+                </div>
+
+
+            </details>
             <div
                 id="settingsMessage"
                 class="settings-message"
@@ -539,7 +545,7 @@
                 <div id="memoryDock" hidden>
                     <button id="memoryReveal" class="study-next secondary-button" type="button" onclick="toggleMemoryAnswer()" aria-expanded="false" aria-controls="memoryBack">答えを表示</button>
                     <div class="study-paired">
-                        <button id="memoryAgain" class="study-next secondary-button" type="button" onclick="assessMemory(false)" disabled>まだ覚えていない</button>
+                        <button id="memoryAgain" class="study-next secondary-button" type="button" onclick="assessMemory(false)" disabled>覚えていない</button>
                         <button id="memoryKnown" class="study-next" type="button" onclick="assessMemory(true)" disabled>覚えている</button>
                     </div>
                 </div>
@@ -595,6 +601,13 @@
                     <h3 id="learningEntryTitle">外部学習を記録</h3>
                     <button type="button" id="learningReuse" class="study-link" hidden>前回の科目・教材を使う</button>
                     <div class="learning-fields">
+                        <label class="learning-wide">実績の区分（予定は入力しない）
+                            <select name="category">
+                                <option>塾</option><option>参考書・問題集</option><option>世界史通史</option>
+                                <option selected>その他</option><option>学校通常授業（集計外）</option>
+                                <option value="外部学習" hidden>未分類（旧記録）</option>
+                            </select>
+                        </label>
                         <label>学習日 <input name="date" type="date" required></label>
                         <label>学習時間（分） <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" required></label>
                         <label>科目 <input name="subject" list="learningSubjects" maxlength="40" required></label>
@@ -628,12 +641,14 @@
                 </div>
                 <section id="learningOverview" aria-label="概要">
                     <dl id="learningTotals" class="learning-totals"></dl>
-                    <div id="learningSplit" class="learning-split"></div>
+                    <p id="learningUsage" class="study-muted"></p>
+                    <div id="learningSplit"></div>
+                    <p id="learningPeriods" class="study-muted"></p>
                     <div class="learning-section">
-                        <div class="learning-toolbar"><h3>目標</h3></div>
-                        <ul id="learningGoalList" class="learning-list"></ul>
+
                         <details id="learningGoalEditor" class="study-details">
                             <summary>目標・科目を編集</summary>
+                            <ul id="learningGoalList" class="learning-list"></ul>
                             <form id="learningGoalForm" class="learning-fields">
                                 <label>1日（分） <input name="daily" type="number" min="0" max="1440" required></label>
                                 <label>1週間（分） <input name="weekly" type="number" min="0" max="10080" required></label>

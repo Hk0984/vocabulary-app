@@ -670,7 +670,7 @@ test('touch selects mixed blanks, moves a shared word, grades partial credit, an
 
 test('402 × 874 dark layout keeps all controls reachable and restores settings after reload', async () => {
     await openMing(402, 874, 'dark');
-    assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), 'rgb(18, 23, 31)');
+    assert.equal(await evaluate('getComputedStyle(document.body).backgroundColor'), 'rgb(51, 51, 51)');
     assert.equal(await noOverflow(), true);
     await click('#flowV2Start');
     await waitFor(visible(blank('policy_summary')), 'The mixed exercise did not load');
@@ -1004,9 +1004,14 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
     await open(390, 844, 'light', '?study-ui');
     await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Dynamic vocabulary genre is missing');
     await screenshot('study-top-390');
+    await click('#catalogTools summary');
+    assert.ok(await evaluate(visible('#studyMaterialSearch')));
+    await click('#catalogTools summary');
     await click('[data-study-genre="英単語・熟語"]');
     await waitFor(enabled('#beginStudyButton'), 'Vocabulary settings did not load');
     await click('#settingsPage [data-setting=count][data-value="20"]');
+    assert.ok(await evaluate('!document.getElementById("studyAdvanced").open'));
+    assert.match(await content('#studyConditions'), /全範囲/);
     await screenshot('vocabulary-settings-390', true);
     await click('#beginStudyButton');
     await waitFor(visible('#choices button'), 'Vocabulary questions did not render');
@@ -1104,6 +1109,7 @@ test('scheduled vocabulary review prioritizes overdue and today, respects limits
         await recordAnswer(selectedGenreWords[2], true, selectedSheet, 'frontToBack', today - 1000);
         return true;
     })()`);
+    await click('#studyAdvanced > summary');
     await click('[data-setting=mode][data-value=recommended]');
     await evaluate(`(() => {
         document.getElementById('reviewNewLimit').value = '0';
@@ -1178,6 +1184,7 @@ test('search, bookmarks and cross-material study keep equal IDs separate and res
     await click('#materialBrowserBack');
     await click(english);
     await waitFor(enabled('#beginStudyButton'), 'Bookmarked genre could not open');
+    await click('#studyAdvanced > summary');
     await click('[data-setting=mode][data-value=bookmarked]');
     await click('[data-setting=activity][data-value=memory]');
     await click('#beginStudyButton');
@@ -1722,4 +1729,30 @@ test('learning dashboard records external and app study, restores the outbox and
     await click(progress);
     await waitFor(`${node('#learningRecent')}.textContent.includes('学習記録はありません')`, 'The other account saw previous records');
     assert.doesNotMatch(await content('#learningTotals'), /70分/);
+});
+
+test('small dark screen keeps the study palette, usage and account boundaries', async () => {
+    await open(320, 640, 'dark', '?learning-dashboard');
+    await click(home);
+    await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'Missing deck');
+    assert.ok(await noOverflow());
+    await screenshot('top-dark-320');
+    await click('[data-study-genre="英単語・熟語"]');
+    await waitFor(enabled('#beginStudyButton'), 'Missing settings');
+    assert.ok(await noOverflow());
+    await screenshot('settings-dark-320');
+    await click('#beginStudyButton');
+    await waitFor(visible('#choices button'), 'Missing choices');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#choices button')).backgroundColor"), 'rgb(85, 85, 85)');
+    assert.ok(await noOverflow());
+    await screenshot('quiz-dark-320');
+    await click('#choices button');
+    await click('#studyPage .study-toolbar button:first-child');
+    await evaluate("dispatchEvent(new Event('blur'));dispatchEvent(new Event('focus'))");
+    await click(progress);
+    await waitFor(`${node('#learningUsage')}.textContent.includes('無操作')`, 'No foreground usage recorded');
+    assert.ok(await noOverflow());
+    await screenshot('progress-dark-320');
+    await evaluate("learningAccount(null)");
+    assert.equal(await content('#learningUsage'), '');
 });

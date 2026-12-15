@@ -140,7 +140,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     updateRangeUI();
     updateBeginStudyButton();
-    document.getElementById("settingsPage")?.addEventListener?.("change", saveStudySettings);
+    document.getElementById("settingsPage")?.addEventListener?.("change", () => {
+        saveStudySettings();
+        updateBeginStudyButton();
+    });
     window.addEventListener?.('online', () => { workspaceRetryDelay = 5000; void flushStudyActions(); });
 });
 
@@ -1216,6 +1219,25 @@ function updateRangeUI() {
 // ============================================================
 
 function updateBeginStudyButton() {
+    const conditions = document.getElementById('studyConditions');
+    if (conditions && document.querySelector) {
+        const names = [];
+        for (const option of document.querySelectorAll('#studyAdvanced .setting-option')) {
+            const selected = option.classList.contains('selected');
+            if (selected && !option.closest('[hidden]')) {
+                names.push((option.querySelector('strong') || option).textContent.trim());
+            }
+        }
+        if (selectedSheet === 'history_questions') {
+            const scope = document.querySelector('[name=historyScope]:checked');
+            names.push(scope?.parentElement.textContent.trim(), document.getElementById('historyOrder').selectedOptions[0]?.text);
+            const filters = [...document.querySelectorAll('#historyFilterOptions input:checked')];
+            if (filters.length) names.push(filters.length + '件選択');
+        } else if (studySettings.rangeMode === 'id') {
+            names.push(['startIdInput', 'endIdInput'].map(id => document.getElementById(id).value || '未指定').join('〜'));
+        }
+        conditions.textContent = names.filter(Boolean).join(' · ');
+    }
     if (selectedSheet === 'history_questions') {
         const button = document.getElementById('beginStudyButton');
         if (button) button.disabled = !historyCandidates().length;

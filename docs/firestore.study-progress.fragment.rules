@@ -49,7 +49,8 @@
     function studyApp(d, recordId) {
       return d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
           'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect',
-          'sessionId', 'startedAt', 'endedAt', 'materialId', 'confirmed'])
+          'sessionId', 'startedAt', 'endedAt', 'materialId', 'confirmed', 'spans'])
+        && (!('spans' in d) || (d.spans is list && d.spans.size() <= 20000 && d.spans.size() % 2 == 0))
         && (!d.keys().hasAny(['materialId']) || (d.kind in ['quiz', 'memory']
           && studyText(d.materialId, 12, 120) && d.materialId.matches('vocab[.]v1[.][A-Za-z0-9_-]+[.][0-9]+')))
         && (d.kind == 'memory' || !d.keys().hasAny(['confirmed']))
@@ -71,7 +72,7 @@
           && d.deleted == true && studyVersion(d) && studyDay(d.day))
         || (d.keys().hasOnly(['revision', 'mutation', 'day', 'source', 'kind', 'subject', 'material', 'genre', 'unit',
             'format', 'activeMs', 'offered', 'answered', 'correct', 'originals', 'slotOffered', 'slots', 'slotCorrect', 'note', 'loggedAt'])
-          && studyCommon(d) && d.kind == 'manual' && d.genre == '外部学習' && d.unit == '' && d.format == '外部学習'
+          && studyCommon(d) && d.kind == 'manual' && d.genre == '外部学習' && d.unit == '' && d.format in ['外部学習', '塾', '参考書・問題集', '世界史通史', 'その他', '学校通常授業（集計外）']
           && studyCount(d.activeMs, 60000, 86400000) && d.activeMs % 60000 == 0
           && d.originals == 0 && d.slotOffered == 0 && studyText(d.note, 0, 1000)
           && studyCount(d.loggedAt, 946684800000, 7258118400000)));
@@ -86,6 +87,21 @@
             || (d.scope == 'weekly' && goalId == 'weekly' && d.name == '' && studyCount(d.minutes, 0, 10080))
             || (d.scope == 'subject' && studyToken(goalId) && studyText(d.name, 1, 40)
                && studyCount(d.minutes, 0, 10080)))));
+    }
+
+    function usageBatch(d, id) {
+      return d.keys().hasOnly(['day', 'spans', 'awake', 'revision', 'mutation'])
+        && studyDay(d.day) && d.revision == 1 && d.mutation == id && studyToken(id)
+        && d.spans is list && d.spans.size() >= 2 && d.spans.size() <= 2000 && d.spans.size() % 2 == 0
+        && d.awake is list && d.awake.size() <= 2000 && d.awake.size() % 2 == 0
+        && studyCount(d.spans[0], d.day * 86400000 - 32400000, (d.day + 1) * 86400000 - 32400001)
+        && studyCount(d.spans[d.spans.size() - 1], d.spans[0] + 1, (d.day + 1) * 86400000 - 32400000);
+    }
+
+    match /users/{uid}/studyUsage/{id} {
+      allow get: if studyProgressOwner(uid);
+      allow list: if studyProgressOwner(uid) && request.query.limit <= 200;
+      allow create: if studyProgressOwner(uid) && usageBatch(request.resource.data, id);
     }
 
     match /users/{uid}/studyProgressRecords/{recordId} {

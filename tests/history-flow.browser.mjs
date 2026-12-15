@@ -80,7 +80,7 @@ after(async () => {
 
 const html=await readFile(path.join(root,'index.html'),'utf8');
 const css=await readFile(path.join(root,'style.css'),'utf8');
-const code=await Promise.all(['history-classification.js','history_questions.js','attribute-tags.js','history-flow.js','history-flow-config.js','history-flow-source.js','script.js','history-flow-ui.js'].map(f=>readFile(path.join(root,f),'utf8')));
+const code=await Promise.all(['history-classification.js','history_questions.js','attribute-tags.js','study-materials.js','study-progress-core.js','study-srs.js','history-flow.js','history-flow-config.js','history-flow-source.js','script.js','history-flow-ui.js'].map(f=>readFile(path.join(root,f),'utf8')));
 const regions=JSON.parse(await readFile(path.join(root,'history-regions.json'),'utf8'));
 const sample=JSON.parse(await readFile(path.join(root,'templates/history-flow.sample.json'),'utf8'));
 async function fixture(width,data) {
@@ -211,7 +211,7 @@ test('cloze, dark mode and mobile touch targets with isolated Chromium', async (
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
     await fixture(402,data);
     const dark = await evaluate('getComputedStyle(document.body).backgroundColor');
-    assert.equal(dark,'rgb(18, 23, 31)');
+    assert.equal(dark,'rgb(51, 51, 51)');
     await evaluate('document.getElementById("flowStart").click()');
     assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'),false);
     assert.equal(await evaluate('[...document.querySelectorAll("#flowChoices select, #flowChoices input, #flowChoices button")].every(el=>el.getBoundingClientRect().height>=44)'),true);
@@ -235,7 +235,12 @@ test('tag dictionary reaches the ordinary quiz through genre selection', async (
             ['id','front','back','back_tags'],
             ['91','日本の首都','東京','geography/city']
         ];
-        window.fetch = async url => ({ok:true,json:async()=>url==='choice-dictionary.json'?${JSON.stringify(dictionary)}:{values}});
+        SHEETS = [{ title: 'synthetic', sheetId: 0 }];
+        const sheets = [{ properties: SHEETS[0], data: [{ rowData: values.map(row => ({
+            values: row.map(formattedValue => ({ formattedValue }))
+        })) }] }];
+        window.alert = message => { throw new Error(message); };
+        window.fetch = async url => ({ok:true,json:async()=>url==='choice-dictionary.json'?${JSON.stringify(dictionary)}:{sheets}});
         await selectSheet('synthetic');
         showNavigation();
         beginStudy();

@@ -8,9 +8,9 @@
 }
 @media (prefers-color-scheme: dark) {
     :root {
-        --study-accent: #9dcaff;
-        --study-accent-hover: #c2dfff;
-        --study-accent-text: #102438;
+        --study-accent: var(--primary);
+        --study-accent-hover: var(--primary-hover);
+        --study-accent-text: var(--primary-text);
     }
 }
 
@@ -27,8 +27,8 @@ body > header .header-right, #mainNav { display: flex; flex-wrap: nowrap; align-
     margin-inline: auto;
     padding: var(--study-space);
     background: var(--surface);
-    border: var(--study-line);
-    border-radius: 14px;
+    border: 0;
+    border-radius: 8px;
 }
 .study-settings h2, .study-result h2 { margin: 0; font-size: 1.15rem; }
 .study-settings h3, .study-setting legend { margin: 0 0 .4rem; font-size: .98rem; font-weight: 650; }
@@ -62,11 +62,11 @@ main .study-list .sheet-button {
 .study-resume { padding: 8px 0; border-bottom: var(--study-line); }
 .study-material-row { display: flex; align-items: center; gap: 5px; border-bottom: var(--study-line); min-width: 0; }
 .study-material-row > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-main .study-list .study-material-row .sheet-button { display: block; border: 0; }
-.study-material-row .sheet-button small { display: block; }
+main .study-list .study-material-row .sheet-button { display: block; border: 0; padding-block: 8px; }
+.study-material-row .sheet-button small { display: inline-block; margin-inline-end: .5em; }
 .study-material-row .sheet-button::after { content: none; }
 main button.study-material-select { flex: 0 0 44px; min-height: 44px; }
-main button.study-material-select[aria-pressed="true"] { color: var(--study-accent); background: var(--surface-subtle); }
+main button.study-material-select[aria-pressed="true"] { color: var(--study-accent-text); background: var(--study-accent); }
 .study-material-row > button:not(:first-child) { flex: 0 0 auto; }
 .study-card-controls { display: flex; align-items: center; }
 #materialWordList { padding: 0; }
@@ -155,7 +155,7 @@ body.study-active > main {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0;
     counter-reset: choice;
 }
-.study-options.is-long, #choices.study-options.is-long, #historyChoices.study-options.is-long { grid-template-columns: minmax(0, 1fr); }
+
 main .study-options .choice, #choices.study-options .choice, #historyChoices.study-options .history-choice {
     width: 100%; min-height: 54px; margin: 0; padding: 6px 8px; white-space: normal; overflow-wrap: anywhere;
     color: var(--text); background: var(--surface-subtle); border: var(--study-line); border-radius: 8px; font-weight: 650;
@@ -254,3 +254,22 @@ main .study-options.is-long .choice { justify-items: start; text-align: start; }
 #flowV2AnswerPane .flow-v2-editor-actions:has(> button[hidden]) { display: none; }
 #flowV2Work .flow-v2-editor { background: transparent; }
 #flowV2Work .flow-v2-editor-heading h4 { font-size: .94rem; }
+
+@media (prefers-color-scheme: dark) {
+    .study-settings, .study-result, #progressPage, .study-stage, .study-dock { background: var(--canvas); }
+    .study-settings :is(input, select), main .study-options .choice { border-color: var(--control-border); }
+}
+#sheetTitle, #studyQuiz.is-memory :is(#sessionInfo, #questionType) { display: none; }
+#studyTodayTime { font-size: 1.2rem; }
+#studyConditions { display: block; font-weight: 400; margin-block: 4px 10px; }
+#sheetList { margin-top: 0; }
+
+.study-material-row .sheet-button span { display: block; }
+main .study-settings .setting-option { padding-inline: 8px; }
+.study-settings .setting-options .setting-option { flex: 1 1 auto; }
+.study-segments button[aria-pressed=true]::before,
+.setting-option.selected:not([data-setting=rangeMode])::before { content: '✓ '; }
+.study-options .choice.correct::before { content: counter(choice) ' ○ 正解'; }
+.study-options .choice.incorrect::before { content: counter(choice) ' × 不正解'; }
+#flowV2BlankNav [aria-pressed=true] { text-decoration: underline 2px; text-underline-offset: 4px; }
+#flowV2Passage { line-height: 2; overflow-wrap: anywhere; }
