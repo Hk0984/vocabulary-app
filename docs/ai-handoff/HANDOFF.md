@@ -4,6 +4,8 @@
 
 main ab4b2e0（#17）起点の feat/ui-simplification-study-tracking。前回の学習基盤は公開済み（#16、ビルド 90cb16a943112ea9b522）。以前の公開準備・移行作業は再実行しない。今回分は未公開。次は [実機と認証、Rules差分、日次設定](../STUDY_DAILY.md) と [画面比較](../study-ui-review/README.md) の確認。公開、Rules適用、マージは別承認。試験結果は [STATUS](STATUS.md) を参照。
 
+既存Draft #18（01f8718）との仮想マージで study-progress-core.js、study-progress.js と引き継ぎ4文書に競合を確認。両方を採用する場合、先行PR統合後に再調整し、配信通史は reading としてアプリ内数に含める。#18 のタイマーとメモ内の時刻を保持し、本案の外部区分と集計外判定を合わせて検証する。教材用シートと実績シートは別。#7 のRules変更も別途照合する。今後は検索結果だけでなく gh pr list --state open を併用する。
+
 ## C-6 本番導入前の最終確認（2026-12-03 JST）
 
 PR #15の前回HEAD `ae98753d0c64b53d83849ac4a57bfff595ad6065` から、ロック・サスペンド時の計測、同期読込の合流、競合解消、通史CSV、目標値、Rules生成と旧版復元を修正した。候補 `c68c1371aada1ea47b80` の311ファイルは276原文、859パターン、既存接続設定を保持。同期無効中の既存学習と端末記録、旧版復元時の307ファイル一致も確認した。 [検証結果](STATUS.md)・[Draft PR #15](https://github.com/Hk0984/vocabulary-app/pull/15)

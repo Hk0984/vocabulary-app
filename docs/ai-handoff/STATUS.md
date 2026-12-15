@@ -2,7 +2,7 @@
 
 ## C-7（2026-12-15 JST・未公開）
 
-main ab4b2e0 の作業ツリー。開始時に未統合PRなし、Pages直近成功は 624c77e。index.html・共通CSS・script.js で操作を整理し、study-progress 系に区間記録、本人限定のRules候補、integrations/daily に日別再集計を追加。教材・既存成績は移行しない。
+main ab4b2e0 の作業ツリー。Pages直近成功は 624c77e。初回検索の漏れを gh pr list で補正。既存Draftは #7（セキュリティ）と #18（配信通史）。どちらも未統合のため起点には含めない。index.html・共通CSS・script.js で操作を整理し、study-progress 系に区間記録、本人限定のRules候補、integrations/daily に日別再集計を追加。教材・既存成績は移行しない。
 
 - Node 226件、Bot 159件（Python 3.13）、デモRules 6件、改善版11件、学習用6件が成功。学習用はAuthとRESTの本人権限・取得列も検証。
 - 隔離Chromium（history-flow-v2、history-flow、history-ui）は36件成功、公開候補と旧版の指定が必要な2件は未実行。320〜1280px、両配色、長文、2×2、採点、復習、再開、設定復元、オフライン、アカウント切替を確認。[画像](../study-ui-review/README.md)
