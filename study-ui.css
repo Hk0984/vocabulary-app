@@ -273,3 +273,27 @@ main .study-settings .setting-option { padding-inline: 8px; }
 .study-options .choice.incorrect::before { content: counter(choice) ' × 不正解'; }
 #flowV2BlankNav [aria-pressed=true] { text-decoration: underline 2px; text-underline-offset: 4px; }
 #flowV2Passage { line-height: 2; overflow-wrap: anywhere; }
+
+/* Keep the toolbar across both panes and the next action outside the scrolling choices. */
+@media (orientation: landscape) and (max-width: 960px) and (max-height: 500px) {
+    #studyQuiz:not(.is-memory) {
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+        --study-space: 12px;
+    }
+    #studyQuiz:not(.is-memory) > .study-bar { grid-column: 1 / -1; }
+    #studyQuiz:not(.is-memory) > .study-scroll {
+        min-height: 0;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+        overflow-wrap: anywhere;
+    }
+    #studyQuiz:not(.is-memory) > .study-dock {
+        max-height: none;
+        border-top: 0;
+        border-inline-start: var(--study-line);
+    }
+    #studyQuiz:not(.is-memory) #choices {
+        flex: 1;
+        grid-auto-rows: minmax(max-content, 1fr);
+    }
+}

@@ -140,9 +140,9 @@ test('13-column data: genre, filters, quiz, explanation and anonymous no-save',a
     if(requireLive&&!live?.ok){t.skip('Needs successful direct browser Sheets access');return;}
     if(!requireLive)expectedRow=Object.fromEntries(headers.map((k,i)=>[k,synthetic[i]]));
     await evaluate(`currentUser=null;db={runTransaction(){throw Error('PRODUCTION WRITE FORBIDDEN');}};
-        SHEETS=[{title:'English'},{title:'古文'}];renderSheetList();`);
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#sheetList button')].map(e=>e.textContent)`),['English','古文','世界史一問一答','世界史の流れ']);
-    await evaluate(`document.querySelectorAll('#sheetList button')[2].click()`);
+        SHEETS=[{title:'English'},{title:'古文'}];document.getElementById('sheetPage').style.display='';renderSheetList();`);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#sheetList [data-study-genre] > span')].map(e=>e.textContent)`),['English','古文','世界史一問一答','世界史の流れ']);
+    await evaluate(`document.querySelector('[data-study-genre="history_questions"]').click()`);
     for(let i=0;i<50;i++){if(await evaluate(`document.getElementById('settingsPage').style.display===''&&historyQuestions.length===1`))break;await new Promise(r=>setTimeout(r,50));}
     assert.equal(await evaluate('historyQuestions.length'),1);
     assert.equal(await evaluate('historyQuestions[0].question'),expectedRow.question);
@@ -156,10 +156,11 @@ test('13-column data: genre, filters, quiz, explanation and anonymous no-save',a
         assert.equal(await evaluate(`document.getElementById('beginStudyButton').disabled`),true);
     }
     assert.equal(await evaluate(`for(const s of Object.values(historyFilters))s.clear();historyFilters.periods.add('contemporary');historyFilters.centuries.add('ce_20');historyFilters.areas.add('geo.france');document.querySelector('[name=historyScope][value=areas]').checked=true;historyCandidates().length`),1);
-    for(const width of [375,402,1280]){
-        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    for(const [width,height] of [[375,900],[402,900],[874,402],[1280,900]]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1000});
         await evaluate(`studySettings.count=30;beginStudy()`);
         assert.equal(await evaluate(`document.querySelectorAll('#historyChoices button').length`),4);
+        assert.equal(await evaluate(`getComputedStyle(document.getElementById('historyQuiz')).display`),'flex');
         assert.equal(await evaluate(`document.getElementById('historyExplanation').hidden`),true);
         assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false);
         assert.equal(await evaluate(`(()=>{const b=[...document.querySelectorAll('#historyChoices button')].map(e=>e.getBoundingClientRect());return b[0].top===b[1].top&&b[2].top===b[3].top&&b[2].top>b[0].top;})()`),true);
