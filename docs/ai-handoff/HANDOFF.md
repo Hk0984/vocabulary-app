@@ -1,8 +1,10 @@
 # ChatGPT ⇔ Codex 次の会話への引き継ぎ
 
-## P7・C-7 統合候補（2026-12-15 JST）
+## C-8 通常四択の横画面（2026-12-22 JST）
 
-main ab4b2e0 → #19 512c173 と #18 01f8718 を integration/study-daily-release に統合。#7 は履歴権限とログの必要部分のみ。公開・正式マージ・Rules適用・実績送信は未実施。次は[実機と公開承認の順序](../INTEGRATION_RELEASE.md)・[本人の認証と日次設定](../STUDY_DAILY.md)。下記は過去の記録で、完了した公開準備を再実行しない。
+`feat/landscape-quiz-layout`、main `9890c0b` 起点の作業ツリー。通常四択だけ横画面を左右分割。Cloudの自動検証と公開候補生成まで完了。次はiPhone Safari・ホーム画面PWAでの回転と表示領域の確認。コミット、push、PR作成は承認済み。mainへのマージと本番公開は個別承認待ち。[検証記録](STATUS.md)
+
+PR #20 はmainに統合済み。Pagesは前回の統合候補と同じ `71f40ec8269d4adc8a2b` を確認。Rules・日次連携の稼働状況は未確認。以下は過去の記録で、当時の次回指示や承認は今回に適用しない。
 
 ## C-6 本番導入前の最終確認（2026-12-03 JST）
 

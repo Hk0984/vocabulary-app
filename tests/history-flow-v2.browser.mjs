@@ -188,6 +188,7 @@ before(async () => {
         mockAuth.Auth = { Persistence: { LOCAL: 'mock' } };
         globalThis.firebase = { initializeApp: () => ({}), auth: mockAuth, firestore: () => ({}) };
         const fixtureUid = {
+            '?learning-rotation': 'rotation-fixture',
             '?learning-dashboard': 'learning-fixture', '?learning-resume': 'resume-fixture',
             '?learning-srs': 'srs-fixture', '?learning-chronicle': 'chronicle-fixture', '?learning-timer': 'timer-fixture'
         }[location.search];
@@ -1037,6 +1038,7 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
         selected.click();
         return options.filter(button => button.classList.contains('correct')).length === ${rows};
     })()`);
+    const missed = await content('#question');
     assert.equal(await verify(false, 1), true);
     assert.equal(await position(), bottom);
     assert.match(await content('#result'), /不正解/);
@@ -1052,7 +1054,13 @@ test('real layout keeps the ordinary quiz controls fixed, preserves settings, an
     assert.equal(await evaluate("document.querySelectorAll('#studyResultSummary details').length"), 1);
     await screenshot('result-vocabulary-390');
     await click('#reviewButton');
+    await resizeQuiz(874, 402);
     assert.match(await content('#sessionProgress'), /1 \/ 1/);
+    assert.equal(await content('#question'), missed);
+    assert.ok(await verify(true, 1));
+    await waitFor(enabled('#nextButton'), 'Review answer did not save');
+    await click('#nextButton');
+    assert.match(await content('#studyResultSummary'), /1 \/ 1/);
     await open(390, 844, 'light', '?study-ui');
     await waitFor(visible('[data-study-genre="英単語・熟語"]'), 'App reloaded without the learning list');
     await click('[data-study-genre="英単語・熟語"]');
@@ -1078,6 +1086,9 @@ test('memory reveals each answer on request, moves the same questions to quiz, a
     assert.equal(await evaluate(visible('#memoryBack')), false);
     assert.equal(await evaluate(enabled('#memoryKnown')), false);
     await screenshot('final-memory-hidden-375');
+    await resizeQuiz(874, 402);
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#studyQuiz')).display"), 'flex');
+    await resizeQuiz(375, 812);
     await click('#memoryReveal');
     assert.equal(await evaluate(visible('#memoryBack')), true);
     assert.equal(await evaluate("document.querySelector('#memoryKnown').getBoundingClientRect().bottom"), dock);
@@ -1527,7 +1538,8 @@ test('release candidate worker preserves the shell through an update and network
         await send('Page.reload');
         await waitFor(`location.origin === ${JSON.stringify(workerOrigin)} && !!window.StudyProgress`,
             'The installed shell did not reload without a network');
-        assert.equal(await evaluate("fetch('./study-ui.css').then(response => response.status)"), 200);
+        const offlineCss = await evaluate("fetch('./study-ui.css').then(response => response.text())");
+        assert.equal(offlineCss, await readFile(path.join(artifact, 'study-ui.css'), 'utf8'));
         assert.equal(await evaluate("fetch('./" + catalogFile + "').then(response => response.status)"), 503);
         await evaluate('openUnifiedHistoryFlow()');
         await waitFor(visible('#flowV2RetryLoad'), 'A disconnected catalog did not show a retry');
@@ -1867,3 +1879,102 @@ test('small dark screen keeps the study palette, usage and account boundaries', 
     await evaluate("learningAccount(null)");
     assert.equal(await content('#learningUsage'), '');
 });
+
+async function resizeQuiz(width, height) {
+    mobile = width < 1000;
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
+    await waitFor(`innerWidth === ${width} && innerHeight === ${height} &&
+        document.querySelector('#studyQuiz').clientHeight === ${height}`, 'Quiz viewport did not settle');
+}
+
+for (const [color, format] of [['light', 'frontToBack'], ['dark', 'backToFront']]) {
+    test('ordinary quiz rotation preserves layout, answers and study time: ' + format, async () => {
+        await open(402, 874, color, '?learning-rotation');
+        const genre = '[data-study-genre="英単語・熟語"]';
+        await waitFor(visible(genre), 'Missing vocabulary');
+        await click(genre);
+        await waitFor(enabled('#beginStudyButton'), 'Missing settings');
+        await click('[data-setting=activity][data-value=quiz]');
+        await click('[data-setting=format][data-value=' + format + ']');
+        await click('#beginStudyButton');
+        await waitFor(visible('#choices button'), 'Missing choices');
+        const state = () => evaluate(`[currentIndex, sessionAnswered, sessionCorrect,
+            ...['question','sessionProgress','sessionAccuracy','result'].map(id => document.getElementById(id).textContent),
+            document.querySelector('#nextButton').disabled,
+            ...Array.from(document.querySelectorAll('#choices button'), b => [b.textContent, b.className, b.disabled])]`);
+        const draft = () => evaluate(`Object.keys(localStorage)
+            .filter(key => key.startsWith(StudyProgressStorage.base + 'rotation-fixture:draft:'))
+            .flatMap(key => JSON.parse(localStorage.getItem(key)).rows)`);
+        const [initial] = await draft();
+        const check = async (width, height, expected, split = true) => {
+            await resizeQuiz(width, height);
+            assert.deepEqual(await state(), expected);
+            assert.ok(await noOverflow());
+            const layout = await evaluate(`(() => {
+                const quiz = document.querySelector('#studyQuiz');
+                const [bar, left, right] = quiz.children;
+                const choices = quiz.querySelector('#choices');
+                const rect = el => el.getBoundingClientRect();
+                const [a, b, c, d] = Array.from(choices.children, rect);
+                const next = rect(quiz.querySelector('#nextButton'));
+                return {
+                    split: rect(left).right === rect(right).left && Math.abs(rect(left).width - rect(right).width) <= 1 &&
+                        rect(left).top === rect(right).top &&
+                        rect(bar).left === rect(left).left && rect(bar).right === rect(right).right,
+                    stacked: rect(left).bottom === rect(right).top,
+                    grid: a.top === b.top && c.top === d.top && a.left === c.left && b.left === d.left &&
+                        a.right <= b.left && a.bottom <= c.top,
+                    fits: [left, choices, right].every(el => el.scrollHeight <= el.clientHeight + 1 &&
+                        el.scrollWidth <= el.clientWidth + 1) && d.bottom <= next.top && next.bottom <= innerHeight
+                };
+            })()`);
+            assert.deepEqual(layout, { split, stacked: !split, grid: true, fits: true }, width + 'x' + height);
+        };
+        const before = await state();
+        for (const [w, h, split] of [[402, 874, false], [874, 402, true], [1280, 720, false],
+            [667, 375, true], [568, 320, true]]) {
+            await check(w, h, before, split);
+            await screenshot('quiz-' + color + '-' + w);
+        }
+        await check(402, 874, before, false);
+        await check(568, 320, before);
+        const answer = await evaluate("studySettings.format === 'frontToBack' ? currentWord.back : currentWord.front");
+        assert.equal(await evaluate('studySettings.format'), format);
+        const index = await evaluate(`Array.from(document.querySelectorAll('#choices button'))
+            .findIndex(b => b.textContent === ${JSON.stringify(answer)})`);
+        assert.ok(index >= 0);
+        await click('#choices button:nth-child(' + (index + 1) + ')');
+        await waitFor(enabled('#nextButton'), 'Answer was not saved');
+        const graded = await state();
+        assert.match(await content('#sessionAccuracy'), /100%/);
+        await check(402, 874, graded, false);
+        for (const [w, h] of [[874, 402], [874, 300], [568, 320]]) await check(w, h, graded);
+        await screenshot('quiz-graded-' + color);
+        const rows = await draft();
+        assert.equal(rows.length, 1);
+        const [row] = rows;
+        assert.deepEqual([row.sessionId, row.offered, row.answered, row.correct], [initial.sessionId, 1, 1, 1]);
+        assert.ok(row.activeMs > 0 && Math.abs(row.activeMs - (row.endedAt - initial.startedAt)) < 100);
+
+        assert.ok(await evaluate(`(() => {
+            const left = document.querySelector('#studyQuiz .study-scroll');
+            const choices = document.querySelector('#choices');
+            document.querySelector('#question').textContent = '長い問題文'.repeat(80);
+            document.querySelector('#result').textContent = '解説'.repeat(100);
+            choices.lastElementChild.textContent = 'longword'.repeat(50);
+            left.scrollTop = left.scrollHeight;
+            if (!left.scrollTop || choices.scrollTop) return false;
+            const at = left.scrollTop;
+            choices.scrollTop = choices.scrollHeight;
+            const reached = (pane, content) => pane.scrollWidth <= pane.clientWidth &&
+                content.scrollHeight <= content.clientHeight + 1 &&
+                content.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1;
+            return choices.scrollTop > 0 && left.scrollTop === at &&
+                reached(left, document.querySelector('#result')) && reached(choices, choices.lastElementChild);
+        })()`), 'Long content must be independently reachable');
+        await click('#nextButton');
+        await waitFor('currentIndex === 1', 'Next question was inaccessible');
+        await click('#studyQuiz .study-toolbar button:first-child');
+    });
+}
